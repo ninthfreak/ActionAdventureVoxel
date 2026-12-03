@@ -11,7 +11,7 @@ stands. See `../CLAUDE.md` for who owns what.
 | 0 | Get ready: Godot 4.7, ownership written down | **Done** |
 | 1 | Move blocks to the PrismCraft v2 format | **Not started** — its own session |
 | 2 | Copy the character system in; player becomes a `GameCharacter` | **Not started** — its own session |
-| 3 | New animation clips | **In progress, in VoxelCharacterMaker** |
+| 3 | New animation clips | **Done, in VoxelCharacterMaker** (`c5617c7`) |
 | 4 | Cleanup | **Optional, not started** |
 
 Phases 1 and 2 are each a session of their own. Do not start either while doing the
@@ -74,11 +74,16 @@ Watch out for:
 - **Shape names must line up.** PrismCraft v2 ships 14 shapes
   (`cube`, `ramp`, `gable`, `diagwall`, `diamond`, `chamfered`, `cross`, `panel`,
   `slab_quarter`, `slab_half`, `stairs_4`, `pipe_quarter`, `octagon_full`,
-  `octagon_half`), hyphenated at export. Today's `blocks/` also contains
-  `opening`, `stairs-2` and `octagon` — reconcile those before re-exporting.
+  `octagon_half`), hyphenated at export. Today's `blocks/` also contains three
+  that v2 does not have. **Decided (owner, 2026-12):**
+  - `opening` and `stairs-2` were **retired on purpose**. Remove them from this
+    game — the map generator, the block registry (including the `.opening` box
+    collision above) and `blocks/` — and do not bring them back.
+  - `octagon` is now called **`octagon-full`**. Rename it wherever this repo uses
+    it.
 - **Orientation.** The map generator depends on the native orientations it has now
-  (ramps and stairs rise toward +X, gable ridge along Z, opening pierces Z) and
-  rotates at placement. Confirm v2 agrees, or fix the placement code.
+  (ramps and stairs rise toward +X, gable ridge along Z; the retired opening
+  pierced Z) and rotates at placement. Confirm v2 agrees, or fix the placement code.
 - `project.godot` declares the shader globals the block shader reads
   (`voxel_cutaway`, `voxel_player_pos`, `voxel_cut_height`, `voxel_cut_radius`,
   `voxel_cut_soft`, `voxel_water_reveal`). Keep them in step with the shader.
@@ -112,11 +117,12 @@ What the player is today, and what has to go:
   the `_try_step_up` ledge climb, first/third-person switching, and the indoor
   cutaway and water-reveal globals in `_update_cutaway`.
 
-## Phase 3 — New animation clips
+## Phase 3 — New animation clips (done)
 
-**In progress, in VoxelCharacterMaker.** Nothing to do here. The clips are part of
-the character system, so they arrive with the phase 2 copy. This repo should not
-author or store character animations.
+**Done, in VoxelCharacterMaker** (commit `c5617c7`). The game's six clips are
+`idle`, `walk`, `run`, `jump`, `fall` and `land` (`runtime/animations.gd`). They are
+part of the character system, so they arrive with the phase 2 copy. This repo does
+not author or store character animations.
 
 ## Phase 4 — Cleanup (optional)
 
