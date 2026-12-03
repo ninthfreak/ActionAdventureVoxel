@@ -67,6 +67,7 @@ static func get_pose(pose: String) -> Dictionary:
 				"shin_L": Vector3(-12, 0, 0),
 				"thigh_R": Vector3(-22, 0, 0),
 				"shin_R": Vector3(-35, 0, 0),
+				"foot_R": Vector3(25, 0, 0),                  # the back foot on its ball, not pointed
 				"upper_arm_L": Vector3(-24, 0, -4),
 				"forearm_L": Vector3(18, 0, 0),
 				"upper_arm_R": Vector3(26, 0, 4),

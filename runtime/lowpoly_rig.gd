@@ -4,7 +4,7 @@ extends Node3D
 
 ## A low-poly character as Godot draws it: one skin that bends at its joints (SPEC.md section 0).
 ##
-## A Skeleton3D has a bone for each of the eleven parts, at the part's pivot, each under its parent. The figure is one
+## A Skeleton3D has a bone for each of the thirteen parts, at the part's pivot, each under its parent. The figure is one
 ## skinned mesh: every corner follows the parts its weights name, in those shares (plain blended skinning, which is
 ## what the body files were made for). Posing turns the bones; nothing is rebuilt. A pose is the game's
 ## (runtime/poses.gd): part name -> Euler angles in degrees, in Godot space.
@@ -236,7 +236,7 @@ func build(p_figure: LowpolyFigure, pose: Variant = null) -> void:
 	rebuilt.emit()
 
 
-## The skeleton's bones: the eleven parts, then the cloth bones.
+## The skeleton's bones: the thirteen parts, then the cloth bones.
 func _bones() -> Array[String]:
 	var out: Array[String] = []
 	out.append_array(LowpolyLibrary.PARTS)

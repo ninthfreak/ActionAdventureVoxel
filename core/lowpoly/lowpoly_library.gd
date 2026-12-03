@@ -19,9 +19,9 @@ const SEXES: Array[String] = ["female", "male"]
 const BUILDS: Array[String] = ["slim", "average", "heavy", "short"]
 const HEAD_SHAPES: Array[String] = ["round", "boxy", "oval", "strong", "heart"]
 
-## The eleven parts, each after its parent (SPEC 3.1).
+## The thirteen parts, each after its parent (SPEC 3.1; the feet turn at the ankle, lowpoly/body.py FOLLOWS).
 const PARTS: Array[String] = ["pelvis", "chest", "head", "upper_arm_L", "upper_arm_R", "forearm_L", "forearm_R",
-	"thigh_L", "thigh_R", "shin_L", "shin_R"]
+	"thigh_L", "thigh_R", "shin_L", "shin_R", "foot_L", "foot_R"]
 
 var bodies: Dictionary = {}       ## "female_average" -> LowpolyLibrary.Body
 ## the region table (SPEC.md 3.4): every band, its heights and part family; the same on every body
