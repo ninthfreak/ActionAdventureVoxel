@@ -447,7 +447,7 @@ static func _moved(p: Dictionary, v: PackedFloat64Array, normal: PackedFloat64Ar
 		d = Vec64.mul(Vec64.div(flat, fl), step)
 		d[2] = -v[2]
 	var part := String(p["part"])
-	if part.begins_with("thigh") or part.begins_with("shin"):                         # rule 8: the gap between the legs
+	if part.begins_with("thigh") or part.begins_with("shin") or part.begins_with("foot"):   # rule 8: the gap between the legs
 		var left := RegionMap.key_side(String(p["region"])) == RegionMap.SIDE_LEFT
 		d[0] = maxf(d[0], 0.0) if left else minf(d[0], 0.0)
 	return Vec64.add(v, d)

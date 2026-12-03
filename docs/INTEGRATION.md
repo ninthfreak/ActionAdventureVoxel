@@ -10,7 +10,7 @@ stands. See `../CLAUDE.md` for who owns what.
 |---|---|---|
 | 0 | Get ready: Godot 4.7, ownership written down | **Done** |
 | 1 | Move blocks to the PrismCraft v2 format | **Not started** — its own session |
-| 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (VoxelCharacterMaker `c5617c7`) |
+| 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `994be22`) |
 | 3 | New animation clips | **Done, in VoxelCharacterMaker** (`c5617c7`) |
 | 4 | Cleanup | **Optional, not started** |
 
@@ -92,7 +92,10 @@ Watch out for:
 
 VoxelCharacterMaker's `core/`, `runtime/` and `assets/lowpoly/` are copied into
 this repo **at the same paths**, and the player's body is one of its
-`GameCharacter`s. The copy is of commit `c5617c7`.
+`GameCharacter`s. The copy is of commit `994be22` (VoxelCharacterMaker's main,
+2026-12, with the ankle joint from `6ef9484`: thirteen body parts, each foot
+turning on its own); `CHARACTER_SYSTEM_VERSION` always has the commit. It was first
+copied at `c5617c7`, before the ankle.
 
 ### Copying it in again
 
@@ -153,7 +156,7 @@ Removed: `bodies/` (the Mixamo body and its 22 clips), the hand-built skinning a
 its 27 bone names and inverse bind matrices, the `.dae` clip loading, and applying
 `cel.gdshader` to the body.
 
-### Measured (phase 2)
+### Measured (phase 2, again after the ankle)
 
 All eight bodies, the five heads, and the four starter characters dressed, at rest
 and through every clip. Full-size bodies are 1.75 m bare, short ones 1.50 m.
@@ -174,18 +177,23 @@ and through every clip. Full-size bodies are 1.75 m bare, short ones 1.50 m.
   the widest is 0.93 m across (the farmer) and the traveler's ponytail and cloak
   reach 0.53 m behind the center. The fall and land clips raise the arms to
   0.89 m from the center.
-- **Clips at 6 and 12 m/s.** One walk cycle carries a full-size body 1.09–1.12 m
-  (short: 0.83–0.84 m); one run cycle 1.35–1.41 m (short: 1.06–1.09 m). At speed 1 that is
-  about 1.1 m/s walking and 1.9–2.0 m/s running, so at 6 and 12 m/s the traveler's
-  walk plays 5.5 times its own pace and the run 6.2 times. `walk_speed` and
-  `run_speed` are the owner's to set.
-- **The planted foot** drifted about 0.5 m/s walking at 6 m/s and 0.7 m/s running at
-  12 m/s (5–8% of the speed), measured on the foot each clip stands on, as
-  `cycle_distance` measures it. At these speeds a walk cycle is about 11 frames, so
-  that is a thin sample; check again at the final speeds.
-- **Feet on the ground:** standing, the lowest corner of the figure is at the floor
-  (0.000 m). Mid-stride the foot reaches 2–4 cm under it, as VoxelCharacterMaker
-  documents (the feet have no ankle).
+- **Clips at 6 and 12 m/s.** One walk cycle carries a full-size body 0.85 m
+  (short: 0.57 m); one run cycle 1.37–1.43 m (short: 1.09–1.11 m). At speed 1 that is
+  about 0.85 m/s walking and 2.0 m/s running, so at 6 and 12 m/s the traveler's
+  walk plays 7.1 times its own pace and the run 6.1 times. `walk_speed` and
+  `run_speed` are the owner's to set. (Before the ankle a walk cycle was 1.09–1.12 m
+  and the walk played at 5.5 times: the heel strike and the push off the ball
+  changed where the foot is planted.)
+- **The planted foot** drifted about 0.12 m/s walking at 6 m/s and 0.64 m/s running
+  at 12 m/s (2% and 5% of the speed; before the ankle, 8% and 6%), measured on the
+  foot each clip stands on, as `cycle_distance` measures it. At these speeds a walk
+  cycle is about 8 frames, so that is a thin sample; check again at the final
+  speeds.
+- **Feet on the ground:** standing, walking, running and landing, the lowest corner
+  of the figure is at the floor (0.000 m; 1 mm under it at most). Before the ankle,
+  a foot reached 2–9 cm under the floor mid-stride, because a foot with no ankle
+  dipped its toe whenever its shin leaned back. The jump clip still reaches up to
+  12 cm below where the feet stand at rest, but only in the air.
 
 ### To watch
 
@@ -196,7 +204,8 @@ and through every clip. Full-size bodies are 1.75 m bare, short ones 1.50 m.
 
 ## Phase 3 — New animation clips (done)
 
-**Done, in VoxelCharacterMaker** (commit `c5617c7`). The game's six clips are
+**Done, in VoxelCharacterMaker** (commit `c5617c7`; every clip was keyed again for
+the ankle in `6ef9484`). The game's six clips are
 `idle`, `walk`, `run`, `jump`, `fall` and `land` (`runtime/animations.gd`). They are
 part of the character system, so they arrive with the phase 2 copy. This repo does
 not author or store character animations.

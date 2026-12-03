@@ -27,8 +27,10 @@ extends RefCounted
 ##
 ## Hanging cloth needs nothing here: it follows cloth bones that the legs turn (LowpolyPose), so a clip moves it too.
 ##
-## The feet have no ankle (each foot is all shin): its toe dips whenever its shin leans back. Where that shows: the
-## leg swinging through a walk reaches a little under the ground, and a crouch stands on its toes.
+## Each foot turns at its ankle (foot_L, foot_R; X+ lifts the toe). A foot's angle to the ground is its thigh's X plus
+## its shin's plus its own (the pelvis does not tip in these clips), and the keys set it for what the foot is doing: a
+## heel strike, flat under the weight, on the ball pushing off, the toe raised as the leg swings through so that it
+## clears the ground.
 
 const IDLE := "idle"
 const WALK := "walk"
@@ -72,17 +74,20 @@ static func clip(name: String) -> Dictionary:
 			# Two steps: the left foot reaches forward (contact), passes under (the right leg swings through, its knee
 			# bent), then the same mirrored. Each arm swings with the opposite leg; the chest turns a little against
 			# the hips and the head turns back to face ahead. At contact the figure is on whichever foot is lower
-			# (the back foot's toe); by passing its weight is on the front foot.
+			# (the front heel or the back foot's toe); by passing its weight is on the front foot. On the ground the
+			# front foot lands on its heel (toe up 5 degrees) and the back one is on its ball (heel up 14); at passing
+			# both feet are level. A toe raised further (15 at contact, 6 passing) came through the front of a robe or
+			# a long dress as the foot swung forward under it (by up to 0.29 units, lowpoly/check.py).
 			var contact := on_ground({
-				"thigh_L": Vector3(24, 0, 0), "shin_L": Vector3(-6, 0, 0),
-				"thigh_R": Vector3(-18, 0, 0), "shin_R": Vector3(-24, 0, 0),
+				"thigh_L": Vector3(24, 0, 0), "shin_L": Vector3(-6, 0, 0), "foot_L": Vector3(-13, 0, 0),
+				"thigh_R": Vector3(-18, 0, 0), "shin_R": Vector3(-24, 0, 0), "foot_R": Vector3(28, 0, 0),
 				"upper_arm_L": Vector3(-16, 0, -3), "forearm_L": Vector3(12, 0, 0),
 				"upper_arm_R": Vector3(18, 0, 3), "forearm_R": Vector3(24, 0, 0),
 				"chest": Vector3(0, -5, 0), "head": Vector3(0, 4, 0),
 			})
 			var passing := on_ground({
-				"thigh_L": Vector3(-2, 0, 0), "shin_L": Vector3(-4, 0, 0),
-				"thigh_R": Vector3(10, 0, 0), "shin_R": Vector3(-44, 0, 0),
+				"thigh_L": Vector3(-2, 0, 0), "shin_L": Vector3(-4, 0, 0), "foot_L": Vector3(6, 0, 0),
+				"thigh_R": Vector3(10, 0, 0), "shin_R": Vector3(-44, 0, 0), "foot_R": Vector3(34, 0, 0),
 				"upper_arm_L": Vector3(0, 0, -3), "forearm_L": Vector3(14, 0, 0),
 				"upper_arm_R": Vector3(2, 0, 3), "forearm_R": Vector3(16, 0, 0),
 			}, -1.0)
@@ -96,26 +101,29 @@ static func clip(name: String) -> Dictionary:
 			# No lower leg reaches more than 55 degrees back of straight down (thigh + shin >= -55): a heel kicked
 			# higher, toward the seat, comes through a skirt's back or a cape (they follow the legs by bones,
 			# lowpoly/pose.py cloth_turns, and are not pushed by a heel). With the heel that low, the leg coming
-			# through instead drives its knee forward early (already 35 degrees at contact): a foot has no ankle, so a
-			# shin leaning back tips its toe down, and a trailing leg hanging straighter would put its toe under the
-			# ground as the other foot lands.
+			# through instead drives its knee forward early (already 35 degrees at contact).
+			# The foot it runs on stays as the shin carries it (on the ball through the stride, 31 degrees at down,
+			# pushing off at 45): a foot kept flat there made its corner on the ground speed up and slow down, and the
+			# foot slid three times as far. The foot coming through has its toe raised instead, most as the other foot
+			# lands (to 10 degrees down, from 55), so that it clears the ground: further than an ankle bends (45
+			# degrees past square to the shin, where a real one goes about 25), because the heel is held low.
 			var contact := on_ground({
 				"thigh_L": Vector3(19, 0, 0), "shin_L": Vector3(-25, 0, 0),
-				"thigh_R": Vector3(35, 0, 0), "shin_R": Vector3(-90, 0, 0),
+				"thigh_R": Vector3(35, 0, 0), "shin_R": Vector3(-90, 0, 0), "foot_R": Vector3(45, 0, 0),
 				"upper_arm_L": Vector3(-30, 0, -4), "forearm_L": Vector3(75, 0, 0),
 				"upper_arm_R": Vector3(40, 0, 4), "forearm_R": Vector3(85, 0, 0),
 				"chest": Vector3(-12, 8, 0), "head": Vector3(8, -6, 0),
 			}, -1.0)
 			var down := on_ground({
 				"thigh_L": Vector3(7, 0, 0), "shin_L": Vector3(-38, 0, 0),
-				"thigh_R": Vector3(45, 0, 0), "shin_R": Vector3(-100, 0, 0),
+				"thigh_R": Vector3(45, 0, 0), "shin_R": Vector3(-100, 0, 0), "foot_R": Vector3(30, 0, 0),
 				"upper_arm_L": Vector3(-5, 0, -4), "forearm_L": Vector3(80, 0, 0),
 				"upper_arm_R": Vector3(10, 0, 4), "forearm_R": Vector3(85, 0, 0),
 				"chest": Vector3(-14, 2, 0), "head": Vector3(9, -2, 0),
 			}, -1.0)
 			var push := on_ground({
 				"thigh_L": Vector3(-25, 0, 0), "shin_L": Vector3(-20, 0, 0),
-				"thigh_R": Vector3(55, 0, 0), "shin_R": Vector3(-80, 0, 0),
+				"thigh_R": Vector3(55, 0, 0), "shin_R": Vector3(-80, 0, 0), "foot_R": Vector3(20, 0, 0),
 				"upper_arm_L": Vector3(35, 0, -4), "forearm_L": Vector3(85, 0, 0),
 				"upper_arm_R": Vector3(-30, 0, 4), "forearm_R": Vector3(75, 0, 0),
 				"chest": Vector3(-12, -8, 0), "head": Vector3(8, 6, 0),
@@ -132,17 +140,18 @@ static func clip(name: String) -> Dictionary:
 		JUMP:
 			# The takeoff, from the moment the game sends the figure up: the left leg pushes off the ground, the right
 			# knee drives up and the arms swing up (push); then in the air the legs draw up under the figure and the
-			# arms open out (rise, tuck). It holds its last pose until the game plays fall.
+			# arms open out (rise, tuck). It holds its last pose until the game plays fall. The foot driving up has its
+			# toe raised; the one that pushed off points as it leaves the ground.
 			return {"label": "Jump", "length": 0.4, "loop": false, "travels": false, "keys": [
 				on_ground({
 					"thigh_L": Vector3(-8, 0, 0), "shin_L": Vector3(-8, 0, 0),
-					"thigh_R": Vector3(35, 0, 0), "shin_R": Vector3(-55, 0, 0),
+					"thigh_R": Vector3(35, 0, 0), "shin_R": Vector3(-55, 0, 0), "foot_R": Vector3(10, 0, 0),
 					"upper_arm_L": Vector3(10, 0, -6), "forearm_L": Vector3(25, 0, 0),
 					"upper_arm_R": Vector3(5, 0, 6), "forearm_R": Vector3(25, 0, 0),
 					"chest": Vector3(3, 0, 0),
 				}),
 				in_air({
-					"thigh_L": Vector3(-5, 0, 0), "shin_L": Vector3(-35, 0, 0),
+					"thigh_L": Vector3(-5, 0, 0), "shin_L": Vector3(-35, 0, 0), "foot_L": Vector3(-10, 0, 0),
 					"thigh_R": Vector3(55, 0, 0), "shin_R": Vector3(-75, 0, 0),
 					"upper_arm_L": Vector3(100, 0, -10), "forearm_L": Vector3(25, 0, 0),
 					"upper_arm_R": Vector3(95, 0, 10), "forearm_R": Vector3(25, 0, 0),
@@ -175,7 +184,9 @@ static func clip(name: String) -> Dictionary:
 			return {"label": "Fall", "length": 0.8, "loop": true, "travels": false, "keys": [reach, mirror(reach)]}
 		LAND:
 			# Touching down on both feet (touch), the knees bending and the chest leaning in to take it (absorb),
-			# then straightening (recover, settle). Short: the game then blends into idle, walk or run.
+			# then straightening (recover, settle). Short: the game then blends into idle, walk or run. It touches down
+			# on the balls of the feet, then the heels come down and the feet stay flat through the crouch (the legs
+			# bent alike there, so that both feet are down).
 			return {"label": "Land", "length": 0.4, "loop": false, "travels": false, "keys": [
 				on_ground({
 					"thigh_L": Vector3(18, 0, 0), "shin_L": Vector3(-22, 0, 0),
@@ -185,22 +196,22 @@ static func clip(name: String) -> Dictionary:
 					"chest": Vector3(-4, 0, 0),
 				}),
 				on_ground({
-					"thigh_L": Vector3(62, 0, 0), "shin_L": Vector3(-80, 0, 0),
-					"thigh_R": Vector3(58, 0, 0), "shin_R": Vector3(-76, 0, 0),
+					"thigh_L": Vector3(60, 0, 0), "shin_L": Vector3(-78, 0, 0), "foot_L": Vector3(18, 0, 0),
+					"thigh_R": Vector3(60, 0, 0), "shin_R": Vector3(-78, 0, 0), "foot_R": Vector3(18, 0, 0),
 					"upper_arm_L": Vector3(35, 0, -20), "forearm_L": Vector3(35, 0, 0),
 					"upper_arm_R": Vector3(35, 0, 20), "forearm_R": Vector3(35, 0, 0),
 					"chest": Vector3(-28, 0, 0), "head": Vector3(22, 0, 0),
 				}),
 				on_ground({
-					"thigh_L": Vector3(35, 0, 0), "shin_L": Vector3(-48, 0, 0),
-					"thigh_R": Vector3(32, 0, 0), "shin_R": Vector3(-45, 0, 0),
+					"thigh_L": Vector3(34, 0, 0), "shin_L": Vector3(-47, 0, 0), "foot_L": Vector3(13, 0, 0),
+					"thigh_R": Vector3(34, 0, 0), "shin_R": Vector3(-47, 0, 0), "foot_R": Vector3(13, 0, 0),
 					"upper_arm_L": Vector3(15, 0, -10), "forearm_L": Vector3(20, 0, 0),
 					"upper_arm_R": Vector3(15, 0, 10), "forearm_R": Vector3(20, 0, 0),
 					"chest": Vector3(-14, 0, 0), "head": Vector3(10, 0, 0),
 				}),
 				on_ground({
-					"thigh_L": Vector3(8, 0, 0), "shin_L": Vector3(-12, 0, 0),
-					"thigh_R": Vector3(6, 0, 0), "shin_R": Vector3(-10, 0, 0),
+					"thigh_L": Vector3(8, 0, 0), "shin_L": Vector3(-12, 0, 0), "foot_L": Vector3(4, 0, 0),
+					"thigh_R": Vector3(6, 0, 0), "shin_R": Vector3(-10, 0, 0), "foot_R": Vector3(4, 0, 0),
 					"upper_arm_L": Vector3(0, 0, -4), "forearm_L": Vector3(8, 0, 0),
 					"upper_arm_R": Vector3(0, 0, 4), "forearm_R": Vector3(8, 0, 0),
 					"chest": Vector3(-3, 0, 0), "head": Vector3(2, 0, 0),
@@ -247,9 +258,9 @@ static func cycle_distance(which: Variant, figure: LowpolyFigure) -> float:
 	if c.is_empty() or not bool(c.get("travels", false)) or figure == null:
 		return 0.0
 	var the_feet := LowpolyPose.feet(figure)
-	if not (the_feet.has("shin_L") and the_feet.has("shin_R")):
+	if not (the_feet.has(LowpolyPose.FEET[0]) and the_feet.has(LowpolyPose.FEET[1])):
 		return 0.0
-	var n := (the_feet["shin_L"] as PackedFloat64Array).size() / 3
+	var n := (the_feet[LowpolyPose.FEET[0]] as PackedFloat64Array).size() / 3
 	var length := float(c["length"])
 	var poses: Array = []
 	var at: Array = []
