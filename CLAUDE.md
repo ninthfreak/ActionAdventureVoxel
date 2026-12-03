@@ -41,7 +41,8 @@ the textures it samples are ours to author.
 `core/`, `runtime/` and `assets/lowpoly/` are copies. Treat them as read-only.
 
 A bug in character code is fixed **in VoxelCharacterMaker**, and the folders are
-copied in again. Never patch a copy in place: the next copy silently reverts it, and
+copied in again with `tools/sync_character_system.gd` (`docs/INTEGRATION.md`,
+phase 2); `CHARACTER_SYSTEM_VERSION` holds the commit they came from. Never patch a copy in place: the next copy silently reverts it, and
 the fix never reaches the editor that shares the same code. If a fix is needed and
 VoxelCharacterMaker is not at hand, say so and stop rather than editing here.
 
