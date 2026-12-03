@@ -10,7 +10,7 @@ stands. See `../CLAUDE.md` for who owns what.
 |---|---|---|
 | 0 | Get ready: Godot 4.7, ownership written down | **Done** |
 | 1 | Move blocks to the PrismCraft v2 format | **Not started** — its own session |
-| 2 | Copy the character system in; player becomes a `GameCharacter` | **Not started** — its own session |
+| 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (VoxelCharacterMaker `c5617c7`) |
 | 3 | New animation clips | **Done, in VoxelCharacterMaker** (`c5617c7`) |
 | 4 | Cleanup | **Optional, not started** |
 
@@ -88,34 +88,111 @@ Watch out for:
   (`voxel_cutaway`, `voxel_player_pos`, `voxel_cut_height`, `voxel_cut_radius`,
   `voxel_cut_soft`, `voxel_water_reveal`). Keep them in step with the shader.
 
-## Phase 2 — Copy the character system in; the player becomes a `GameCharacter`
+## Phase 2 — Copy the character system in; the player becomes a `GameCharacter` (done)
 
-Copy VoxelCharacterMaker's `core/`, `runtime/` and `assets/lowpoly/` into this repo
-**at the same paths**, then make the player one of its `GameCharacter`s.
+VoxelCharacterMaker's `core/`, `runtime/` and `assets/lowpoly/` are copied into
+this repo **at the same paths**, and the player's body is one of its
+`GameCharacter`s. The copy is of commit `c5617c7`.
 
-- The copies are read-only here. Fixes go to VoxelCharacterMaker and are copied in
-  again (`CLAUDE.md`).
-- The wardrobe file is authored by VoxelCharacterMaker's editor and lives here as a
-  content file. The game builds characters from it at runtime; VoxelCharacterMaker
-  never exports a finished model, so no character mesh gets checked in.
-- VoxelCharacterMaker is Forward+ and Godot 4.7, which this repo now matches. Its
-  colors are sRGB and depend on its own shader conversion — do not route them
-  through this repo's cel shader without reading its `SPEC.md` first.
-- It uses its own axes (x across, y depth with front at -y, z up, 24 units per
-  meter) and converts only through `FigureAxes`. Do not convert by hand.
+### Copying it in again
 
-What the player is today, and what has to go:
+The copies are read-only here. A fix goes to VoxelCharacterMaker, is committed
+there, and is copied in again (`CLAUDE.md`). From this project's folder, with only
+Godot and git:
 
-- `scripts/player.gd` is a `CharacterBody3D` that loads `bodies/animations/fem.dae`,
-  then **rebuilds the skin by hand** (`_fix_skinning`) from 27 hardcoded
-  `mixamorig_*` bone names and 27 hardcoded inverse bind matrices, and applies
-  `shaders/cel.gdshader` per surface.
-- All of that is replaced by the character system. `bodies/` — the Mixamo `.dae`
-  body and its 23 animation clips — goes away with it.
-- Keep the gameplay that is genuinely this repo's: movement and acceleration,
-  `floor_max_angle`/`floor_snap_length` tuned for 45-degree ramp and stair hulls,
-  the `_try_step_up` ledge climb, first/third-person switching, and the indoor
-  cutaway and water-reveal globals in `_update_cutaway`.
+```bash
+godot --headless --path . --script res://tools/sync_character_system.gd -- ../VoxelCharacterMaker
+```
+
+The folder is a VoxelCharacterMaker checkout; a commit can follow it (default: what
+it has checked out). The tool:
+
+- takes the files from git at that commit (`git archive`), so changes there that
+  are not committed are never copied;
+- copies the three folders, `.uid` files included, and deletes files in them here
+  that the source no longer has;
+- writes the commit to `CHARACTER_SYSTEM_VERSION`;
+- changes nothing at all if the source cannot be read in full, and refuses this
+  repo itself as the source.
+
+After a copy, let Godot see new classes: open the editor once, or
+`godot --headless --path . --import`.
+
+### The player
+
+`scripts/player.gd` builds a `GameCharacter` while the game runs:
+
+- **Exports** `wardrobe_path` (`""` = the character system's starter wardrobe) and
+  `character_id` (`traveler` for now). The game's own wardrobe file goes in
+  `characters/` once one is made in VoxelCharacterMaker's editor; then set
+  `wardrobe_path` to it.
+- **Feet** go on the bottom of the collision capsule, read from the `Collision`
+  node, so they follow the capsule if it changes. The node's origin is still 0.15 m
+  above the floor, as before; nothing in the movement code changed.
+- **Facing.** `GameCharacter` faces -Z. Third person now turns the node's -Z toward
+  the movement (it turned +Z before, which suited the Mixamo body). First person
+  was already -Z forward, so switching to it now looks where the character faced.
+- **Clips:** idle, walk, run, jump, fall, land. Jump plays at takeoff, fall in the
+  air (after 0.12 s, so a frame off a slope or a step down shows nothing), land on
+  touching down, then a 0.2 s blend into idle, walk or run. Which of those is
+  chosen by velocity, with the old thresholds (above 0.7 × `run_speed` runs, above
+  0.5 m/s walks).
+- **Walk and run play at the player's real speed**: how far it really moved over
+  the ground (walls, step-ups and slopes included), times the clip's length,
+  over `GameCharacter.cycle_distance()`.
+- **First person** hides the character, as it hid the old body.
+- **Shading** is the character system's own shader, as it is. `cel.gdshader` is not
+  applied to it (and is kept, though nothing uses it now). The character does not
+  react to the world's light yet; shading is to be decided later.
+
+Kept as it was: movement and acceleration, `floor_max_angle`/`floor_snap_length`,
+the `_try_step_up` ledge climb, first/third-person switching, the cutaway and
+water-reveal globals, and `walk_speed`/`run_speed`.
+
+Removed: `bodies/` (the Mixamo body and its 22 clips), the hand-built skinning and
+its 27 bone names and inverse bind matrices, the `.dae` clip loading, and applying
+`cel.gdshader` to the body.
+
+### Measured (phase 2)
+
+All eight bodies, the five heads, and the four starter characters dressed, at rest
+and through every clip. Full-size bodies are 1.75 m bare, short ones 1.50 m.
+
+| | Full-size bodies (6) | Short bodies (2) | Capsule |
+|---|---|---|---|
+| Height, bare / with hair | 1.75 / up to 1.79 m | 1.50 / up to 1.54 m | 1.70 m |
+| Chest, width × depth | 0.30–0.61 × 0.26–0.39 m | 0.46–0.58 × 0.36–0.37 m | 0.70 m across |
+| Head, width × depth | 0.67–0.75 × 0.585 m | the same heads | |
+
+- **The capsule fits the torso of every body.** The widest chest (heavy male,
+  0.61 × 0.38 m) reaches 0.36 m from the center at its corners, against a 0.35 m
+  radius.
+- **The head is taller and wider than the capsule on the full-size bodies.** It
+  rises 5 cm above the capsule bare and 9 cm with hair, and the heads are 0.67–0.75 m
+  wide against 0.70 m. The short bodies have 16–20 cm of room above.
+- **Arms, hair and clothes reach out of it**, as expected. Dressed and at rest,
+  the widest is 0.93 m across (the farmer) and the traveler's ponytail and cloak
+  reach 0.53 m behind the center. The fall and land clips raise the arms to
+  0.89 m from the center.
+- **Clips at 6 and 12 m/s.** One walk cycle carries a full-size body 1.09–1.12 m
+  (short: 0.83–0.84 m); one run cycle 1.35–1.41 m (short: 1.06–1.09 m). At speed 1 that is
+  about 1.1 m/s walking and 1.9–2.0 m/s running, so at 6 and 12 m/s the traveler's
+  walk plays 5.5 times its own pace and the run 6.2 times. `walk_speed` and
+  `run_speed` are the owner's to set.
+- **The planted foot** drifted about 0.5 m/s walking at 6 m/s and 0.7 m/s running at
+  12 m/s (5–8% of the speed), measured on the foot each clip stands on, as
+  `cycle_distance` measures it. At these speeds a walk cycle is about 11 frames, so
+  that is a thin sample; check again at the final speeds.
+- **Feet on the ground:** standing, the lowest corner of the figure is at the floor
+  (0.000 m). Mid-stride the foot reaches 2–4 cm under it, as VoxelCharacterMaker
+  documents (the feet have no ankle).
+
+### To watch
+
+- Landing while running plays the whole 0.4 s land clip, which does not travel,
+  while the player keeps moving. The feet slide for that moment.
+- While control is off (a file dialog open), the clip that was playing keeps
+  playing, as the Mixamo clips did.
 
 ## Phase 3 — New animation clips (done)
 
@@ -129,7 +206,7 @@ not author or store character animations.
 Only after 1 and 2 are both in and working:
 
 - Drop the v1 block workarounds if phase 1 left any behind.
-- Drop `bodies/` and the Mixamo-era skinning code if phase 2 left any behind.
+- ~~Drop `bodies/` and the Mixamo-era skinning code~~: phase 2 removed both.
 - The project is still named "Voxel Action RPG Prototype" in `project.godot`, and
   `README.md` still describes "Prototype Slice 1: movement + camera" with a
   placeholder box character. Both predate blocks, god mode and the map editor.
@@ -171,7 +248,8 @@ What is different:
    fix belongs in the exporter: **PrismCraft should declare `byteStride` on its
    glTF buffer views** (worth folding into phase 1).
 4. **Pre-existing and unchanged:** the Collada importer emits "Joint has no rest"
-   732 times for `bodies/`, in 4.3 and 4.7 alike. Phase 2 removes `bodies/`.
+   732 times for `bodies/`, in 4.3 and 4.7 alike. Phase 2 removed `bodies/`, and
+   with it the warning.
 5. The player's skeleton is **bit-identical** across the upgrade — bone count,
    names, order and rest transforms, the skinned mesh, and every animation's length,
    track count and loop mode. `player.gd`'s hardcoded bone list still lines up, so
