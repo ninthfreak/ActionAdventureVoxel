@@ -127,10 +127,6 @@ Only after 1 and 2 are both in and working:
 - The project is still named "Voxel Action RPG Prototype" in `project.godot`, and
   `README.md` still describes "Prototype Slice 1: movement + camera" with a
   placeholder box character. Both predate blocks, god mode and the map editor.
-- Consider committing the `*.import` files. They are not in version control today,
-  so every clone re-imports from scratch and asset UIDs are regenerated per clone.
-  That is harmless while nothing references assets by `uid://`, and the Godot 4.7
-  editor writes `uid://` references when it saves a scene.
 
 ---
 
@@ -150,6 +146,10 @@ What is different:
    editor writes `uid://` references into scenes it saves, and uncommitted `.uid`
    files would mean a different UID in every clone. Today's scenes still reference
    scripts by path, so nothing depends on them yet.
+   The 139 `*.import` files are committed for the same reason: each carries its
+   asset's UID, and they pin the import settings 4.7 generates (notably
+   `gltf/naming_version=2`), so every clone imports identically instead of from
+   scratch. Before this they were never in version control.
 2. **Block meshes have fewer vertices, and identical triangles.** 21 of the
    45-degree shapes (`diagwall`, `diamond`, `ramp`, `gable`, `octagon-half`) import
    with 10-20% fewer vertices — `brick-grey.diagwall` goes from 6,196 to 4,913.
