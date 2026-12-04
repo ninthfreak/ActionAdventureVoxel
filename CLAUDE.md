@@ -56,6 +56,9 @@ The same goes for block shapes: a wrong shape is fixed in PrismCraft and re-expo
 - Content files are data, not code: exported shapes in `blocks/`, the wardrobe file
   from VoxelCharacterMaker's editor. Regenerate them at the source; do not hand-edit.
 - Tests and checks run headless where they can.
+- **Design documents live in `docs/` in this repo, never only in a chat.** A design
+  that stays in a chat is lost (the block rework design, `docs/voxel-renderer-rework.md`,
+  was written in July and only reached the repo in December).
 
 The section below is copied word for word from VoxelCharacterMaker's `CLAUDE.md`.
 If it changes there, re-copy it here rather than editing this copy.

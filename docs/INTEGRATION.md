@@ -9,7 +9,7 @@ stands. See `../CLAUDE.md` for who owns what.
 | Phase | What it does | Status |
 |---|---|---|
 | 0 | Get ready: Godot 4.7, ownership written down | **Done** |
-| 1 | Move blocks to the PrismCraft v2 format | **Not started** — its own session |
+| 1 | The block rework: PrismCraft v2 shapes, materials of our own ([design](voxel-renderer-rework.md)) | **Not started** — its own session |
 | 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `994be22`) |
 | 3 | New animation clips | **Done, in VoxelCharacterMaker** (`c5617c7`) |
 | 4 | Cleanup | **Optional, not started** |
@@ -34,56 +34,92 @@ Groundwork only. No gameplay, block or player behavior was changed.
 The upgrade was clean: no code, scene or shader change was needed. What did change,
 and what to watch, is in "Notes from the 4.7 upgrade" at the bottom.
 
-## Phase 1 — Blocks to the PrismCraft v2 format
+## Phase 1 — The block rework: PrismCraft v2 shapes, materials of our own
+
+**The design is [`docs/voxel-renderer-rework.md`](voxel-renderer-rework.md).** Read
+it first, all of it. This section says only where phase 1 stands, the order to do
+it in, and what has been decided or checked since.
 
 **The format changed underneath us.** v1 files carried their textures; v2 is
 **shapes only — no UVs, no textures, no vertex colors**. PrismCraft's README is the
 contract; this repo must stop expecting anything else.
 
+In the design, **shapes and materials are separate.** A shape is one mesh from
+PrismCraft, geometry only; a material is a tiling PNG of ours with a small JSON
+record; a placed block is a shape, a material and a rotation. There are no
+`<material>.<shape>.glb` files any more: shapes go in `shapes/` under their
+PrismCraft names (`cube.glb`, `slab-half.glb`), materials in `materials/`, and the
+shape set is whatever files are in `shapes/`, never a list in code.
+
 What this repo has today, and why it has to change:
 
-- `blocks/` holds 115 **v1** exports. They bake each 32x32 texture *as geometry*,
-  one quad per texel — a plain cube is 6,544 triangles, `grass.cube` is 8,624.
-- `addons/voxel_engine/block_registry.gd` works around that at load time. It has
-  three paths: adopt the mesh when it carries an albedo texture
-  (`_adopt_textured_mesh`), rebuild `.cube` blocks as 12-triangle textured cubes by
-  re-extracting texels into an atlas (`_build_cube_proxy`), or fall back to the raw
-  vertex-colored mesh. With v2 files, all three paths stop applying: there is no
-  texture to adopt and no vertex color to extract.
+- `blocks/` holds 115 **v1** exports, one per material and shape, that bake each
+  32x32 texture *as geometry*: a cube is 1,272 to 9,132 triangles, against 12.
+- `addons/voxel_engine/block_registry.gd` works around that at load time
+  (`_adopt_textured_mesh`, `_build_cube_proxy`, or the raw vertex-colored mesh).
+  With v2 files none of these apply: there is no texture to adopt and no vertex
+  color to extract.
 
-The work:
+### Build order
 
-1. Re-export the shape library from PrismCraft v2 into `blocks/`.
-2. Author the block **textures** in this repo — they are ours now, not the
-   exporter's.
-3. Change the block shader to compute UVs from world position (PrismCraft's README
-   explains why flat per-face normals are load-bearing for this: the projection
-   plane is picked from the normal, so a normal shared across a face boundary would
-   seam).
-4. Delete the v1 workarounds in `block_registry.gd` once nothing needs them.
-5. Keep the naming convention: files are `<material-variant>.<shape>.glb`, and the
-   registry discovers blocks by filename and sorts them alphabetically for IDs.
+The design's own steps (its section 10), in this order. Each ends in a game that
+runs; stop and report at each one. (The design calls these phases too; here they
+are steps of phase 1.)
 
-Watch out for:
+1. **Prove the shader.** One cube, three material PNGs, a `Texture2DArray`,
+   world-space UVs, an 8x8 wall of mixed materials in one MultiMesh. A gate:
+   everything else depends on it, and nothing else starts first.
+2. **Data model.** `ChunkData` as three arrays (shape, material, rotation), the
+   new MultiMesh group key, save format v3, a loader for today's v2 saves.
+3. **Full shape set.** Every shape PrismCraft exports, into `shapes/`. Collision
+   from the shape alone; re-check that stairs and ramps are walkable. Delete
+   `blocks/`, the v1 workarounds and `docs/prismcraft-export-spec.md`.
+4. **Editor.** Two independent pickers (shape, material), texture swatches,
+   paint modes (both, material only, shape only), a text label on every entry.
+5. **Map generator.** The `legacy()` shim first, an identical map, then explicit
+   constants.
+6. **Repetition breaking and tuning.** Per-block hash jitter; tune each
+   material by eye.
 
-- **Collision comes from this repo, not PrismCraft.** `get_collision_shape()` gives
-  a box for `.cube`/`.opening`, a hand-built wedge for `.stairs*` (stair meshes have
-  riser lips a capsule cannot climb), and a convex hull otherwise. Convex hulls are
-  derived from the mesh, so new geometry changes collision — re-check that stairs
-  and ramps are still walkable.
-- **Shape names must line up.** PrismCraft v2 ships 14 shapes
-  (`cube`, `ramp`, `gable`, `diagwall`, `diamond`, `chamfered`, `cross`, `panel`,
-  `slab_quarter`, `slab_half`, `stairs_4`, `pipe_quarter`, `octagon_full`,
-  `octagon_half`), hyphenated at export. Today's `blocks/` also contains three
-  that v2 does not have. **Decided (owner, 2026-12):**
-  - `opening` and `stairs-2` were **retired on purpose**. Remove them from this
-    game — the map generator, the block registry (including the `.opening` box
-    collision above) and `blocks/` — and do not bring them back.
-  - `octagon` is now called **`octagon-full`**. Rename it wherever this repo uses
-    it.
-- **Orientation.** The map generator depends on the native orientations it has now
-  (ramps and stairs rise toward +X, gable ridge along Z; the retired opening
-  pierced Z) and rotates at placement. Confirm v2 agrees, or fix the placement code.
+### Decided
+
+- **`opening` and `stairs-2` were retired on purpose** (owner, 2026-12). Remove
+  them from this game — the map generator, the block registry (including the
+  `.opening` box collision) and `blocks/` — and do not bring them back. In the
+  generator today `opening` is every building's window block and `wood.stairs-2`
+  the stairs inside buildings (the design's section 8 lists them). The demo map is
+  scratch, so those uses are removed, not replaced like for like.
+- **`octagon` is now `octagon-full`.** Today it is `oak.octagon`, the tree trunks.
+
+### Still open, for the owner
+
+At the top of the design: what a v2 save's retired-shape blocks become on load,
+and the texture resolution (512 is only the design's example).
+
+### Checked on 2026-12-04
+
+- **Orientation agrees.** In PrismCraft's export, `ramp` and `stairs-4` rise
+  toward +X and the `gable` ridge runs along Z, as in the old `blocks/` and as
+  `map_generator.gd` assumes. Placement code needs no change.
+- **The 4.7 glTF warning is fixed at the source.** PrismCraft now declares
+  `byteStride` (its commit `1e6f8ae`), so the verbose-only warning goes once the
+  shapes are re-exported from it.
+- **Stand-in art lives only in `blocks/`** for 27 of 30 materials (as vertex
+  colors). Extract what is wanted as PNGs before step 3 deletes it.
+- The design's other statements about this repo were checked against the code;
+  what was out of date is corrected there and listed at its top.
+
+### Watch out for
+
+- **Collision comes from this repo, not PrismCraft.** Today `get_collision_shape()`
+  gives a box for `.cube`/`.opening`, a hand-built wedge for `.stairs*` (stair
+  meshes have riser lips a capsule cannot climb), and a convex hull otherwise.
+  Convex hulls are derived from the mesh, so new geometry changes collision —
+  re-check that stairs and ramps are still walkable.
+- **The cutaway stays.** Blocks run an opaque shader and switch to a translucent
+  twin while the indoor cutaway or underwater reveal shows (`player.gd` calls
+  `BlockRegistry.set_translucent_pipeline()`). The design's render passes do not
+  replace that; each pass still needs it (design, sections 4 and 6).
 - `project.godot` declares the shader globals the block shader reads
   (`voxel_cutaway`, `voxel_player_pos`, `voxel_cut_height`, `voxel_cut_radius`,
   `voxel_cut_soft`, `voxel_water_reveal`). Keep them in step with the shader.
@@ -255,7 +291,8 @@ What is different:
    464 times on a full import, and only with `--verbose`. 4.3 printed it zero times.
    It is harmless, and the fingerprint above proves the data is read correctly. The
    fix belongs in the exporter: **PrismCraft should declare `byteStride` on its
-   glTF buffer views** (worth folding into phase 1).
+   glTF buffer views**. It does now (PrismCraft `1e6f8ae`, 2026-12); the warning
+   goes once phase 1 re-exports the shapes.
 4. **Pre-existing and unchanged:** the Collada importer emits "Joint has no rest"
    732 times for `bodies/`, in 4.3 and 4.7 alike. Phase 2 removed `bodies/`, and
    with it the warning.
