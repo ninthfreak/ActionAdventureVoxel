@@ -4,9 +4,10 @@ Instruction for Claude Code working in `ActionAdventureVoxel`.
 
 > **Recovered December 2026.** This document was written on 2026-07-29 in a
 > Claude chat and never reached this repository. The text below is the July
-> original with the corrections listed here applied. Statements about this
-> repo's code describe it as it was in July: **check each one against the code
-> before relying on it.**
+> original with the corrections listed here applied. Its statements about this
+> repo's code and about the shape files were **checked on 2026-12-04** against
+> the code (main at `ef5c353`) and PrismCraft (main at `457dd92`, its README and
+> its exported files); the second list below is what that changed.
 >
 > Corrections applied:
 >
@@ -24,6 +25,36 @@ Instruction for Claude Code working in `ActionAdventureVoxel`.
 > - **Godot is 4.7** (July: 4.3). The things section 10 says to verify still
 >   need verifying on 4.7.
 >
+> Corrections from checking against the code and PrismCraft, 2026-12-04:
+>
+> - **Section 0 holds today** (115 files, none textured, all `COLOR_0`, 99 over
+>   500 triangles, `dirt.cube` 9,132, `grass.cube` 8,624). Added: what the
+>   files hold now, and that their 32x32 art must be extracted before
+>   `blocks/` is deleted.
+> - **Stand-in art (sections 0 and 3).** PrismCraft's
+>   `archive/v1-full-pipeline` branch has only 18 PNGs: per-shape atlases for
+>   three brick materials. The 32x32 art for the other 27 materials exists only
+>   as vertex colors in `blocks/`.
+> - **The pipeline swap is not about passes (sections 4 and 6).** The
+>   `cel_blocks*.gdshader` pair is one material run in two pipelines, swapped
+>   for the indoor cutaway and the underwater reveal. Per-pass grouping does not
+>   replace that; only the `_swap_mats` list goes. The new `fragment()` must
+>   keep the cutaway and water-reveal code.
+> - **Icons (section 4).** Cube blocks already show their texture; only the
+>   other 87 blocks get a flat square of their average color (not gray).
+> - **Orientation (section 5).** PrismCraft's README does not state it.
+>   Measured in its export instead: it agrees with the map generator.
+> - **The picker (section 7.1)** is already two-level, materials then shapes,
+>   with text labels. The flat lists are the god-mode Paint and Wall tools'
+>   dropdowns.
+> - **Hardcoded names (section 8):** 47 distinct names in 74 string literals,
+>   64 of them in the map generator and 2 in the god tools (not ~45, not mostly
+>   god tools). Where the retired shapes are used is listed.
+> - **Saves (section 2.3)** also carry `gen_version` and `params_hash`; today an
+>   unknown name loads silently as air.
+> - **Precision (section 6.4).** The largest map the generator makes is 512
+>   blocks across (about +/-256 m), well inside +/-2000 m.
+
 > Still open, for the owner:
 >
 > - Old saves that contain retired shapes: drop those blocks on load, or
@@ -48,10 +79,19 @@ half-finished pipeline with a workaround holding it up. Verified state of
 - `BlockRegistry._build_cube_proxy()` exists only to scrape textures back out
   of that texel-geometry for `.cube` blocks. Every other shape pays full cost.
 
+Checked 2026-12-04: all of the above still holds. Today `blocks/` holds 30
+materials and 16 shape names, three of them gone from PrismCraft: `opening`
+and `stairs-2` (retired) and `octagon` (now `octagon-full`). Every face of a
+cube has the same colors on average (grass is green on its sides too), so one
+texture per material fits the art there is.
+
 **Nothing in `blocks/` is worth preserving as geometry.** Do not write
 migration code for it. Do not try to convert it. Delete the directory when
-Phase 3 lands. (Its 32x32 textures may still be useful as stand-in material
-art; see section 3.)
+Phase 3 lands. Its 32x32 textures may still be useful as stand-in material
+art (section 3), and for 27 of the 30 materials `blocks/` is the only place
+they exist: **extract the ones wanted as PNGs before deleting it** (the cube
+files are the easy source: `_build_cube_proxy()` already reads them into
+32x32 tiles). After deletion they are still in git history.
 
 ---
 
@@ -158,6 +198,13 @@ If round-trip fails, encode as `(id + 0.5) / 256.0` and decode with
 Keep the existing palette-remapping approach so IDs staying stable across
 library changes is still not required.
 
+Today's saves (`addons/voxel_engine/voxel_save.gd`) are JSON files with the
+`.vxel` extension under `user://maps/` (`world.vxel` is loaded at startup);
+none are in this repository. Besides the palette and the arrays they hold
+`gen_version` and `params_hash`, which `voxel_world.gd` uses to tell whether a
+saved map came from the current generator. **v3 keeps both.** Today a name in
+the palette that the registry does not know loads silently as air.
+
 **Write a v2 loader.** Existing saves have a single palette of
 `"material.shape"` strings. Split each on the last `.`, map both halves
 through the new registries, and write into the two arrays. This is ~20 lines
@@ -194,8 +241,11 @@ listed in code. PrismCraft's library today, for reference only: `cube`, `ramp`,
 `slab-half`, `stairs-4`, `pipe-quarter`, `octagon-full`, `octagon-half`.
 
 Material art belongs to this repo. Until the owner makes new textures, the old
-32x32 ones can stand in: they are in the old `blocks/` files and as PNGs on
-PrismCraft's `archive/v1-full-pipeline` branch.
+32x32 ones can stand in. They are in the old `blocks/` files, as vertex colors
+(see section 0). PrismCraft's `archive/v1-full-pipeline` branch has PNGs only
+for three materials (`brick`, `brick-grey`, `brick-yellow`), and those are
+per-shape atlases (`brick_chamfered_144x32.png`), not one tiling 32x32 image
+each.
 
 ### 3.1 `materials.json`
 
@@ -290,14 +340,27 @@ the main thing making this codebase hard to change.
 - `get_id(name)`, `get_name(id)`, `get_pass(id)`, `get_world_size(id)`,
   `get_uv_mode(id)`, `get_variation(id)`, `collides(id)`.
 - `get_icon(id) -> Texture2D` — returns the **actual texture**, not an
-  average-color swatch. The current average-color fallback produces
-  indistinguishable grey squares and must go.
+  average-color swatch. Today cube blocks show the +Z tile of their recovered
+  texture, but the other 87 blocks get a flat 16x16 square of their average
+  vertex color: no pattern, so `brick` and `stone` of similar hue look alike.
+  That fallback must go.
 - Uploads the per-material uniform arrays to the shader (section 6.2).
 
 Delete `_build_cube_proxy()`, `_adopt_textured_mesh()`, `_face_uv()`,
-`_dominant_face()`, `_FACE_CORNERS`, `_FACE_NORMALS`, and the whole
-`_swap_mats` hot-swap mechanism. The pipeline swap it implements is replaced
-by real per-pass grouping.
+`_dominant_face()`, `_FACE_CORNERS`, `_FACE_NORMALS`, and the `_swap_mats`
+list. (All of these exist today, as named.)
+
+**Keep the pipeline swap itself.** `_swap_mats` only exists so that
+`set_translucent_pipeline()` reaches every per-block material; with one
+material per pass that list disappears. But the swap is not a stand-in for
+render passes. Blocks run an opaque-pipeline shader
+(`cel_blocks_opaque.gdshader`, full early-Z) and switch to the
+transparent-pipeline twin (`cel_blocks.gdshader`) only while the indoor
+cutaway or the underwater reveal is visible, because those make *opaque*
+blocks see-through. `player.gd` calls `set_translucent_pipeline()` every
+physics frame. Per-pass grouping does not replace this: the opaque and cutout
+passes still need it, and `MaterialRegistry` (or whatever owns the pass
+materials) takes over the call.
 
 ---
 
@@ -312,7 +375,13 @@ for the files. Summary of what the engine assumes:
 - **No UV0. No materials. No textures. No vertex colors.** All of these are
   ignored if present.
 - Native orientations: `ramp` / `stairs-*` rise toward +X; `gable` ridge runs
-  along Z. Confirm against PrismCraft's README.
+  along Z. PrismCraft's README does not state orientations. Measured on
+  2026-12-04 in the files its `tools/export_shapes.gd` writes: `ramp` and
+  `stairs-4` reach y = 1 at x = +0.5, and `gable`'s ridge (y = 0.5; the gable is
+  half a block tall) runs at x = 0 along the whole of Z. That matches the old
+  `blocks/` files and what `map_generator.gd` assumes, so placement needs no
+  change. All 14 shapes are within the unit cell and pass PrismCraft's
+  validator; the largest is 252 triangles.
 
 Hard-fail loudly on a shape whose bounds fall outside the unit cell by more
 than 0.001, and on any shape over 500 triangles. Silent acceptance of a
@@ -323,12 +392,21 @@ malformed shape produces bugs that look like shader bugs.
 ## 6. The shader
 
 This is where the visual change actually lives. One shader, three variants
-(opaque / cutout / transparent), sharing the same uniform set — same pattern
-as the existing `cel_blocks*.gdshader` pair, extended by one.
+(opaque / cutout / transparent), sharing the same uniform set.
+
+The existing `cel_blocks*.gdshader` pair is **not** this pattern: it is one
+material in two pipelines (opaque by default, transparent while the cutaway
+or water reveal shows; see section 4), with water as a flag on the same
+material. Today water is opaque except while the player is underwater. Each
+pass variant here still needs the opaque/translucent pair for the cutaway.
 
 **Keep the existing cel lighting `light()` function exactly as it is.** The
 banded 3-step shading with `lit_tint` / `shadow_tint` is the established look
-and is not part of this change. Only `fragment()` and `vertex()` change.
+and is not part of this change. Only `fragment()` and `vertex()` change, and
+`fragment()` keeps today's cutaway and water-reveal code (the
+`voxel_cutaway`, `voxel_player_pos`, `voxel_cut_height`, `voxel_cut_radius`,
+`voxel_cut_soft` and `voxel_water_reveal` globals declared in
+`project.godot`). The example in 6.3 leaves it out for brevity only.
 
 ### 6.1 Varyings
 
@@ -440,12 +518,14 @@ until a real case demands it.
 
 At world coordinates beyond roughly +/-2000 m, float32 UV precision at 512^2
 starts to shimmer. If maps stay smaller than that, ignore this section. (The
-threshold was reasoned from float32 precision, not measured.)
+threshold was reasoned from float32 precision, not measured.) Today the
+generator's largest map is 512 blocks across (`MapGenParams.world_size`, at
+most 512), about +/-256 m.
 
 If you need larger maps, the fix is to subtract a per-chunk world origin
 before projecting, keeping the coordinates small. That fix imposes a
 constraint: for textures to line up across a chunk boundary, the chunk size
-(16 m) must be an integer multiple of the texture's world size. Hence
+(16 m; `ChunkData.SIZE`) must be an integer multiple of the texture's world size. Hence
 **`world_size` must be a power of two <= 16**. Enforce that in
 `MaterialRegistry` validation now, even before you need the offset, so you
 don't have to retune every material later.
@@ -492,8 +572,12 @@ Because the cel shader does 3-band flat lighting:
 
 ### 7.1 Two-axis picker
 
-`block_selector_ui.gd` currently lists blocks flat. With every material times
-every shape it would list hundreds of entries. Restructure into two
+`block_selector_ui.gd` (Build mode, Tab) is already two-level: a column of
+materials, then a grid of the shapes that material has, each with a text label
+(shapes also show the block's icon). What it lacks is independence: it lists
+the `material.shape` files that exist, so a shape appears only for materials
+that were exported in it. The god-mode **Paint** and **Wall** tools are the
+flat lists: one dropdown of every block. Restructure all three into two
 independent selectors:
 
 - A **shape** strip: one entry per shape, however many there are. Generate
@@ -524,11 +608,22 @@ by hue — which is also just better art direction for a cel-shaded game.
 
 ## 8. Map generator migration
 
-The map generator and the god tools contain roughly 45 hardcoded
-`"material.shape"` string literals (`"grass.cube"`, `"slate.ramp"`, and so
-on).
+The code holds 47 distinct `"material.shape"` names in 74 string literals
+(`"grass.cube"`, `"slate.ramp"`, and so on; counted 2026-12-04):
 
-Do **not** hand-edit 45 call sites. Add one temporary helper:
+| File | Literals |
+|---|---|
+| `addons/voxel_engine/map_generator.gd` | 64 |
+| `addons/voxel_engine/block_registry.gd` | 4 (`water.cube` collision and material) |
+| `addons/voxel_engine/voxel_world.gd` | 2 |
+| `scripts/god_tools/terrain_brush_tool.gd` | 2 |
+| `scripts/block_editor.gd` | 1 |
+| `scripts/player.gd` | 1 (`water.cube`, the underwater check) |
+
+`block_registry.gd` also decides by shape suffix (`.cube`, `.opening`,
+`.stairs`) for collision and `is_full_cube`.
+
+Do **not** hand-edit 74 call sites. Add one temporary helper:
 
 ```gdscript
 ## Temporary migration shim. Delete once all call sites use explicit
@@ -547,7 +642,12 @@ explicit constants in a second pass. Two safe commits instead of one risky one.
 
 The demo map is scratch for testing (owner, December 2026). Where it uses a
 retired shape, remove that use; "identical map" above applies to everything
-else.
+else. The uses today, all in `map_generator.gd`:
+
+- `opening`: the window block of all five building wall styles.
+- `stairs-2`: `wood.stairs-2`, the stairs inside buildings.
+- `octagon`: `oak.octagon`, tree trunks. Renamed, not retired: it becomes
+  `octagon-full`.
 
 ---
 
