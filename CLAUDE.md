@@ -14,31 +14,42 @@ Three repos, three jobs. Each decision belongs to exactly one of them.
 
 | Owner | Owns |
 |---|---|
-| **VoxelCharacterMaker** | The character system: all character code, and the definitions its editor writes. |
-| **PrismCraft** | Block shapes, and the export format they arrive in. |
-| **This repo** | Gameplay, the world, block textures, the block shader, and the game's content files. |
+| **VoxelCharacterMaker** | The character system: all character code, and the game file its editor writes. Since 2026-12 also the blocks: their shapes and their materials. |
+| **PrismCraft** | The export contract block shapes arrive under. Its fourteen shapes are the starter blocks. |
+| **This repo** | Gameplay, the world, the block shader, and the game's content files. |
 
 **VoxelCharacterMaker** (`github.com/ninthfreak/VoxelCharacterMaker`) owns the
-character system. Its `core/`, `runtime/` and `assets/lowpoly/` folders are copied
-into this repo at the same paths, and the player is one of its `GameCharacter`s. Its
-editor authors the character definitions — the wardrobe file — and the game builds
+character system. Its `core/`, `runtime/`, `assets/lowpoly/` and `assets/sweep/`
+folders are copied into this repo at the same paths, and the player is one of its
+`GameCharacter`s. Its editor authors the character definitions — the game file, a
+`.chargame` (it was the "wardrobe file" until 2026-12) — and the game builds
 characters from those definitions **while it runs**. It never exports finished
 models, so there is no character mesh to check in.
 
-**PrismCraft** (`github.com/ninthfreak/PrismCraft`) owns block shapes and their
-format. Its v2 export is **shapes only: no UVs, no textures** — see PrismCraft's
-README for the export contract, which is the one authority on it. Nothing in this
-repo describes that format; `docs/prismcraft-export-spec.md` is a pointer, not a spec.
+It also makes the **blocks** now (owner, 2026-12, in VoxelCharacterMaker's docs/NOTES.md
+4zzzzx and 4zzzzy and its SPEC.md 7.9: "The block editor will be integrated into this
+project"; of the materials, "Editor owns them"). A block is a shape only; a material is a flat color
+or a tiling PNG with how the game lays it on. Its File > Export blocks and objects
+writes the shapes into `shapes/` and the materials into `materials/`
+(`materials.json` and a PNG each). This came after the block rework design
+(`docs/voxel-renderer-rework.md`), which still has PrismCraft making shapes and this
+repo authoring the materials; phase 1 follows the new owners.
+
+**PrismCraft** (`github.com/ninthfreak/PrismCraft`) owns the export contract the
+shapes arrive under: **shapes only, no UVs, no textures** — see PrismCraft's README,
+the one authority on it. VoxelCharacterMaker's export follows it and checks each
+shape with PrismCraft's validator. Its fourteen shapes are the starter blocks.
+Nothing in this repo describes that format; `docs/prismcraft-export-spec.md` is a
+pointer, not a spec.
 
 **This repo** owns everything the game is: gameplay, the world and its generation,
-the block textures, the block shader, and the game's content files — the exported
-shapes and the wardrobe file. Because PrismCraft v2 ships geometry with no UVs, the
-texturing is entirely ours: the block shader computes UVs from world position, and
-the textures it samples are ours to author.
+the block shader, and the game's content files — the exported shapes and materials,
+and the game file. Because the shapes have no UVs, the block shader computes UVs
+from world position.
 
 ## The copied folders are never edited here
 
-`core/`, `runtime/` and `assets/lowpoly/` are copies. Treat them as read-only.
+`core/`, `runtime/`, `assets/lowpoly/` and `assets/sweep/` are copies. Treat them as read-only.
 
 A bug in character code is fixed **in VoxelCharacterMaker**, and the folders are
 copied in again with `tools/sync_character_system.gd` (`docs/INTEGRATION.md`,
@@ -46,15 +57,17 @@ phase 2); `CHARACTER_SYSTEM_VERSION` holds the commit they came from. Never patc
 the fix never reaches the editor that shares the same code. If a fix is needed and
 VoxelCharacterMaker is not at hand, say so and stop rather than editing here.
 
-The same goes for block shapes: a wrong shape is fixed in PrismCraft and re-exported.
+The same goes for blocks: a wrong shape or material is fixed in VoxelCharacterMaker's
+editor and exported again.
 
 ## Conventions
 
 - **American spelling, everywhere**: color, gray, armor, center — in docs, code,
   comments, UI text and commit messages. (Existing block *filenames* such as
   `brick-grey.cube.glb` are data: leave them alone until they are re-exported.)
-- Content files are data, not code: exported shapes in `blocks/`, the wardrobe file
-  from VoxelCharacterMaker's editor. Regenerate them at the source; do not hand-edit.
+- Content files are data, not code: exported blocks (`blocks/` today; `shapes/` and
+  `materials/` after phase 1), the game file from VoxelCharacterMaker's editor.
+  Regenerate them at the source; do not hand-edit.
 - Tests and checks run headless where they can.
 - **Design documents live in `docs/` in this repo, never only in a chat.** A design
   that stays in a chat is lost (the block rework design, `docs/voxel-renderer-rework.md`,
@@ -76,7 +89,7 @@ If it changes there, re-copy it here rather than editing this copy.
   comments and commit messages. The owner is American and says so plainly ("I also very much support Webster's
   improvements like dropping extra u's"). The British spellings this project was full of ("colour", "armour",
   "grey", "centre") came from an early Claude session and were copied ever since; they were never the owner's. They
-  were converted in 2026-12 (docs/NOTES.md 4zu); wardrobe files written before then still open.
+  were converted in 2026-12 (docs/NOTES.md 4zu); game files written before then still open.
 - **Words for color** (owner, 2026-12). The game's **colors** are one fixed list of 64 (Resurrect 64;
   `core/game_colors.gd`), each with a name ("blue 1"); nothing adds one, removes one or mixes one, and a file never
   holds a color's value. A **palette** is one of an item's sets of colors: a color for each of its **color roles**.
@@ -92,6 +105,11 @@ If it changes there, re-copy it here rather than editing this copy.
   regions, and every style came out a helmet). Only clothes and held items are made in the editor. Before building
   a page that makes a kind of thing, ask how many of them there will ever be, and whether a handful of values on
   the character says the same.
+- **A detail on the body suits every body with one rule, or it is left out** (owner, 2026-12, on the skin marks'
+  abs and hip lines: "they don't scale to different body types well and I don't want a lot of special rules so get
+  rid of them"; and then: "Ideally I'd like a single skin that works on all body types"). The skin marks ask
+  nothing about the body type: no mark, size or shade for a bust or for a flat chest. Look at a detail on the slim
+  and heavy bodies of each body type before keeping it.
 - **Nothing comes and goes.** A control that does not apply now is grayed out where it stands, and says why; it is
   not hidden. A choice made on one tab is still made after a visit to another.
 - Anything the owner edits must be edited by hand: click, drag, handles in the view. Number boxes are for fine work

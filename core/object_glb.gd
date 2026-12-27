@@ -27,6 +27,17 @@ static func base_name(id: String) -> String:
 	return id.replace("_", "-")
 
 
+## The colors an object is drawn in: its first palette's, by role (a role without one is gray). Here, in
+## core/, and not in the editor's BlockThumb (which draws with it): the game copies core/ and not editor/.
+static func colors_of(it: GarmentItem) -> Dictionary:
+	var out := {}
+	var palette: Dictionary = it.palettes.get(it.first_palette(), {})
+	for role in it.roles:
+		var name := String(palette.get(role, ""))
+		out[role] = GameColors.color(name) if GameColors.has(name) else Color8(150, 150, 150)
+	return out
+
+
 ## The object as a scene: a Node3D named for its id, holding its body as a MeshInstance3D, "shape" (the parts in no
 ## piece), and a Node3D for each piece that sits on the body, named for it, at its pivot; each of those holds its own
 ## parts as a "shape" (vertices from its pivot) and a Node3D for each piece that sits on it, and so on. At rest a
@@ -34,7 +45,7 @@ static func base_name(id: String) -> String:
 ## Each spot is a Node3D named for it, under the node of what it sits on, at its place and turned about up to face its
 ## way: its -z is where a person there faces, as a character's front is (GameCharacter.sit_on and stand_at).
 static func scene_of(it: GarmentItem) -> Node3D:
-	var colors := BlockThumb.colors_of(it)
+	var colors := colors_of(it)
 	var polys := HeldItemShape.polygons(it, colors)
 	var materials := {}                                  # one material a role, shared by every piece: one to recolor
 	for role in it.roles:

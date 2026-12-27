@@ -1,16 +1,17 @@
 # Integration plan: bringing in VoxelCharacterMaker and PrismCraft
 
-This repo is the game. The characters come from **VoxelCharacterMaker**, the block
-shapes from **PrismCraft**. This is the phased plan for adopting both, and where it
-stands. See `../CLAUDE.md` for who owns what.
+This repo is the game. The characters come from **VoxelCharacterMaker**, and since
+2026-12 so do the blocks (shapes and materials), under **PrismCraft**'s export
+contract. This is the phased plan for adopting them, and where it stands. See
+`../CLAUDE.md` for who owns what.
 
 ## Status at a glance
 
 | Phase | What it does | Status |
 |---|---|---|
 | 0 | Get ready: Godot 4.7, ownership written down | **Done** |
-| 1 | The block rework: PrismCraft v2 shapes, materials of our own ([design](voxel-renderer-rework.md)) | **Not started** — its own session |
-| 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `994be22`) |
+| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Not started** — its own session |
+| 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `51cd476`) |
 | 3 | New animation clips | **Done, in VoxelCharacterMaker** (`c5617c7`) |
 | 4 | Cleanup | **Optional, not started** |
 
@@ -34,11 +35,33 @@ Groundwork only. No gameplay, block or player behavior was changed.
 The upgrade was clean: no code, scene or shader change was needed. What did change,
 and what to watch, is in "Notes from the 4.7 upgrade" at the bottom.
 
-## Phase 1 — The block rework: PrismCraft v2 shapes, materials of our own
+## Phase 1 — The block rework: shapes and materials apart
 
 **The design is [`docs/voxel-renderer-rework.md`](voxel-renderer-rework.md).** Read
 it first, all of it. This section says only where phase 1 stands, the order to do
 it in, and what has been decided or checked since.
+
+**The blocks have a new owner (2026-12).** VoxelCharacterMaker's editor now makes
+both the shapes and the materials (owner: "Editor owns them"; its SPEC.md 7.9, its
+docs/NOTES.md 4zzzzx and 4zzzzy). The design predates that: where it has PrismCraft
+exporting the shapes, or this repo authoring `materials/` and `materials.json`, read
+VoxelCharacterMaker's File > Export blocks and objects instead. It writes `shapes/`
+(one `.glb` per shape, under PrismCraft's contract and checked with its validator)
+and `materials/` (`materials.json` with the design's fields, and one PNG per
+material, all the same size). The shader, the data model and the rest stay this
+repo's. Points from its notes to settle when phase 1 starts, not before:
+
+- **Pictures on walls come out upside down** with the design's `project_dominant`
+  as written. The editor's preview negates it on the x and z sides, and the game
+  should do the same, or the preview and the game disagree (its NOTES 4zzzzy).
+- **Its shapes are a little off PrismCraft's** where a drawn outline sits on its
+  16-step grid: the diagonal wall is 1/4 thick (7/32 in PrismCraft), the octagons
+  are regular, the pipe bend is 1/16 thick. Its stairs and cross keep faces inside
+  the block where parts overlap: allowed by the contract, but drawn for nothing.
+- **A material's id is its name**, and placed blocks name it: renaming a material
+  after blocks use it loses them.
+- **The texture resolution** (still open, below) is now the editor's: every PNG is
+  exported at the largest texture's size, a power of two, at least 16.
 
 **The format changed underneath us.** v1 files carried their textures; v2 is
 **shapes only — no UVs, no textures, no vertex colors**. PrismCraft's README is the
@@ -126,12 +149,33 @@ and the texture resolution (512 is only the design's example).
 
 ## Phase 2 — Copy the character system in; the player becomes a `GameCharacter` (done)
 
-VoxelCharacterMaker's `core/`, `runtime/` and `assets/lowpoly/` are copied into
-this repo **at the same paths**, and the player's body is one of its
-`GameCharacter`s. The copy is of commit `994be22` (VoxelCharacterMaker's main,
-2026-12, with the ankle joint from `6ef9484`: thirteen body parts, each foot
-turning on its own); `CHARACTER_SYSTEM_VERSION` always has the commit. It was first
-copied at `c5617c7`, before the ankle.
+VoxelCharacterMaker's `core/`, `runtime/`, `assets/lowpoly/` and `assets/sweep/`
+are copied into this repo **at the same paths**, and the player's body is one of its
+`GameCharacter`s. The copy is of commit `51cd476` (VoxelCharacterMaker's main,
+2026-12-27); `CHARACTER_SYSTEM_VERSION` always has the commit. Earlier copies:
+`c5617c7` (the first), `994be22` (the ankle joint).
+
+What came in with `51cd476`, since `994be22`:
+
+- **The game file.** The wardrobe file is now a game file, a `.chargame` (a ZIP of
+  `game.json` and the game's animation clips); `Wardrobe` is `GameFile`,
+  `load_wardrobe` is `load_game`, `wardrobe_path` is `game_path`. An old wardrobe
+  JSON still opens, with the starter clips.
+- **Look:** heads drawn at 90%, new body shapes (a third body type, androgynous; a
+  child; a scale of -2 to 2), hands that turn at the wrist, a shoulder shrug, hair
+  and ponytails that swing, skin marks, age lines, more ears, eyes and facial hair.
+- **Clips from motion files:** the 22 Mixamo clips the old body had, fitted to these
+  bodies, are in the starter game file (`assets/lowpoly/animations/`) and play by
+  name (`play("running")`). The player still plays the six keyed clips.
+- **New pieces for the world**, copied but not used by the game yet: archetypes
+  (`setup_rolled`: a villager rolled from a number), aiming an item held in both
+  hands, sitting on and standing at an object's spot, the sweep board, the static
+  sign and portraits. Objects and signs come from the editor's export; nothing
+  places them in the world yet.
+- **A check there that this copy stands alone.** At `b87b993` the copy did not
+  compile here: `core/object_glb.gd` called the editor's `BlockThumb`. Fixed in
+  `3eaa252`, which also added tests in VoxelCharacterMaker that compile `core/`
+  and `runtime/` without `editor/`.
 
 ### Copying it in again
 
@@ -148,8 +192,9 @@ it has checked out). The tool:
 
 - takes the files from git at that commit (`git archive`), so changes there that
   are not committed are never copied;
-- copies the three folders, `.uid` files included, and deletes files in them here
-  that the source no longer has;
+- copies the four folders (`assets/sweep/` holds the sweep board's sounds), `.uid`
+  and `.import` files included, and deletes files in them here that the source no
+  longer has;
 - writes the commit to `CHARACTER_SYSTEM_VERSION`;
 - changes nothing at all if the source cannot be read in full, and refuses this
   repo itself as the source.
@@ -161,10 +206,10 @@ After a copy, let Godot see new classes: open the editor once, or
 
 `scripts/player.gd` builds a `GameCharacter` while the game runs:
 
-- **Exports** `wardrobe_path` (`""` = the character system's starter wardrobe) and
-  `character_id` (`traveler` for now). The game's own wardrobe file goes in
+- **Exports** `game_path` (`""` = the character system's starter game file) and
+  `character_id` (`traveler` for now). The game's own game file goes in
   `characters/` once one is made in VoxelCharacterMaker's editor; then set
-  `wardrobe_path` to it.
+  `game_path` to it. Its animation clips are the ones played.
 - **Feet** go on the bottom of the collision capsule, read from the `Collision`
   node, so they follow the capsule if it changes. The node's origin is still 0.15 m
   above the floor, as before; nothing in the movement code changed.
@@ -192,47 +237,58 @@ Removed: `bodies/` (the Mixamo body and its 22 clips), the hand-built skinning a
 its 27 bone names and inverse bind matrices, the `.dae` clip loading, and applying
 `cel.gdshader` to the body.
 
-### Measured (phase 2, again after the ankle)
+### Measured (again at `51cd476`)
 
-All eight bodies, the five heads, and the four starter characters dressed, at rest
-and through every clip. Full-size bodies are 1.75 m bare, short ones 1.50 m.
+The four starter characters, and each of the twelve bodies (three body types, each
+slim, average, heavy and short) and the child with the traveler's look on it, at
+rest and through the six clips. Heights include the traveler's hair. Every head is
+drawn at 90% since VoxelCharacterMaker's `96bf49f`, so figures are 7 cm shorter than
+at `994be22`.
 
-| | Full-size bodies (6) | Short bodies (2) | Capsule |
-|---|---|---|---|
-| Height, bare / with hair | 1.75 / up to 1.79 m | 1.50 / up to 1.54 m | 1.70 m |
-| Chest, width × depth | 0.30–0.61 × 0.26–0.39 m | 0.46–0.58 × 0.36–0.37 m | 0.70 m across |
-| Head, width × depth | 0.67–0.75 × 0.585 m | the same heads | |
+| | Full-size bodies (9) | Short bodies (3) | Child | Capsule |
+|---|---|---|---|---|
+| Height, with hair | 1.72 m (was 1.79) | 1.47 m (was 1.54) | 1.39 m | 1.70 m |
+| Chest, bare, width × depth | 0.30–0.61 × 0.23–0.39 m | 0.46–0.58 × 0.31–0.36 m | | 0.70 m across |
+| Head width | 0.73 m | 0.73 m | 0.65 m | |
+| Walk / run cycle | 0.85 / 1.37–1.43 m | 0.57 / 1.09–1.11 m | 0.64 / 1.03 m | |
 
-- **The capsule fits the torso of every body.** The widest chest (heavy male,
-  0.61 × 0.38 m) reaches 0.36 m from the center at its corners, against a 0.35 m
-  radius.
-- **The head is taller and wider than the capsule on the full-size bodies.** It
-  rises 5 cm above the capsule bare and 9 cm with hair, and the heads are 0.67–0.75 m
-  wide against 0.70 m. The short bodies have 16–20 cm of room above.
-- **Arms, hair and clothes reach out of it**, as expected. Dressed and at rest,
-  the widest is 0.93 m across (the farmer) and the traveler's ponytail and cloak
-  reach 0.53 m behind the center. The fall and land clips raise the arms to
-  0.89 m from the center.
-- **Clips at 6 and 12 m/s.** One walk cycle carries a full-size body 0.85 m
-  (short: 0.57 m); one run cycle 1.37–1.43 m (short: 1.09–1.11 m). At speed 1 that is
-  about 0.85 m/s walking and 2.0 m/s running, so at 6 and 12 m/s the traveler's
-  walk plays 7.1 times its own pace and the run 6.1 times. `walk_speed` and
-  `run_speed` are the owner's to set. (Before the ankle a walk cycle was 1.09–1.12 m
-  and the walk played at 5.5 times: the heel strike and the push off the ball
-  changed where the foot is planted.)
-- **The planted foot** drifted about 0.12 m/s walking at 6 m/s and 0.64 m/s running
-  at 12 m/s (2% and 5% of the speed; before the ankle, 8% and 6%), measured on the
-  foot each clip stands on, as `cycle_distance` measures it. At these speeds a walk
-  cycle is about 8 frames, so that is a thin sample; check again at the final
-  speeds.
+- **The capsule fits the torso of every body.** The widest chest (heavy masculine,
+  0.61 × 0.35 m) reaches 0.36 m from the center at its corners, against a 0.35 m
+  radius, as before.
+- **The head now rises 2 cm above the capsule** on the full-size bodies (it was
+  9 cm), and is 0.73 m wide against 0.70 m. Short bodies have 23 cm of room above,
+  the child 31 cm.
+- **A character's scale** (-2 to 2, 4% a step) changes this: the traveler is
+  1.58 m at -2 and 1.85 m at +2, 15 cm above the capsule, and its head is
+  0.67–0.79 m wide. The player is at 0.
+- **Arms, hair and clothes reach out of it**, as expected: up to 0.63 m from the
+  center at rest (the short masculine body, dressed as the traveler) and 0.90 m in
+  the fall and land clips (the farmer).
+- **Clips at 6 and 12 m/s.** The keyed clips did not change, so neither did the
+  speeds: the traveler's walk plays at 7.1 times its own pace and the run at 6.1.
+  `walk_speed` and `run_speed` are the owner's to set.
+- **The planted foot** drifts 0.12 m/s walking at 6 m/s and 0.64 m/s running at
+  12 m/s (2% and 5%), the same as at `994be22`. Measured from the clip the animator
+  is playing, as `cycle_distance` measures it.
 - **Feet on the ground:** standing, walking, running and landing, the lowest corner
-  of the figure is at the floor (0.000 m; 1 mm under it at most). Before the ankle,
-  a foot reached 2–9 cm under the floor mid-stride, because a foot with no ankle
-  dipped its toe whenever its shin leaned back. The jump clip still reaches up to
-  12 cm below where the feet stand at rest, but only in the air.
+  is at most 3 mm under the floor on the full-size bodies. The short bodies and the
+  elder reach 1.3–1.9 cm under it in the run, as they did before (1–2 cm at
+  `994be22`). The jump clip reaches lower, in the air only.
+- **What a character costs** (on this container's processor, which is slower than
+  the owner's): building one takes about 260 ms, once; it is then two skinned meshes
+  (the traveler: 1,974 triangles) on 30 bones, and is never built again while it
+  plays. Each frame the animator turns the bones, about 0.7–0.8 ms of script a
+  character, and the graphics card bends the mesh. A change of expression took
+  27 ms; other clothes rebuild the figure (about 270 ms).
 
 ### To watch
 
+- **Many characters at once.** At about 0.8 ms of script a character a frame, 30 on
+  screen would take about 24 ms a frame before anything else. Raise it in
+  VoxelCharacterMaker before the game has crowds (its NOTES 4zzzzs lists it too).
+- **The motion-file clips** ("running", "jumping_up", "hard_landing", "run_to_stop",
+  the turns and the idles) are in the starter game file and play by name. Whether
+  the player uses them instead of the six keyed clips is a choice of look, not made.
 - Landing while running plays the whole 0.4 s land clip, which does not travel,
   while the player keeps moving. The feet slide for that moment.
 - While control is off (a file dialog open), the clip that was playing keeps
@@ -243,8 +299,9 @@ and through every clip. Full-size bodies are 1.75 m bare, short ones 1.50 m.
 **Done, in VoxelCharacterMaker** (commit `c5617c7`; every clip was keyed again for
 the ankle in `6ef9484`). The game's six clips are
 `idle`, `walk`, `run`, `jump`, `fall` and `land` (`runtime/animations.gd`). They are
-part of the character system, so they arrive with the phase 2 copy. This repo does
-not author or store character animations.
+part of the character system, so they arrive with the phase 2 copy. Since 2026-12 a
+game's clips also live in its game file, made from motion files on the editor's
+Animations tab. This repo does not author or store character animations.
 
 ## Phase 4 — Cleanup (optional)
 
