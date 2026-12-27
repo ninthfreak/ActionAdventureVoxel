@@ -1,0 +1,187 @@
+@tool
+class_name BlockMaterial
+extends RefCounted
+
+## A material for blocks (owner, 2026-12; SPEC.md section 7.9): what the game puts on a block's shape where it
+## places it. Shape and material are apart: a block is a bare shape (BlockShape), a material is one tiling picture and
+## a few settings, and a placed block in the game is (shape, material, turn). The editor owns the materials (owner:
+## "Editor owns them"): they are kept in the game file and exported into the game's `materials/` folder, as its
+## renderer plan reads them (`docs/voxel-renderer-rework.md` in the game, sections 3 and 6):
+##
+##   materials/materials.json   {"texture_resolution": N, "materials": [{"name", "world_size", "uv_mode", "pass",
+##                               "variation", "collides"}]}
+##   materials/<name>.png       one square tiling picture each, all N by N
+##
+## A material is a flat color (one of the game's 64, by name: written as a plain picture of it) or a texture (a PNG
+## brought in, kept in the game file's ZIP). Its id is its name in the game, and the name of its picture; the game's
+## saved maps hold it, so a material renamed after maps use it is lost to them (they load it as air).
+
+## How many meters one repeat of the picture spans. The game needs a power of two, 16 at most (its section 6.4).
+const SIZES: Array[int] = [1, 2, 4, 8, 16]
+## Which of the game's three draws it is in.
+const KINDS: Array[String] = ["opaque", "cutout", "transparent"]
+const KIND_LABELS := {"opaque": "Solid", "cutout": "Cutout", "transparent": "See-through"}
+## How much each block's shade is jittered, to break up the repeat (the game's section 6.5).
+const VARIATIONS: Array[float] = [0.0, 0.15, 0.3]
+const VARIATION_LABELS: Array[String] = ["None", "A little", "More"]
+## The smallest picture the export writes (a game of flat colors alone).
+const MIN_RESOLUTION := 16
+## The game's starting materials: flat colors, to try blocks on before any texture is made.
+const STARTERS := [["stone", "cool gray 3"], ["grass", "green 3"], ["wood", "brown 2"], ["sand", "brown 5"]]
+
+var id := ""
+## One of the game's 64 colors by name, for a flat color; "" for a texture.
+var color := ""
+## The key of its picture in the game file (GameFile.textures), for a texture; "" for a flat color.
+var texture := ""
+var world_size := 1
+## Laid on by the block (it turns with the block: "object" in the game) rather than across blocks ("world").
+var by_block := false
+var kind := "opaque"
+var variation := 0.15
+var collides := true
+
+
+static func make(p_id: String, p_color: String) -> BlockMaterial:
+	var m := BlockMaterial.new()
+	m.id = p_id
+	m.color = p_color
+	return m
+
+
+func is_texture() -> bool:
+	return not texture.is_empty()
+
+
+func duplicate_as(new_id: String) -> BlockMaterial:
+	var m := BlockMaterial.from_json(new_id, to_json())
+	return m
+
+
+func to_json() -> Dictionary:
+	var out := {"world_size": world_size, "uv_mode": "object" if by_block else "world", "pass": kind,
+		"variation": variation, "collides": collides}
+	if is_texture():
+		out["texture"] = texture
+	else:
+		out["color"] = color
+	return out
+
+
+static func from_json(p_id: String, data: Dictionary) -> BlockMaterial:
+	var m := BlockMaterial.new()
+	m.id = p_id
+	m.texture = String(data.get("texture", ""))
+	m.color = "" if m.is_texture() else String(data.get("color", GameColors.DEFAULT))
+	m.world_size = int(data.get("world_size", 1)) if int(data.get("world_size", 1)) in SIZES else 1
+	m.by_block = String(data.get("uv_mode", "world")) == "object"
+	m.kind = String(data.get("pass", "opaque")) if String(data.get("pass", "opaque")) in KINDS else "opaque"
+	m.variation = nearest_variation(float(data.get("variation", 0.15)))
+	m.collides = bool(data.get("collides", true))
+	return m
+
+
+static func nearest_variation(v: float) -> float:
+	var best := VARIATIONS[0]
+	for step in VARIATIONS:
+		if absf(step - v) < absf(best - v):
+			best = step
+	return best
+
+
+static func starters() -> Array[BlockMaterial]:
+	var out: Array[BlockMaterial] = []
+	for entry in STARTERS:
+		out.append(make(String(entry[0]), String(entry[1])))
+	return out
+
+
+## A name as the game can use it: lowercase letters, digits and hyphens (it is a file's name there too).
+static func clean_id(text: String) -> String:
+	var out := ""
+	for ch in text.strip_edges().to_lower():
+		if (ch >= "a" and ch <= "z") or (ch >= "0" and ch <= "9"):
+			out += ch
+		elif out.length() > 0 and not out.ends_with("-"):
+			out += "-"
+	return out.trim_suffix("-")
+
+
+## The key a picture is kept under: what is in it, so the same picture is kept once.
+static func key_of(png: PackedByteArray) -> String:
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_MD5)
+	ctx.update(png)
+	return ctx.finish().hex_encode()
+
+
+## The picture a material is drawn with: its texture, or a plain square of its color. Null for a texture not in the
+## game file.
+func image(game: GameFile, side: int = MIN_RESOLUTION) -> Image:
+	if is_texture():
+		var png: PackedByteArray = game.textures.get(texture, PackedByteArray())
+		var img := Image.new()
+		if png.is_empty() or img.load_png_from_buffer(png) != OK:
+			return null
+		img.convert(Image.FORMAT_RGBA8)
+		return img
+	var plain := Image.create(side, side, false, Image.FORMAT_RGBA8)
+	plain.fill(GameColors.color(color) if GameColors.has(color) else Color.MAGENTA)
+	return plain
+
+
+## What is wrong with a PNG brought in as a texture, or "". The game reads square pictures, all of one size; a
+## square one of any size is taken (the export brings them all to one size).
+static func why_not_texture(img: Image) -> String:
+	if img == null or img.is_empty():
+		return "it is not a PNG this can read"
+	if img.get_width() != img.get_height():
+		return "it is %d by %d: a material's picture is square" % [img.get_width(), img.get_height()]
+	if img.get_width() > 1024:
+		return "it is %d pixels across: 1024 at most" % img.get_width()
+	return ""
+
+
+## Every material of a game file into `<folder>/materials/`: materials.json and a PNG each, all one size (the largest
+## texture's, rounded up to a power of two; a smaller texture is scaled up pixel for pixel, so pixel art stays
+## sharp). The picture of a material no longer in the game file that an export wrote is taken away (ExportLedger).
+## Returns {"written": [file names], "refused": [what was wrong], "removed": [file names]}.
+static func export_all(game: GameFile, folder: String) -> Dictionary:
+	var written: Array[String] = []
+	var refused: Array[String] = []
+	var into := folder.path_join("materials")
+	DirAccess.make_dir_recursive_absolute(into)
+	var side := MIN_RESOLUTION
+	var ids := game.material_ids()
+	for id in ids:
+		var img := (game.materials[id] as BlockMaterial).image(game)
+		if img != null and (game.materials[id] as BlockMaterial).is_texture():
+			side = maxi(side, nearest_po2(img.get_width()))
+	var listed: Array = []
+	var keep: Array[String] = []
+	var pictures: Array[String] = []
+	for id in ids:
+		keep.append(id + ".png")
+		var m: BlockMaterial = game.materials[id]
+		var img := m.image(game, side)
+		if img == null:
+			refused.append("%s: its picture is missing from the game file" % id)
+			continue
+		if img.get_width() != side:
+			img.resize(side, side, Image.INTERPOLATE_NEAREST)
+		var err := img.save_png(into.path_join(id + ".png"))
+		if err != OK:
+			refused.append("%s: could not write its picture (%s)" % [id, error_string(err)])
+			continue
+		written.append(id + ".png")
+		pictures.append(id + ".png")
+		listed.append({"name": id, "world_size": float(m.world_size), "uv_mode": "object" if m.by_block else "world",
+			"pass": m.kind, "variation": m.variation, "collides": m.collides})
+	var file := FileAccess.open(into.path_join("materials.json"), FileAccess.WRITE)
+	if file == null:
+		refused.append("could not write materials.json (%s)" % error_string(FileAccess.get_open_error()))
+	else:
+		file.store_string(JSON.stringify({"texture_resolution": side, "materials": listed}, "  ") + "\n")
+		file.close()
+		written.append("materials.json")
+	return {"written": written, "refused": refused, "removed": ExportLedger.prune(into, keep, pictures)}

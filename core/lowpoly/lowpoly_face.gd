@@ -12,8 +12,9 @@ extends RefCounted
 ##
 ## HOW it is drawn is the low-poly figure's own: the eye a rounded oval filling the box the drawing fills, with an
 ## oval iris and a black pupil in the middle of the iris (owner, 2026-12: "I think the iris needs a black pupil");
-## a lid cuts it straight across (on a slope when tilted); a thin lash line along the top of the open eye; a brow
-## bar of its own above the eye that moves with the lid; a mouth low on the flat of the face.
+## a lid cuts it straight across (on a slope when tilted); a thin lash line along the top of the open eye (a little
+## thicker, with three short flicks at its outer end, for a character with long lashes); a brow bar of its own above
+## the eye that moves with the lid; a mouth low on the flat of the face.
 ##
 ## The polygons tile the face without overlapping, a small height off it. White, iris, pupil and lash line are
 ## drawn in their own color, untouched by the light; lid, brow and mouth are lit like the skin.
@@ -23,6 +24,13 @@ extends RefCounted
 
 const LIFT := 0.04                  ## how far the face's polygons stand off the face
 const EYE_SIZE := 0.9               ## the eye box on the head, against the game's: slightly smaller (owner)
+## A character's eye size: a step down or up from EYE_SIZE, this much of it a step, about the eye's own middle
+## (owner, 2026-12: "one step up and one step down"). Glasses and masks keep EYE_SIZE.
+const EYE_STEP := 0.1
+const EYE_STEPS := [-1, 1]
+## A brow's top stays this far under the top of the flat part of the face: a larger eye's brow comes down to it, where
+## it would stand off the forehead above. At the usual size none does.
+const BROW_ROOM := 0.03
 const ROUND := 2.0                  ## the eye's outline: 2 is an ellipse, more is fuller toward its box's corners
 const SIDES := 20                   ## corners of the eye's outline
 const IRIS_GROW := [1.3, 1.15]      ## the iris's oval against the box of the drawing's iris cells: wider, taller
@@ -32,6 +40,15 @@ const PUPIL_SIDES := 10
 # In the eye box's own cells and rows, so they shrink with the eye:
 const LASH := 0.34                  ## the lash line's thickness at the middle of the eye
 const LASH_FLARE := 0.35            ## this much thicker at the eye's outer end, and as much thinner at its inner end
+## A character's long lashes (owner, 2026-12: "a toggle option for long eyelashes. I don't want them to be especially
+## long, but enough to be noticeable"; from the mock-up, "I like B the best": three flicks). The lash line is
+## LONG_LASH times as thick, and three flicks stand on the top edge of the eye under the upper lid, at its outer end.
+## Each flick is a triangle: [where its middle is, from the outer edge of the eye's outline; half its width along the
+## lid's edge; its length; how far it leans out from square to the lid's edge, in degrees]. Its foot sinks half the
+## line's thickness into the line. They follow the lid as the line does, and are cut off where the flat part of the
+## face ends.
+const LONG_LASH := 1.25
+const FLICKS := [[0.55, 0.15, 0.85, 52.0], [1.0, 0.15, 0.72, 36.0], [1.45, 0.14, 0.58, 22.0]]
 const BROW_REACH := [0.3, 4.9]      ## the brow from end to end, counted from the eye's outer edge
 const BROW_GAP := 0.4               ## its lower edge above the top of the eye, at rest
 const BROW_THICK := [0.36, 0.62]    ## at its outer end, at its inner end
@@ -61,9 +78,11 @@ const UNLIT_ROLES: Array[String] = ["white", "iris", "pupil", "line"]
 
 ## Both eyes with their brows: [{pts (x, y, z of each corner), color, role, unlit}], in the head library's heights.
 ## eyes: the eye set; colors: its palette's color for each of its roles (white, iris, line) and the pupil's;
-## lids: a lid state (EyeLids), or EyeLids.OFF for the eye as drawn with no brow.
+## lids: a lid state (EyeLids), or EyeLids.OFF for the eye as drawn with no brow. size: the eye box against the
+## game's (size_of a character's eye size). long_lashes: the character's long lashes (LONG_LASH, FLICKS). look: the
+## iris moved that many rows more toward the screen's right than the lid state has it (CharacterRequest.look).
 static func eyes(head: LowpolyLibrary.Head, eye_set: EyeSet, colors: Dictionary, lids: String, lid: Color,
-		brow: Color) -> Array:
+		brow: Color, size: float = EYE_SIZE, long_lashes: bool = false, look: float = 0.0) -> Array:
 	var w := float(EyeSet.BOX_W)
 	var h := float(EyeSet.BOX_H)
 	var role_color := colors.duplicate()
@@ -74,10 +93,12 @@ static func eyes(head: LowpolyLibrary.Head, eye_set: EyeSet, colors: Dictionary,
 		if eye_set.eye_cells(eye).is_empty():
 			continue                         # nothing drawn for this eye: nothing to show (an eye erased in the grid)
 		var state: Array = [0, 0, 0, 0, 0] if lids == EyeLids.OFF else EyeLids.eye_state(lids, eye)
-		var pieces := drawn(shape_of(eye_set.eye_cells(eye)), state, eye, w, h)
+		if look != 0.0:
+			state[EyeLids.LOOK_DX] = float(state[EyeLids.LOOK_DX]) + look
+		var pieces := drawn(shape_of(eye_set.eye_cells(eye)), state, eye, w, h, long_lashes)
 		if lids != EyeLids.OFF:
 			pieces = with_brow(pieces, brow_of(state, w, h))
-		for placed in place(head, pieces, eye, w, h):
+		for placed in place(head, pieces, eye, w, h, size):
 			var role := String(placed[1])
 			out.append({"pts": placed[0], "color": role_color.get(role, Color.MAGENTA), "role": role,
 				"unlit": UNLIT_ROLES.has(role)})
@@ -154,8 +175,8 @@ static func _box(cells: Array) -> Array:
 
 ## One eye as flat pieces [[polygon, role]], roles white, iris, pupil, line (the lashes), lid. state: the game's
 ## numbers for this eye: upper lid rows, lower lid rows, where it looks (dx in screen terms, dy), upper lid tilt (and
-## the brow's own height, which the eye does not use).
-static func drawn(shape: Dictionary, state: Array, eye: String, w: float, h: float) -> Array:
+## the brow's own height, which the eye does not use). long_lashes: the line LONG_LASH times as thick, with the FLICKS.
+static func drawn(shape: Dictionary, state: Array, eye: String, w: float, h: float, long_lashes: bool = false) -> Array:
 	var upper := float(state[0])
 	var lower := float(state[1])
 	var dx := float(state[2])
@@ -178,11 +199,12 @@ static func drawn(shape: Dictionary, state: Array, eye: String, w: float, h: flo
 	var pieces: Array = [[_clip(outline, 0.0, e0, w, e1, true), ROLE_LID]]          # the upper lid
 	var under := _clip(outline, 0.0, e0, w, e1, false)                              # all of the eye under it
 	# the lashes: the top of that, from corner to corner, cut by sliding the shape down its own thickness of lash
+	var lash := LASH * (LONG_LASH if long_lashes else 1.0)
 	var hole := PackedFloat64Array()
 	for i in under.size() / 2:
 		var x := under[2 * i]
 		hole.append(x)
-		hole.append(under[2 * i + 1] - LASH * (1.0 + LASH_FLARE * (1.0 - 2.0 * x / w)))
+		hole.append(under[2 * i + 1] - lash * (1.0 + LASH_FLARE * (1.0 - 2.0 * x / w)))
 	var apart := _apart(under, hole)
 	for p in apart[0]:
 		pieces.append([p, ROLE_LINE])
@@ -199,7 +221,47 @@ static func drawn(shape: Dictionary, state: Array, eye: String, w: float, h: flo
 		for p in middle[0]:
 			pieces.append([p, ROLE_IRIS])
 		pieces.append([middle[1], ROLE_PUPIL])
-	return merge(pieces)
+	var merged := merge(pieces)
+	if long_lashes:
+		for flick in flicks_of(shape, under, tilt / (w - 1.0), 0.5 * lash):
+			merged = _cut(merged, flick)
+			merged.append([flick, ROLE_LINE])
+		merged = merge(merged)
+	return merged
+
+
+## Long lashes' flicks (FLICKS), as triangles (anticlockwise), standing on the top of `under` (the eye under the upper
+## lid). slope: the lid's tilt, as how much its edge falls for each cell toward the nose. sink: how far a flick's foot
+## goes down into the line.
+static func flicks_of(shape: Dictionary, under: PackedFloat64Array, slope: float, sink: float) -> Array:
+	var length_n := sqrt(slope * slope + 1.0)
+	var nx := slope / length_n                          # up, square to the upper lid's edge
+	var ny := 1.0 / length_n
+	var tx := ny                                        # along the lid's edge, toward the nose
+	var ty := -nx
+	var o: Array = shape["outline"]
+	var edge := float(o[0]) - float(o[2])               # the outer edge of the eye's outline
+	var out: Array = []
+	for f in FLICKS:
+		var x := edge + float(f[0])
+		var r := _top(under, x)
+		if is_nan(r):
+			continue                                    # nothing of the eye under the lid there
+		var half := float(f[1])
+		var length := float(f[2])
+		var a := deg_to_rad(float(f[3]))
+		var dx := nx * cos(a) - ny * sin(a)             # leaning out
+		var dy := nx * sin(a) + ny * cos(a)
+		var tri := PackedFloat64Array([x - half * tx - sink * nx, r - half * ty - sink * ny,
+			x + half * tx - sink * nx, r + half * ty - sink * ny, x + length * dx, r + length * dy])
+		var turn := 0.0
+		for i in 3:
+			var j := (i + 1) % 3
+			turn += tri[2 * i] * tri[2 * j + 1] - tri[2 * j] * tri[2 * i + 1]
+		if turn <= 0.0:
+			tri = PackedFloat64Array([tri[4], tri[5], tri[2], tri[3], tri[0], tri[1]])
+		out.append(tri)
+	return out
 
 
 ## An eyebrow as flat polygons in the eye's box: an inner part and an outer part that falls away from its peak. It
@@ -229,16 +291,7 @@ static func brow_of(state: Array, w: float, h: float) -> Array:
 ## The eye's pieces with the brow added: where the brow lies over the eye it is cut out of what is under it.
 static func with_brow(pieces: Array, brow: Array) -> Array:
 	for part in brow:
-		var out: Array = []
-		for piece in pieces:
-			var cut := _apart(piece[0], part)
-			var inside: PackedFloat64Array = cut[1]
-			if inside.size() >= 6 and _area(inside) > 1e-9:
-				for p in cut[0]:
-					out.append([p, piece[1]])
-			else:
-				out.append(piece)
-		pieces = out
+		pieces = _cut(pieces, part)
 	var merged := merge(pieces)
 	for part in brow:
 		merged.append([part, ROLE_BROW])
@@ -306,25 +359,65 @@ static func _anticlockwise(poly: PackedFloat64Array) -> PackedFloat64Array:
 
 # --------------------------------------------------------------------------------------- on the head ---
 
+## The eye box's size on the head, against the game's, for a character's eye size step (-1, 0 or 1).
+static func size_of(step: int) -> float:
+	return EYE_SIZE * (1.0 + EYE_STEP * clampi(step, EYE_STEPS[0], EYE_STEPS[1]))
+
+
+## An eye size step in words, against the usual: "Smaller (90%)", "Usual (100%)", "Larger (110%)".
+static func size_words(step: int) -> String:
+	var s := clampi(step, EYE_STEPS[0], EYE_STEPS[1])
+	return "%s (%d%%)" % ["Smaller" if s < 0 else ("Larger" if s > 0 else "Usual"), roundi(100.0 * size_of(s) / EYE_SIZE)]
+
+
 ## Flat pieces of one eye onto its patch of the head: [[polygon (x, y, z), role]]. The eye box keeps the game's place
-## across the face; its middle is half way up the flat part of the face; it is EYE_SIZE of the game's box.
-static func place(head: LowpolyLibrary.Head, pieces: Array, eye: String, w: float, h: float) -> Array:
+## across the face; its middle is half way up the flat part of the face; it is `size` of the game's box. A brow that
+## would reach higher than BROW_ROOM under the top of the flat part of the face comes down to it, the eye unmoved.
+## What would reach past the side of the flat part of the face (a long lash's flick, at the larger eye size or
+## leaning out with a sad lid) is cut off there.
+static func place(head: LowpolyLibrary.Head, pieces: Array, eye: String, w: float, h: float,
+		size: float = EYE_SIZE) -> Array:
 	var cx := head.mirror_x
 	var middle := absf(float(EyeSet.BOX_X0) - cx) - 0.5 * w        # the middle of the eye, from the center line
-	var top := 0.5 * (head.face_flat[0] + head.face_flat[1]) + 0.5 * h * EYE_SIZE
+	var top := 0.5 * (head.face_flat[0] + head.face_flat[1]) + 0.5 * h * size
 	var flat: Array = []
+	var highest := -INF                                             # the top of the brow, if there is one
 	for piece in pieces:
 		var poly: PackedFloat64Array = piece[0]
 		var out := PackedFloat64Array()
 		for i in poly.size() / 2:
-			var o := middle + (0.5 * w - poly[2 * i]) * EYE_SIZE
+			var o := middle + (0.5 * w - poly[2 * i]) * size
 			out.append(cx - o if eye == EyeSet.EYE_LEFT else cx + o)
-			out.append(top - (h - poly[2 * i + 1]) * EYE_SIZE)
+			out.append(top - (h - poly[2 * i + 1]) * size)
+			if String(piece[1]) == ROLE_BROW:
+				highest = maxf(highest, out[out.size() - 1])
 		flat.append(out)
-	var placed := _on_face(head, flat, LIFT)
+	var over := highest - (head.face_flat[1] - BROW_ROOM)
+	if over > 0.0:
+		for k in pieces.size():
+			if String(pieces[k][1]) == ROLE_BROW:
+				var p: PackedFloat64Array = flat[k]
+				for i in p.size() / 2:
+					p[2 * i + 1] -= over
+				flat[k] = p
+	var side := cx - head.face_half_width if eye == EyeSet.EYE_LEFT else cx + head.face_half_width
+	var kept: Array = []
+	var roles: Array = []
+	for k in pieces.size():
+		var p: PackedFloat64Array = flat[k]
+		var beyond := false
+		for i in p.size() / 2:
+			beyond = beyond or absf(p[2 * i] - cx) > head.face_half_width
+		if beyond:
+			p = _tidy(_clip(p, side, 0.0, side, 1.0, eye != EyeSet.EYE_LEFT))
+			if p.size() < 6:
+				continue
+		kept.append(p)
+		roles.append(pieces[k][1])
+	var placed := _on_face(head, kept, LIFT)
 	var result: Array = []
-	for i in pieces.size():
-		result.append([placed[i], pieces[i][1]])
+	for i in kept.size():
+		result.append([placed[i], roles[i]])
 	return result
 
 
@@ -362,6 +455,34 @@ static func oval(cx: float, cy: float, a: float, b: float, sides: int, power: fl
 		out.append(cx + a * signf(c) * pow(absf(c), 2.0 / power))
 		out.append(cy + b * signf(s) * pow(absf(s), 2.0 / power))
 	return out
+
+
+## Pieces [[polygon, role]] with a convex shape (anticlockwise) cut out of those it lies over.
+static func _cut(pieces: Array, shape: PackedFloat64Array) -> Array:
+	var out: Array = []
+	for piece in pieces:
+		var cut := _apart(piece[0], shape)
+		var inside: PackedFloat64Array = cut[1]
+		if inside.size() >= 6 and _area(inside) > 1e-9:
+			for p in cut[0]:
+				out.append([p, piece[1]])
+		else:
+			out.append(piece)
+	return out
+
+
+## The top of a convex polygon at x, or NAN where it does not reach.
+static func _top(poly: PackedFloat64Array, x: float) -> float:
+	var best := NAN
+	var n := poly.size() / 2
+	for i in n:
+		var j := (i + 1) % n
+		var ax := poly[2 * i]
+		var bx := poly[2 * j]
+		if (ax - x) * (bx - x) <= 0.0 and absf(bx - ax) > 1e-12:
+			var r := poly[2 * i + 1] + (poly[2 * j + 1] - poly[2 * i + 1]) * (x - ax) / (bx - ax)
+			best = r if is_nan(best) else maxf(best, r)
+	return best
 
 
 ## The part of a convex polygon on or above the line through p and q (p left of q); or on or below it.

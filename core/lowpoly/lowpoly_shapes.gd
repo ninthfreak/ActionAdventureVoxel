@@ -18,18 +18,26 @@ extends RefCounted
 ##
 ## Full precision throughout (Vec64), as for the face and the cloth.
 
-const BUILT: Array[String] = ["skirt", "cape", "straps", "hood", "long_beard", "ponytail", "bun", "horns", "pauldrons"]
+const BUILT: Array[String] = ["skirt", "cape", "straps", "hood", "ponytail", "bun", "horns", "pauldrons"]
 const HANGS: Array[String] = ["skirt", "cape"]       ## placed after everything else worn; by layer, then draw order, among themselves
 
-const SKIRT_LENGTH := {"to_knee": "knee", "to_shin": "shin", "to_ankle": "ankle"}     ## the band whose floor the hem reaches
+const SKIRT_LENGTH := {"to_seat": "upper_thigh", "to_knee": "knee", "to_shin": "shin", "to_ankle": "ankle"}   ## the band whose floor the hem reaches
 const CAPE_LENGTH := {"to_waist": "waist", "to_knee": "knee", "to_ankle": "ankle"}
 const CAPE_WIDTH := {"narrow": -1.0, "shoulders": 0.0, "wide": 1.0}
 const MAX_SLANT := 6.0
 const MIN_ROWS := 2.0               ## however steep the slant, the high side keeps this much cloth below the hips
 const OPEN_AT_HEM := 2.0            ## a front opening: how far each flap's edge stands from the middle at the hem
+## Not a setting: on an item with an open front cut away below its button (LowpolyFront), how far each flap's edge
+## stands from the middle at the waist line; and how much further it parts by the hem.
+const FRONT_GAP := "_front_gap"
+const GAP_SPREAD := 1.4
 const WRAP_PAST_MIDDLE := 1.0       ## a wrap: how far past the middle its cut edge ends, at the hem
 const STRAP_PROUD := 0.12           ## how far a strap stands off what it lies on: a flat band, no thickness
 const STRAP_STRAIGHT := 0.12        ## a strap takes no extra points where it runs this straight
+const STRAP_SHRUG_PASSES := 4       ## how many times a strap's clavicle shares are raised to clear a shrugged shoulder
+## A shape's corner further than this from both shoulder joints (at rest) follows the chest as it was made to
+## (lowpoly/dress.py CLAVICLE_REACH: as far as a clavicle reaches on the skin, 4.5, and 3 more).
+const CLAVICLE_REACH := 7.5
 const STRAP_AT_WAIST := 0.6         ## where a strap meets the waist, as a share of the waist's half width
 
 
@@ -70,11 +78,13 @@ class Fit extends RefCounted:
 	func band(name: String) -> PackedFloat64Array:
 		return body.heights64[name]
 
-	## The heights of the bare body's rings in those bands, bottom to top (to a ten-thousandth).
+	## The heights of the bare body's rings in those bands, bottom to top (to a ten-thousandth). A dome patch's corners
+	## are on no level ring, and are left out.
 	func heights(bands: Array) -> PackedFloat64Array:
 		var seen := {}
 		for p in body.polygons:
-			if String(p["piece"]) != "skin" or bool(p["hidden"]) or not bands.has(RegionMap.key_band(String(p["region"]))):
+			if String(p["piece"]) != "skin" or bool(p["hidden"]) or not String(p.get("patch", "")).is_empty() \
+					or not bands.has(RegionMap.key_band(String(p["region"]))):
 				continue
 			for k in p["corners"]:
 				seen[roundi(body.points64[3 * k + 2] * 1e4)] = true
@@ -101,18 +111,27 @@ class Fit extends RefCounted:
 						order_seen.append(key)
 					seen[key] = int(k)
 		var ks := PackedInt32Array()
+		var pts: Array = []
 		for key in order_seen:
 			ks.append(int(seen[key]))
-		var n := ks.size()
+			pts.append(bare(int(seen[key])))
+		var out := PackedInt32Array()
+		for i in _round(pts):
+			out.append(ks[i])
+		return out
+
+	## Points in order round their middle: the front center first, then round by the figure's left. Their numbers.
+	func _round(pts: Array) -> Array:
+		var n := pts.size()
 		if n == 0:
-			return ks
+			return []
 		var c := PackedFloat64Array([0.0, 0.0, 0.0])
-		for k in ks:
-			c = Vec64.add(c, Vec64.at(body.points64, k))
+		for p in pts:
+			c = Vec64.add(c, p)
 		c = Vec64.div(c, float(n))
 		var angle: Array = []
 		for i in n:
-			var p := Vec64.at(body.points64, ks[i])
+			var p: PackedFloat64Array = pts[i]
 			angle.append([fposmod(atan2(p[0] - c[0], -(p[1] - c[1])), TAU), i])
 		angle.sort_custom(func(a: Array, b: Array) -> bool:
 			return float(a[0]) < float(b[0]) or (float(a[0]) == float(b[0]) and int(a[1]) < int(b[1])))
@@ -121,15 +140,62 @@ class Fit extends RefCounted:
 			order.append(int(e[1]))
 		var front := -1
 		for i in order:
-			if absf(body.points64[3 * ks[i]] - cx) < 1e-6 and (front < 0 or body.points64[3 * ks[i] + 1] < body.points64[3 * ks[front] + 1]):
+			var p: PackedFloat64Array = pts[i]
+			if absf(p[0] - cx) < 1e-6 and (front < 0 or p[1] < (pts[front] as PackedFloat64Array)[1]):
 				front = i
 		if front < 0:
 			front = order[0]
 		var at := order.find(front)
-		var out := PackedInt32Array()
+		var out: Array = []
 		for j in n:
-			out.append(ks[order[(at + j) % n]])
+			out.append(order[(at + j) % n])
 		return out
+
+	## The skin cut level at a ring height, in order as ring() gives a ring's corners: [the bare points, where each is
+	## once dressed]. Where nothing crosses the height these are the ring's corners. Across a dome patch, whose corners
+	## are on no level ring, they are where the height crosses the edges of its triangles as drawn (fans from each
+	## polygon's first corner), dressed as those edges' corners are (lowpoly/dress.py Fit.section).
+	func section(z: float) -> Array:
+		var got := {}
+		var keys: Array = []
+		for p in body.polygons:
+			if String(p["piece"]) != "skin" or bool(p["hidden"]):
+				continue
+			var c: PackedInt32Array = p["corners"]
+			for k in c:
+				if absf(body.points64[3 * k + 2] - z) < 1e-6 and not got.has(k):
+					keys.append(k)
+					got[k] = [bare(k), at(k)]
+			for i in range(1, c.size() - 1):
+				for e in [[c[0], c[i]], [c[i], c[i + 1]], [c[0], c[i + 1]]]:
+					var a: int = e[0]
+					var b: int = e[1]
+					var za := body.points64[3 * a + 2]
+					var zb := body.points64[3 * b + 2]
+					if absf(za - z) < 1e-6 or absf(zb - z) < 1e-6 or (za - z) * (zb - z) > 0.0:
+						continue
+					if za > zb:                             # from the lower corner, whichever way the edge is drawn
+						var swap := a
+						a = b
+						b = swap
+						za = body.points64[3 * a + 2]
+						zb = body.points64[3 * b + 2]
+					var key := Vector2i(a, b)
+					if got.has(key):
+						continue
+					var t := (z - za) / (zb - za)
+					keys.append(key)
+					got[key] = [Vec64.add(bare(a), Vec64.mul(Vec64.sub(bare(b), bare(a)), t)),
+						Vec64.add(at(a), Vec64.mul(Vec64.sub(at(b), at(a)), t))]
+		var pts: Array = []
+		for key in keys:
+			pts.append(got[key][0])
+		var bare_pts: Array = []
+		var worn_pts: Array = []
+		for i in _round(pts):
+			bare_pts.append(got[keys[i]][0])
+			worn_pts.append(got[keys[i]][1])
+		return [bare_pts, worn_pts]
 
 	## Where one of the bare figure's corners (the body's, or the head's) is once the figure is dressed. The dressed
 	## figure keeps every bare corner at its own number, so one that did not move is read from there.
@@ -161,6 +227,31 @@ class Fit extends RefCounted:
 					z0.append(flat[3 * i + 2])
 		return [p, z0]
 
+	var _shrug: Shrug = null
+
+	## The shoulders shrugged their most, for this body (Shrug).
+	func shrug() -> Shrug:
+		if _shrug == null:
+			_shrug = Shrug.new(body)
+		return _shrug
+
+	## triangles(bands) with the shoulders shrugged their most (Shrug), each corner moved by its shares.
+	func shrugged(bands: Array) -> PackedFloat64Array:
+		var sh := shrug()
+		var out := PackedFloat64Array()
+		for poly in figure.polygons:
+			if String(poly["piece"]) != "skin" or not bands.has(RegionMap.key_band(String(poly["region"]))):
+				continue
+			var c: PackedInt32Array = poly["corners"]
+			var m: Array = []
+			for k in c:
+				m.append(sh.moved(Vec64.at(figure.points64, k), figure.weights[k]))
+			for i in range(1, c.size() - 1):
+				out.append_array(m[0])
+				out.append_array(m[i])
+				out.append_array(m[i + 1])
+		return out
+
 	## The dressed skin in those bands, as triangles (nine numbers each).
 	func triangles(bands: Array) -> PackedFloat64Array:
 		var out := PackedFloat64Array()
@@ -173,6 +264,207 @@ class Fit extends RefCounted:
 				out.append_array(Vec64.at(figure.points64, c[i]))
 				out.append_array(Vec64.at(figure.points64, c[i + 1]))
 		return out
+
+
+## The shoulders shrugged their most (LowpolyPose.SHRUG_MOST) under a still chest: where a corner goes by its shares,
+## and the share of a clavicle that a shape's corner takes to keep its place over the skin (lowpoly/dress.py Shrug).
+class Shrug extends RefCounted:
+	var joints: Array = []                  ## the shoulder joints, left then right
+	var turns: Array = []                   ## [A, t] of each clavicle at its most, under the chest: left, then right
+	var tris := PackedFloat64Array()        ## the skin near the shoulders, per triangle: a, b, c, then them shrugged (18 each)
+	var splits := PackedFloat64Array()      ## per triangle, each corner's (left, right) share of its chest and clavicles (6 each)
+	var normals := PackedFloat64Array()     ## per triangle, its normal at rest, then shrugged (6 each; 0 for none)
+	var balls := PackedFloat64Array()       ## per triangle, a ball round it: center and radius (4 each), to skip the far ones
+	var _known := {}                        ## a place (its three numbers) -> what share() said there: a shape repeats its corners
+
+	func _init(body: LowpolyLibrary.Body) -> void:
+		for s in ["L", "R"]:
+			joints.append(body.parts["upper_arm_" + s]["pivot64"])
+			var r := LowpolyPose.clavicle_turn(s, LowpolyPose.SHRUG_MOST)
+			var c: PackedFloat64Array = body.parts["clavicle_" + s]["pivot64"]
+			turns.append([r, Vec64.sub(c, Vec64.apply(r, c))])
+		for poly in body.polygons:
+			if String(poly["piece"]) != "skin" or bool(poly["hidden"]):
+				continue
+			var cs: PackedInt32Array = poly["corners"]
+			var near := false
+			for k in cs:
+				near = near or reach(Vec64.at(body.points64, k)) <= LowpolyShapes.CLAVICLE_REACH + 4.0
+			if not near:
+				continue
+			var p: Array = []
+			var split: Array = []
+			var moved_: Array = []
+			for k in cs:
+				var v := Vec64.at(body.points64, k)
+				var sh: Dictionary = body.shares[k]
+				var whole := float(sh.get("chest", 0.0)) + float(sh.get("clavicle_L", 0.0)) + float(sh.get("clavicle_R", 0.0))
+				var l := float(sh.get("clavicle_L", 0.0)) / whole if whole > 0.0 else 0.0
+				var r := float(sh.get("clavicle_R", 0.0)) / whole if whole > 0.0 else 0.0
+				p.append(v)
+				split.append([l, r])
+				moved_.append(moved(v, {"clavicle_L": l, "clavicle_R": r}))
+			for i in range(1, cs.size() - 1):
+				for x in [p[0], p[i], p[i + 1], moved_[0], moved_[i], moved_[i + 1]]:
+					tris.append_array(x)
+				for x in [split[0], split[i], split[i + 1]]:
+					splits.append(float(x[0]))
+					splits.append(float(x[1]))
+				normals.append_array(_unit_normal(p[0], p[i], p[i + 1]))
+				normals.append_array(_unit_normal(moved_[0], moved_[i], moved_[i + 1]))
+				var mid := Vec64.mul(Vec64.add(Vec64.add(p[0], p[i]), p[i + 1]), 1.0 / 3.0)
+				balls.append_array(mid)
+				balls.append(maxf(Vec64.norm(Vec64.sub(p[0], mid)), maxf(Vec64.norm(Vec64.sub(p[i], mid)), Vec64.norm(Vec64.sub(p[i + 1], mid)))))
+
+	static func _unit_normal(a: PackedFloat64Array, b: PackedFloat64Array, c: PackedFloat64Array) -> PackedFloat64Array:
+		var n := Vec64.cross(Vec64.sub(b, a), Vec64.sub(c, a))
+		var size := Vec64.norm(n)
+		return Vec64.div(n, size) if size > 1e-9 else Vec64.v(0.0, 0.0, 0.0)
+
+	## How far a point is from the nearer shoulder joint.
+	func reach(v: PackedFloat64Array) -> float:
+		return minf(Vec64.norm(Vec64.sub(v, joints[0])), Vec64.norm(Vec64.sub(v, joints[1])))
+
+	## Where a corner with these shares goes: only its clavicle shares move it.
+	func moved(v: PackedFloat64Array, shares: Dictionary) -> PackedFloat64Array:
+		var out := v.duplicate()
+		for i in 2:
+			var k := float(shares.get("clavicle_L" if i == 0 else "clavicle_R", 0.0))
+			if k != 0.0:
+				var m: Array = turns[i]
+				out = Vec64.add(out, Vec64.mul(Vec64.sub(Vec64.add(Vec64.apply(m[0], v), m[1]), v), k))
+		return out
+
+	## The clavicle and its share for a corner of a shape that lies on the figure at v, following the chest, so that
+	## with the shoulder shrugged its most it keeps its place over the skin: [] far from both shoulders or over skin
+	## that does not follow one, else [side ("L" or "R"), share]. lowpoly/dress.py Shrug.share.
+	func share(v: PackedFloat64Array) -> Array:
+		if splits.is_empty() or reach(v) > LowpolyShapes.CLAVICLE_REACH:
+			return []
+		if _known.has(v):
+			return _known[v]
+		# the first nearest triangle, as a search of them all in order finds it: a triangle whose ball is further off
+		# than the nearest ball's triangle is cannot be nearer
+		var x := v[0]
+		var y := v[1]
+		var z := v[2]
+		var count := splits.size() / 6
+		var guess := 0
+		var guess_d := INF
+		for t in count:
+			var dx := x - balls[4 * t]
+			var dy := y - balls[4 * t + 1]
+			var dz := z - balls[4 * t + 2]
+			var d := dx * dx + dy * dy + dz * dz
+			if d < guess_d:
+				guess_d = d
+				guess = t
+		var bound := sqrt(LowpolyShapes._nearest(v, Vec64.at(tris, 6 * guess), Vec64.at(tris, 6 * guess + 1), Vec64.at(tris, 6 * guess + 2))[3])
+		var best := -1
+		var w := PackedFloat64Array()
+		for t in count:
+			var dx := x - balls[4 * t]
+			var dy := y - balls[4 * t + 1]
+			var dz := z - balls[4 * t + 2]
+			var far := balls[4 * t + 3] + bound
+			if dx * dx + dy * dy + dz * dz > far * far * (1.0 + 1e-9) + 1e-12:
+				continue
+			var got := LowpolyShapes._nearest(v, Vec64.at(tris, 6 * t), Vec64.at(tris, 6 * t + 1), Vec64.at(tris, 6 * t + 2))
+			if best < 0 or got[3] < w[3]:
+				best = t
+				w = got
+		var left := w[0] * splits[6 * best] + w[1] * splits[6 * best + 2] + w[2] * splits[6 * best + 4]
+		var right := w[0] * splits[6 * best + 1] + w[1] * splits[6 * best + 3] + w[2] * splits[6 * best + 5]
+		if left <= 0.0 and right <= 0.0:
+			_known[v] = []
+			return []
+		var side := 0 if left >= right else 1
+		var a := Vec64.at(tris, 6 * best)
+		var b := Vec64.at(tris, 6 * best + 1)
+		var c := Vec64.at(tris, 6 * best + 2)
+		var off := Vec64.sub(v, Vec64.add(Vec64.add(Vec64.mul(a, w[0]), Vec64.mul(b, w[1])), Vec64.mul(c, w[2])))
+		var n := Vec64.at(normals, 2 * best)
+		var mn := Vec64.at(normals, 2 * best + 1)
+		off = Vec64.add(off, Vec64.mul(Vec64.sub(mn, n), Vec64.dot(off, n)))      # its height off the skin turns with it
+		var goal := Vec64.add(Vec64.add(Vec64.add(Vec64.mul(Vec64.at(tris, 6 * best + 3), w[0]),
+			Vec64.mul(Vec64.at(tris, 6 * best + 4), w[1])), Vec64.mul(Vec64.at(tris, 6 * best + 5), w[2])), off)
+		var m: Array = turns[side]
+		var step := Vec64.sub(Vec64.add(Vec64.apply(m[0], v), m[1]), v)  # where all the clavicle's share would take it
+		var size := Vec64.dot(step, step)
+		var k := clampf(Vec64.dot(step, Vec64.sub(goal, v)) / size, 0.0, 1.0) if size > 1e-9 else (left if side == 0 else right)
+		_known[v] = [("L" if side == 0 else "R"), k] if k > 0.0 else []
+		return _known[v]
+
+	## Where a corner at v that follows the chest goes, once it follows its clavicle too.
+	func follow(v: PackedFloat64Array) -> PackedFloat64Array:
+		var got := share(v)
+		return v.duplicate() if got.is_empty() else moved(v, {"clavicle_" + String(got[0]): float(got[1])})
+
+
+## Shapes that lie on the figure (its polygons from `first` on: straps, a hood, hair, a drawn shape) are made following
+## the chest. Near a shoulder they follow its clavicle as the skin under them does: a corner's chest share is split
+## between the chest and the clavicle as Shrug.share says (hair that swings: the share of its bone, which stands in
+## for the chest's). A corner that already follows a clavicle is left as it is. lowpoly/dress.py follow_clavicles.
+static func follow_clavicles(f: LowpolyFigure, first: int, body: LowpolyLibrary.Body) -> void:
+	var shrug := Shrug.new(body)
+	for j in range(first, f.polygons.size()):
+		for k in f.polygons[j]["corners"]:
+			var w: Dictionary = f.weights[k]
+			var key := "chest"
+			for bone in LowpolyHair.HANG_BONES:
+				if not w.has(key) and w.has(bone):
+					key = bone
+			if not w.has(key) or w.has("clavicle_L") or w.has("clavicle_R"):
+				continue
+			var got := shrug.share(Vec64.at(f.points64, k))
+			if got.is_empty():
+				continue
+			var c := float(w[key])
+			var nw := w.duplicate()
+			nw[key] = c * (1.0 - float(got[1]))
+			nw["clavicle_" + String(got[0])] = c * float(got[1])
+			f.weights[k] = nw
+
+
+## The point of the triangle (a, b, c) nearest p, as its weights on the three corners, and the distance squared:
+## [wa, wb, wc, d2]. Ericson's regions, in his order: each corner, then each edge, then inside (lowpoly/dress.py
+## nearest_on_triangles, which does all the triangles at once).
+static func _nearest(p: PackedFloat64Array, a: PackedFloat64Array, b: PackedFloat64Array, c: PackedFloat64Array) -> PackedFloat64Array:
+	var ab := Vec64.sub(b, a)
+	var ac := Vec64.sub(c, a)
+	var ap := Vec64.sub(p, a)
+	var bp := Vec64.sub(p, b)
+	var cp := Vec64.sub(p, c)
+	var d1 := Vec64.dot(ab, ap)
+	var d2 := Vec64.dot(ac, ap)
+	var d3 := Vec64.dot(ab, bp)
+	var d4 := Vec64.dot(ac, bp)
+	var d5 := Vec64.dot(ab, cp)
+	var d6 := Vec64.dot(ac, cp)
+	var vc := d1 * d4 - d3 * d2
+	var vb := d5 * d2 - d1 * d6
+	var va := d3 * d6 - d5 * d4
+	var w: PackedFloat64Array
+	if d1 <= 0.0 and d2 <= 0.0:
+		w = PackedFloat64Array([1.0, 0.0, 0.0])
+	elif d3 >= 0.0 and d4 <= d3:
+		w = PackedFloat64Array([0.0, 1.0, 0.0])
+	elif d6 >= 0.0 and d5 <= d6:
+		w = PackedFloat64Array([0.0, 0.0, 1.0])
+	elif vc <= 0.0 and d1 >= 0.0 and d3 <= 0.0:
+		w = PackedFloat64Array([1.0 - d1 / (d1 - d3), d1 / (d1 - d3), 0.0])
+	elif vb <= 0.0 and d2 >= 0.0 and d6 <= 0.0:
+		w = PackedFloat64Array([1.0 - d2 / (d2 - d6), 0.0, d2 / (d2 - d6)])
+	elif va <= 0.0 and d4 - d3 >= 0.0 and d5 - d6 >= 0.0:
+		var e := (d4 - d3) / ((d4 - d3) + (d5 - d6))
+		w = PackedFloat64Array([0.0, 1.0 - e, e])
+	else:
+		var s := va + vb + vc
+		w = PackedFloat64Array([1.0 - vb / s - vc / s, vb / s, vc / s])
+	var q := Vec64.add(Vec64.add(Vec64.mul(a, w[0]), Vec64.mul(b, w[1])), Vec64.mul(c, w[2]))
+	var gap := Vec64.sub(p, q)
+	w.append(Vec64.dot(gap, gap))
+	return w
 
 
 ## A shape's settings: its defaults, with what the item sets.
@@ -269,6 +561,7 @@ static func _argmin(xs: PackedFloat64Array) -> int:
 static func skirt(fit: Fit, params: Dictionary, colors: Dictionary, name: String) -> Array:
 	var p := settings("skirt", params)
 	var notes: Array[String] = []
+	var gap := float(params.get(FRONT_GAP, 0.0))
 	var cx := fit.cx
 	var z_top := fit.band("hips")[1]                       # the waist line: the cloth is fixed along it
 	var z_hip := fit.band("hips")[0]                       # below here an opening is open
@@ -277,22 +570,27 @@ static func skirt(fit: Fit, params: Dictionary, colors: Dictionary, name: String
 	var xs := PackedFloat64Array()
 	for k in ring:
 		xs.append(fit.bare(k)[0] - cx)
-	if n != 8 or absf(xs[0]) > 1e-6 or absf(xs[4]) > 1e-6 or _argmax(xs) != 2 or _argmin(xs) != 6:
-		return [null, ["%s: the waist is not the ring of eight points this expects" % name]]
+	if n % 2 != 0 or n < 8 or absf(xs[0]) > 1e-6 or absf(xs[n / 2]) > 1e-6 or _argmax(xs) != 2 or _argmin(xs) != n - 2:
+		return [null, ["%s: the waist is not a ring this expects (the front center first, the sides third from it)" % name]]
+	# front, round by the figure's left, to the back and on; round the back, one point each side or more (NOTES 4zzv)
 	const F := 0
 	const AL := 1
 	const SL := 2
-	const BL := 3
-	const R := 4
-	const BR := 5
-	const SR := 6
-	const AR := 7
+	var R := n / 2
+	var SR := n - 2
+	var AR := n - 1
+	var BL: Array = range(SL + 1, R)
+	var BR: Array = range(R + 1, SR)
 	var w: Array = []
 	var sh: Array = []
 	for k in ring:
 		w.append(fit.at(k))
 		sh.append(fit.shares(k))
 	var d := outward(w)
+	# the sides, the widest points: straight out (from their neighbors they lean toward the nearer one, and a side
+	# column leaning forward lets a knee through; NOTES 4zzv)
+	d[SL] = Vec64.v(1.0, 0.0, 0.0)
+	d[SR] = Vec64.v(-1.0, 0.0, 0.0)
 	var hem_z: float = fit.band(String(SKIRT_LENGTH.get(_text(p["length"]), "knee")))[0]
 	# flare: the hem is that much wider than the hips, all round, widening evenly below them
 	var flare := atan2(float(clampi(_whole(p["flare"], 1), 0, 3)), z_hip - hem_z)
@@ -313,7 +611,7 @@ static func skirt(fit: Fit, params: Dictionary, colors: Dictionary, name: String
 		if z_hip < z and z < z_top - 1e-6:
 			levels.append(z)
 
-	# Where each of the eight columns hangs at the hem: the width the slant runs across, and what an opening is
+	# Where each of the ring's columns hangs at the hem: the width the slant runs across, and what an opening is
 	# measured along.
 	var base: Array = []
 	for k in n:
@@ -386,7 +684,11 @@ static func skirt(fit: Fit, params: Dictionary, colors: Dictionary, name: String
 
 	var half := 0.5
 	var back_two := func() -> Array:
-		return [add.call(SL, BL, half), add.call(BL), add.call(R), add.call(BR), add.call(BR, SR, half)]
+		var made: Array = [add.call(SL, BL[0], half)]
+		for k in BL + [R] + BR:
+			made.append(add.call(k))
+		made.append(add.call(BR[-1], SR, half))
+		return made
 	var sheets: Array = []
 	if opening == "none":
 		if four:
@@ -399,8 +701,10 @@ static func skirt(fit: Fit, params: Dictionary, colors: Dictionary, name: String
 			sheets = [[front_cols, false], [back_two.call(), false]]
 	elif opening == "wrap":
 		if four:
-			var run: Array = [add.call(near.call(SL)), add.call(near.call(BL)), add.call(R), add.call(near.call(BR)),
-				add.call(near.call(SR)), add.call(near.call(AR)), add.call(F)]
+			var run: Array = []                            # side, round the back, to the front
+			for k in range(SL, n):
+				run.append(add.call(near.call(k)))
+			run.append(add.call(F))
 			run.append_array(open_front.call(2, 2, 0.0))
 			sheets = [[run, false]]
 		else:
@@ -409,15 +713,40 @@ static func skirt(fit: Fit, params: Dictionary, colors: Dictionary, name: String
 			sheets = [[run, false], [back_two.call(), false]]
 	else:                                                  # open down the front: two flaps
 		var flap := func(s: float) -> int:
-			return add.call(F, -1, 0.0, {"hem": hem_at.call(s * OPEN_AT_HEM), "spread": [z_hip, OPEN_AT_HEM],
-				"side": Vec64.v(s, 0.0, 0.0)})
+			if gap <= 0.0:
+				return add.call(F, -1, 0.0, {"hem": hem_at.call(s * OPEN_AT_HEM), "spread": [z_hip, OPEN_AT_HEM],
+					"side": Vec64.v(s, 0.0, 0.0)})
+			# the flaps already apart at the waist line, as an open front's cutaway is (a tailcoat's tails, a frock
+			# coat): that far out along the waist ring, past its next point toward the side where that is nearer the middle
+			var a := AL if s > 0.0 else AR
+			var b := SL if s > 0.0 else SR
+			var wa: PackedFloat64Array = w[a]
+			var wb: PackedFloat64Array = w[b]
+			var xa := absf(wa[0] - cx)
+			var settings := {"hem": hem_at.call(s * (gap + GAP_SPREAD)), "spread": [z_top, GAP_SPREAD], "side": Vec64.v(s, 0.0, 0.0)}
+			if gap <= xa:
+				return add.call(F, a, gap / xa, settings)
+			return add.call(a, b, minf((gap - xa) / maxf(absf(wb[0] - cx) - xa, 1e-9), 1.0), settings)
+		var wl: PackedFloat64Array = w[AL]
+		var wr: PackedFloat64Array = w[AR]
+		var past_l := gap > absf(wl[0] - cx)               # the flap starts beyond the ring's next point
+		var past_r := gap > absf(wr[0] - cx)
 		if four:
-			var run: Array = [flap.call(1.0), add.call(AL), add.call(SL), add.call(BL), add.call(R), add.call(BR),
-				add.call(SR), add.call(AR), flap.call(-1.0)]
+			var run: Array = [flap.call(1.0)]
+			for k in range(AL, n):
+				if not ((k == AL and past_l) or (k == AR and past_r)):
+					run.append(add.call(k))
+			run.append(flap.call(-1.0))
 			sheets = [[run, false]]
 		else:
-			var one: Array = [flap.call(1.0), add.call(AL), add.call(AL, SL, half)]
-			var two: Array = [add.call(SR, AR, half), add.call(AR), flap.call(-1.0)]
+			var one: Array = [flap.call(1.0)]
+			if not past_l:
+				one.append(add.call(AL))
+			one.append(add.call(AL, SL, half))
+			var two: Array = [add.call(SR, AR, half)]
+			if not past_r:
+				two.append(add.call(AR))
+			two.append(flap.call(-1.0))
 			sheets = [[one, false], [two, false], [back_two.call(), false]]
 	var cloth := LowpolyCloth.make(name, cols, sheets, colors, "pelvis", LowpolyCloth.OVER_SKIRT)
 	cloth.settle(rest, pp, z0)
@@ -438,15 +767,17 @@ static func cape(fit: Fit, params: Dictionary, colors: Dictionary, name: String)
 	var xs := PackedFloat64Array()
 	for k in ring:
 		xs.append(fit.bare(k)[0] - cx)
-	if ring.size() != 8 or _argmax(xs) != 2 or _argmin(xs) != 6:
-		return [null, ["%s: the shoulder line is not the ring of eight points this expects" % name]]
+	var n := ring.size()
+	if n % 2 != 0 or n < 8 or _argmax(xs) != 2 or _argmin(xs) != n - 2:
+		return [null, ["%s: the shoulder line is not a ring this expects (the front center first, the sides third from it)" % name]]
 	var tops: Array = []
 	var sh: Array = []
-	for i in [2, 3, 4, 5, 6]:                              # shoulder, round the back, shoulder
+	for i in range(2, n - 1):                              # shoulder, round the back, shoulder
 		tops.append(fit.at(ring[i]))
 		sh.append(fit.shares(ring[i]))
 	var extra: float = CAPE_WIDTH.get(_text(p["width"]), 0.0)
-	for pair in [[0, 1], [4, 3]]:                          # narrower or wider than the shoulders, by a unit
+	var last := tops.size() - 1
+	for pair in [[0, 1], [last, last - 1]]:                # narrower or wider than the shoulders, by a unit
 		var e: int = pair[0]
 		var inner: int = pair[1]
 		var s := signf(tops[e][0] - cx)
@@ -491,16 +822,16 @@ static func _cross(loop: Array, x: float, back: bool) -> PackedFloat64Array:
 	return best
 
 
-## How far along `direction` the surface (triangles) still is, at the furthest of these points; 0 where it is not in
-## the way. Only triangles near the points are looked at: a hit is never further than 3 along.
-static func _above(points: Array, direction: PackedFloat64Array, tris: PackedFloat64Array) -> float:
+## How far along `direction` the surface (triangles) still is, at the furthest of these points, up to `limit`; 0 where
+## it is not in the way. Only triangles near the points are looked at: a hit is never further than `limit` along.
+static func _above(points: Array, direction: PackedFloat64Array, tris: PackedFloat64Array, limit := 3.0) -> float:
 	var lo := PackedFloat64Array([INF, INF, INF])
 	var hi := PackedFloat64Array([-INF, -INF, -INF])
 	for p in points:
 		var q: PackedFloat64Array = p
 		for c in 3:
-			lo[c] = minf(lo[c], minf(q[c], q[c] + 3.0 * direction[c]))
-			hi[c] = maxf(hi[c], maxf(q[c], q[c] + 3.0 * direction[c]))
+			lo[c] = minf(lo[c], minf(q[c], q[c] + limit * direction[c]))
+			hi[c] = maxf(hi[c], maxf(q[c], q[c] + limit * direction[c]))
 	var near := PackedInt32Array()
 	for t in tris.size() / 9:
 		var inside := true
@@ -526,9 +857,90 @@ static func _above(points: Array, direction: PackedFloat64Array, tris: PackedFlo
 			var q := Vec64.cross(s, e1)
 			var v := Vec64.dot(q, direction) * inv
 			var far := Vec64.dot(e2, q) * inv
-			if u >= -1e-9 and v >= -1e-9 and u + v <= 1.0 + 1e-9 and far > 1e-6 and far < 3.0:
+			if u >= -1e-9 and v >= -1e-9 and u + v <= 1.0 + 1e-9 and far > 1e-6 and far < limit:
 				best = maxf(best, far)
 	return best
+
+
+## How far the surface (triangles, nine numbers each) stands above the triangle `face` ([a, b, c], wound to face out),
+## where it is over the face: 0 if it is nowhere over it, and none further than `limit` counts. Exact for flat
+## triangles: the most is at a corner of the face (under the surface), a corner of the surface (over the face), or
+## where an edge of the surface crosses an edge of the face (lowpoly/specials.py _through).
+static func _through(face: Array, tris: PackedFloat64Array, limit := 1.0) -> float:
+	var a: PackedFloat64Array = face[0]
+	var b: PackedFloat64Array = face[1]
+	var c: PackedFloat64Array = face[2]
+	var n := Vec64.cross(Vec64.sub(b, a), Vec64.sub(c, a))
+	var size := Vec64.norm(n)
+	if size < 1e-12 or tris.is_empty():
+		return 0.0
+	n = Vec64.div(n, size)
+	# a triangle wholly under the face's plane, or wholly further than the limit, cannot come through it
+	var kept := PackedFloat64Array()
+	for t in tris.size() / 9:
+		var low := INF
+		var high := -INF
+		for i in 3:
+			var hk := (tris[9 * t + 3 * i] - a[0]) * n[0] + (tris[9 * t + 3 * i + 1] - a[1]) * n[1] + (tris[9 * t + 3 * i + 2] - a[2]) * n[2]
+			low = minf(low, hk)
+			high = maxf(high, hk)
+		if high > 0.0 and low < limit:
+			kept.append_array(tris.slice(9 * t, 9 * t + 9))
+	tris = kept
+	if tris.is_empty():
+		return 0.0
+	var most := _above([a, b, c], n, tris, limit)
+	var e1 := Vec64.div(Vec64.sub(b, a), Vec64.norm(Vec64.sub(b, a)))
+	var e2 := Vec64.cross(n, e1)
+	# the face in its own plane: a at the origin, b along x
+	var bx := Vec64.dot(Vec64.sub(b, a), e1)
+	var by := Vec64.dot(Vec64.sub(b, a), e2)
+	var cx_ := Vec64.dot(Vec64.sub(c, a), e1)
+	var cy_ := Vec64.dot(Vec64.sub(c, a), e2)
+	var fx := PackedFloat64Array([0.0, bx, cx_])
+	var fy := PackedFloat64Array([0.0, by, cy_])
+	var count := tris.size() / 3
+	var h := PackedFloat64Array()
+	var px := PackedFloat64Array()
+	var py := PackedFloat64Array()
+	h.resize(count)
+	px.resize(count)
+	py.resize(count)
+	for k in count:
+		var dx := tris[3 * k] - a[0]
+		var dy := tris[3 * k + 1] - a[1]
+		var dz := tris[3 * k + 2] - a[2]
+		h[k] = dx * n[0] + dy * n[1] + dz * n[2]
+		px[k] = dx * e1[0] + dy * e1[1] + dz * e1[2]
+		py[k] = dx * e2[0] + dy * e2[1] + dz * e2[2]
+		if h[k] > 0.0 and h[k] < limit \
+				and bx * py[k] - by * px[k] >= 0.0 \
+				and (cx_ - bx) * (py[k] - by) - (cy_ - by) * (px[k] - bx) >= 0.0 \
+				and (0.0 - cx_) * (py[k] - cy_) - (0.0 - cy_) * (px[k] - cx_) >= 0.0:
+			most = maxf(most, h[k])
+	for t in count / 3:
+		for edge in 3:
+			var u := 3 * t + edge
+			var v := 3 * t + (edge + 1) % 3
+			var dx := px[v] - px[u]
+			var dy := py[v] - py[u]
+			for side in 3:
+				var p0x := fx[side]
+				var p0y := fy[side]
+				var ex := fx[(side + 1) % 3] - p0x
+				var ey := fy[(side + 1) % 3] - p0y
+				var den := dx * ey - dy * ex
+				if not absf(den) > 1e-12:
+					continue
+				var rx := p0x - px[u]
+				var ry := p0y - py[u]
+				var s_ := (rx * ey - ry * ex) / den
+				var t_ := (rx * dy - ry * dx) / den
+				if s_ >= 0.0 and s_ <= 1.0 and t_ >= 0.0 and t_ <= 1.0:
+					var hh := h[u] + s_ * (h[v] - h[u])
+					if hh > 0.0 and hh < limit:
+						most = maxf(most, hh)
+	return most
 
 
 ## Returns [[{pts (flat), color, shares (one per corner)}, ...], notes].
@@ -550,18 +962,13 @@ static func straps(fit: Fit, params: Dictionary, colors: Dictionary, name: Strin
 	var all_z := zs.duplicate()
 	all_z.append(z2)
 	for z in all_z:
-		var ring := fit.ring(z)
-		var b: Array = []
-		var wv: Array = []
-		for k in ring:
-			b.append(k)
-			wv.append(fit.at(k))
-		bare[roundi(z * 1e4)] = b                           # by height to a ten-thousandth: the rings' own heights
-		worn[roundi(z * 1e4)] = wv
-	var max_x := func(ks: Array) -> float:
+		var cut := fit.section(z)                           # across the bust's patch: the chest cut level there
+		bare[roundi(z * 1e4)] = cut[0]                      # by height to a ten-thousandth: the rings' own heights
+		worn[roundi(z * 1e4)] = cut[1]
+	var max_x := func(loop: Array) -> float:
 		var m := -INF
-		for k in ks:
-			m = maxf(m, fit.bare(k)[0])
+		for q in loop:
+			m = maxf(m, (q as PackedFloat64Array)[0])
 		return m
 	var at_z := func(table: Dictionary, z: float) -> Array:
 		return table.get(roundi(z * 1e4), [])
@@ -580,8 +987,17 @@ static func straps(fit: Fit, params: Dictionary, colors: Dictionary, name: Strin
 	var at_waist := minf(at_top, STRAP_AT_WAIST * (float(max_x.call(at_z.call(bare, z0))) - cx) + (0.5 if width >= 2.0 else 0.0))
 	var where := func(z: float) -> float:
 		return at_waist + (at_top - at_waist) * (z - z0) / (z1 - z0)
-	var tris := fit.triangles(["waist", "belly", "lower_chest", "upper_chest", "collar", "neck"])
-	var bottom_share := fit.shares(at_z.call(bare, zs[0])[0])         # the belly's bottom row bends a little with the waist
+	var over := ["waist", "belly", "lower_chest", "upper_chest", "collar", "neck"]
+	var tris := fit.triangles(over)
+	var shrug := fit.shrug()
+	var shrugged := fit.shrugged(over)                      # the shoulders shrugged their most (Shrug)
+	var boxes := PackedFloat64Array()                       # each of its triangles' least and most x, y, z
+	for t in shrugged.size() / 9:
+		for c in 3:
+			boxes.append(minf(shrugged[9 * t + c], minf(shrugged[9 * t + 3 + c], shrugged[9 * t + 6 + c])))
+		for c in 3:
+			boxes.append(maxf(shrugged[9 * t + c], maxf(shrugged[9 * t + 3 + c], shrugged[9 * t + 6 + c])))
+	var bottom_share := fit.shares(fit.ring(zs[0])[0])               # the belly's bottom row bends a little with the waist
 	var inside := Vec64.v(cx, cy + 0.2, 0.5 * (z0 + z1))
 	var polys: Array = []
 	for sign in [1.0, -1.0]:
@@ -667,23 +1083,112 @@ static func straps(fit: Fit, params: Dictionary, colors: Dictionary, name: Strin
 			need[j] = maxf(need[j], rise)
 			need[j + 1] = maxf(need[j + 1], rise)
 		var rows: Array = []
-		var follow: Array = []
 		for j in keep.size():
 			var i := keep[j]
 			var row: Array = []
 			for e in 3:
 				row.append(Vec64.add(stations[i][e], Vec64.mul(ups[j], STRAP_PROUD + need[j])))
 			rows.append(row)
-			follow.append(bottom_share if (i == 0 or i == count - 1) else {"chest": 1.0})
+		# each corner follows its clavicle as the shapes do (Shrug); and where, with the shoulders shrugged their most,
+		# the skin would still come closer than half the strap's standoff (a long triangle of it sweeping up with the
+		# shoulder), the corners of that stretch take more of their clavicle, until it clears: the strap lifts off a
+		# raised shoulder, as a real one does, rather than the shirt coming through it (lowpoly/specials.py)
+		var takes: Array = []                                # per kept station, per corner: [] or [side, share]
+		for j in keep.size():
+			var i := keep[j]
+			var row_takes: Array = []
+			for e in 3:
+				row_takes.append([] if (i == 0 or i == count - 1) else shrug.share(rows[j][e]))
+			takes.append(row_takes)
+		var last: Array = []                                 # the shares as the last pass began
+		for _pass in STRAP_SHRUG_PASSES:
+			var now := takes.duplicate(true)
+			var moved: Array = []
+			for j in keep.size():
+				var m: Array = []
+				for e in 3:
+					var tk: Array = takes[j][e]
+					m.append(rows[j][e] if tk.is_empty() else shrug.moved(rows[j][e], {"clavicle_" + String(tk[0]): float(tk[1])}))
+				moved.append(m)
+			var more := false
+			for j in keep.size() - 1:
+				var still := true                            # a stretch the shrug does not move
+				for e in 3:
+					still = still and (takes[j][e] as Array).is_empty() and (takes[j + 1][e] as Array).is_empty()
+				if still:
+					continue
+				var same := not last.is_empty()                  # nothing of it moved since the last pass looked at it:
+				for e in 3:                                      # what it found then still holds, and it did all it could
+					same = same and now[j][e] == last[j][e] and now[j + 1][e] == last[j + 1][e]
+				if same:
+					continue
+				var sa: Array = moved[j]
+				var sb: Array = moved[j + 1]
+				var n := Vec64.cross(Vec64.sub(sb[1], sa[1]), Vec64.add(Vec64.sub(sa[2], sa[0]), Vec64.sub(sb[2], sb[0])))
+				if Vec64.dot(n, Vec64.add(ups[j], ups[j + 1])) < 0.0:
+					n = Vec64.neg(n)
+				n = Vec64.unit(n)
+				# its faces as they are drawn: two where it folds over a corner, else one across
+				var folded := bool(stations[keep[j]][3]) or bool(stations[keep[j + 1]][3])
+				var faces: Array = [[sa[0], sa[1], sb[1], sb[0]], [sa[1], sa[2], sb[2], sb[1]]] if folded else [[sa[0], sa[2], sb[2], sb[0]]]
+				var rise := 0.0
+				for face in faces:
+					var f: Array = []
+					for q in face:
+						f.append(Vec64.sub(q, Vec64.mul(n, 0.5 * STRAP_PROUD)))
+					var lo := PackedFloat64Array([INF, INF, INF])
+					var hi := PackedFloat64Array([-INF, -INF, -INF])
+					for q in f:
+						for c in 3:
+							lo[c] = minf(lo[c], q[c])
+							hi[c] = maxf(hi[c], q[c])
+					var near := PackedFloat64Array()            # only the skin near it can come through it
+					for t in shrugged.size() / 9:
+						if boxes[6 * t + 3] >= lo[0] - 1.0 and boxes[6 * t] <= hi[0] + 1.0 \
+								and boxes[6 * t + 4] >= lo[1] - 1.0 and boxes[6 * t + 1] <= hi[1] + 1.0 \
+								and boxes[6 * t + 5] >= lo[2] - 1.0 and boxes[6 * t + 2] <= hi[2] + 1.0:
+							near.append_array(shrugged.slice(9 * t, 9 * t + 9))
+					for tri in [[f[0], f[1], f[2]], [f[0], f[2], f[3]], [f[0], f[1], f[3]], [f[1], f[2], f[3]]]:   # cut either way
+						if Vec64.dot(Vec64.cross(Vec64.sub(tri[1], tri[0]), Vec64.sub(tri[2], tri[0])), n) < 0.0:
+							tri.reverse()
+						rise = maxf(rise, _through(tri, near))
+				if rise <= 0.0:
+					continue
+				for jj in [j, j + 1]:
+					for e in 3:
+						var tk: Array = takes[jj][e]
+						if tk.is_empty() or float(tk[1]) >= 1.0:
+							continue
+						var m: Array = shrug.turns[0 if String(tk[0]) == "L" else 1]
+						var go := Vec64.dot(Vec64.sub(Vec64.add(Vec64.apply(m[0], rows[jj][e]), m[1]), rows[jj][e]), n)   # how far its clavicle takes it out
+						if go > 1e-6:
+							takes[jj][e] = [tk[0], minf(1.0, float(tk[1]) + rise / go)]
+							more = true
+			if not more:
+				break
+			last = now
+		var follow: Array = []                               # per kept station, per corner: its shares
+		for j in keep.size():
+			var i := keep[j]
+			var row_follow: Array = []
+			for e in 3:
+				var tk: Array = takes[j][e]
+				if i == 0 or i == count - 1:
+					row_follow.append(bottom_share)
+				elif tk.is_empty():
+					row_follow.append({"chest": 1.0})
+				else:
+					row_follow.append({"chest": 1.0 - float(tk[1]), "clavicle_" + String(tk[0]): float(tk[1])})
+			follow.append(row_follow)
 		for j in rows.size() - 1:
-			var corner_shares: Array = [follow[j], follow[j], follow[j + 1], follow[j + 1]]
 			var facing := Vec64.add(ups[j], ups[j + 1])
 			if bool(stations[keep[j]][3]) or bool(stations[keep[j + 1]][3]):       # folded over a corner here: two faces
 				for e in [0, 1]:
-					_put(polys, [rows[j][e], rows[j][e + 1], rows[j + 1][e + 1], rows[j + 1][e]], corner_shares.duplicate(),
-						facing, colors)
+					_put(polys, [rows[j][e], rows[j][e + 1], rows[j + 1][e + 1], rows[j + 1][e]],
+						[follow[j][e], follow[j][e + 1], follow[j + 1][e + 1], follow[j + 1][e]], facing, colors)
 			else:
-				_put(polys, [rows[j][0], rows[j][2], rows[j + 1][2], rows[j + 1][0]], corner_shares.duplicate(), facing, colors)
+				_put(polys, [rows[j][0], rows[j][2], rows[j + 1][2], rows[j + 1][0]],
+					[follow[j][0], follow[j][2], follow[j + 1][2], follow[j + 1][0]], facing, colors)
 	return [polys, []]
 
 

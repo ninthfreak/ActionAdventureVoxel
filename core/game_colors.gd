@@ -95,13 +95,16 @@ static func runs() -> Array:
 
 
 ## The name of the list's color nearest to any color (by distance in OKLab, which follows the eye better than RGB
-## does). For wardrobe files from before the list, whose colors were free.
-static func nearest(c: Color) -> String:
+## does). For game files from before the list, whose colors were free.
+## `among`: only these names (all of the list's if empty).
+static func nearest(c: Color, among: Array = []) -> String:
 	_ready_list()
 	var want := _oklab(c)
 	var best := ""
 	var best_d := INF
-	for name in _names:
+	for name in (among if not among.is_empty() else _names):
+		if not _by_name.has(name):
+			continue
 		if not _lab.has(name):
 			_lab[name] = _oklab(_by_name[name])
 		var d := want.distance_squared_to(_lab[name])

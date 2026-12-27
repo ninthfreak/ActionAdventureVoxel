@@ -3,7 +3,12 @@ class_name Animations
 extends RefCounted
 
 ## Animation clips: poses over time. A pose is the game's own (runtime/poses.gd: part -> Euler angles in degrees, in
-## Godot space). A clip is a few key poses, evenly spaced over its length, and whether it loops:
+## Godot space). There are two kinds of clip, played the same way by name (clip, sample, RigAnimator):
+##   - keyed here in code: the six below (names());
+##   - kept as files, made from motion files on the editor's Animations tab (MotionClips; file_names()). A file's
+##     clip has a key for every moment it was recorded at and blends between two keys by the short way round; all
+##     else said here holds for it too.
+## A keyed clip is a few key poses, evenly spaced over its length, and whether it loops:
 ##
 ##   {"label": shown in the editor, "length": seconds, "loop": bool, "travels": bool, "keys": [pose, ...]}
 ##
@@ -44,8 +49,24 @@ const GROUND := LowpolyPose.GROUND
 const TRAVEL_STEPS := 120
 
 
+## The clips keyed in code (lowpoly/ samples these; tests/lowpoly_expected.json holds them).
 static func names() -> Array[String]:
 	return [IDLE, WALK, RUN, JUMP, FALL, LAND]
+
+
+## The clips kept as files (MotionClips), by id.
+static func file_names() -> Array[String]:
+	var keyed := names()
+	var out: Array[String] = []
+	for id in MotionClips.names():
+		if not (id in keyed):                        # a keyed clip's name is taken
+			out.append(id)
+	return out
+
+
+## Every clip there is to play: the keyed ones, then the files'.
+static func all_names() -> Array[String]:
+	return names() + file_names()
 
 
 static func display_name(name: String) -> String:
@@ -58,7 +79,7 @@ static func travels(name: String) -> bool:
 	return bool(clip(name).get("travels", false))
 
 
-## A clip by name ({} if there is none).
+## A clip by name ({} if there is none): a keyed one, else a file's (a file cannot take a keyed clip's name).
 static func clip(name: String) -> Dictionary:
 	match name:
 		IDLE:
@@ -217,7 +238,7 @@ static func clip(name: String) -> Dictionary:
 					"chest": Vector3(-3, 0, 0), "head": Vector3(2, 0, 0),
 				}),
 			]}
-	return {}
+	return MotionClips.clip(name)
 
 
 ## A key on the ground: the pose with how it stands (GROUND). foot: -1 the left, 1 the right, 0 whichever is lower;
@@ -253,13 +274,23 @@ static func mirror(pose: Dictionary) -> Dictionary:
 ## cycle, whenever the clip stands on one foot (share at least half, that foot at least half, lifted less than half a
 ## unit), how far the corner of that foot lowest to the ground moves back by the next moment; the average of that, over
 ## the cycle. lowpoly/pose.py travel, step for step. The figure's own legs set it: a short body's is shorter.
+## A keyed clip goes straight ahead, and this is how far. A file's clip may go any way over the ground (a sidestep):
+## this is how far, and cycle_travel says which way.
 static func cycle_distance(which: Variant, figure: LowpolyFigure) -> float:
 	var c: Dictionary = clip(String(which)) if which is String else which
+	var v := cycle_travel(c, figure)
+	return sqrt(v[0] * v[0] + v[1] * v[1]) if c.has("turns") else v[1]
+
+
+## The same, as [to the figure's left, forward] in meters ([0, 0] for a clip that does not travel).
+static func cycle_travel(which: Variant, figure: LowpolyFigure) -> PackedFloat64Array:
+	var none := PackedFloat64Array([0.0, 0.0])
+	var c: Dictionary = clip(String(which)) if which is String else which
 	if c.is_empty() or not bool(c.get("travels", false)) or figure == null:
-		return 0.0
+		return none
 	var the_feet := LowpolyPose.feet(figure)
 	if not (the_feet.has(LowpolyPose.FEET[0]) and the_feet.has(LowpolyPose.FEET[1])):
-		return 0.0
+		return none
 	var n := (the_feet[LowpolyPose.FEET[0]] as PackedFloat64Array).size() / 3
 	var length := float(c["length"])
 	var poses: Array = []
@@ -267,9 +298,10 @@ static func cycle_distance(which: Variant, figure: LowpolyFigure) -> float:
 	for k in TRAVEL_STEPS + 1:
 		var pose := sample(c, k * length / TRAVEL_STEPS)
 		poses.append(pose)
-		var t := LowpolyPose.stand(LowpolyPose.transforms(pose, figure.parts), pose, the_feet)
+		var t := LowpolyPose.stand(LowpolyPose.transforms(pose, figure.parts, figure.head_scale), pose, the_feet)
 		at.append(LowpolyPose.foot_points(t, the_feet))
 	var back := 0.0
+	var across := 0.0
 	var moments := 0
 	for k in TRAVEL_STEPS:
 		var how := LowpolyPose.standing(poses[k])
@@ -283,10 +315,12 @@ static func cycle_distance(which: Variant, figure: LowpolyFigure) -> float:
 			if a[3 * i + 2] < a[3 * low + 2]:
 				low = i
 		back += b[3 * low + 1] - a[3 * low + 1]             # +y is back: the figure faces -y
+		across += b[3 * low] - a[3 * low]                   # +x is the figure's left
 		moments += 1
 	if moments == 0:
-		return 0.0
-	return back / moments * TRAVEL_STEPS * FigureAxes.UNIT
+		return none
+	# the ground passes back under the figure, and to its right as it goes left
+	return PackedFloat64Array([-across / moments * TRAVEL_STEPS * FigureAxes.UNIT, back / moments * TRAVEL_STEPS * FigureAxes.UNIT])
 
 
 ## The pose a clip (or a clip's name) gives this many seconds in. A looping clip wraps; one that does not holds its
@@ -295,6 +329,8 @@ static func sample(which: Variant, seconds: float) -> Dictionary:
 	var c: Dictionary = clip(String(which)) if which is String else which
 	if c.is_empty():
 		return {}
+	if c.has("turns"):                               # a file's clip
+		return MotionClips.sample(c, seconds)
 	var keys: Array = c["keys"]
 	var n := keys.size()
 	if n == 1:

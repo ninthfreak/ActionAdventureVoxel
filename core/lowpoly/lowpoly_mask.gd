@@ -15,7 +15,9 @@ extends RefCounted
 ## The full-face mask is two flat plates that meet down the middle of the face, each turned back as the face's patches
 ## are, OFF in front of it and THICK thick: an oval outline a little larger than the face and eye holes. The hockey
 ## texture paints black dots on its front (no holes: "treat it as a texture only"), drawn in their own color like the
-## eyes' pupils; a painted texture (MaskPaint) paints its squares there in its own colors, run by run (paint_flat).
+## eyes' pupils; a painted texture (MaskPaint) is a picture drawn on the plates' front pieces (add: each such piece's
+## corners say where in the picture they are, picture_places), so it adds no polygon and the plates' own edges cut
+## it; the plates' edge takes the color painted along it.
 ## Each plate is cut into straight-sided strips (the same cut as the Python's); the right plate is the left's mirror
 ## image. Every corner follows the head.
 
@@ -34,9 +36,6 @@ const DOTS := [[0.5, 28.6], [1.3, 28.6], [0.9, 27.6], [4.6, 29.2], [4.9, 28.2], 
 const DOT_RADIUS := 0.3
 const DOT_SIDES := 6
 const DOT_LIFT := 0.03
-## A painted texture's paint stands this far off the front, as the dots do; its pieces' role is "paint:" and their color.
-const PAINT_LIFT := DOT_LIFT
-const PAINT := "paint"
 # The gas mask.
 const LENS := [2.85, 3.1]               ## an eyepiece's half width and height, in the plate's terms: its eye shows whole
 const LENS_SIDES := 24
@@ -59,8 +58,8 @@ const BOSS := [0.03, 0.35]              ## the boss on the end: this far in fron
 const STRAP_W := 0.8
 const STRAP_LIFT := 0.12                ## the straps lie this far off the head's surface
 const STRAP_STEPS := 48                 ## corners along each strap from the plates round to the back of the head
-## The straps: [height at the plates' edge, over the ears' top (+) or under their bottom (-) beside them, the same at
-## the back of the head].
+## The straps: [height at the plates' edge, over the ears' top where it meets the head (+, Head.ear_rest) or under
+## their bottom (-) beside them, the same at the back of the head].
 const STRAPS := [[35.6, 0.8, 2.4], [29.4, -0.8, -0.6]]
 
 
@@ -72,26 +71,104 @@ static func add(figure: LowpolyFigure, head: LowpolyLibrary.Head, raise: float, 
 	var color := GameColors.color(String(m.get("color", MaskSettings.DEFAULT_COLOR)))
 	var gas := String(m["style"]) == MaskSettings.GAS
 	var palette: Dictionary = m.get("palette", {})
+	var paint: Dictionary = m.get("paint", {})
+	var pictured := not gas and not paint.is_empty() and MaskPaint.painted(paint) > 0
+	var shape: Array = []
+	if pictured:
+		figure.mask_picture = paint
+		shape = half(head.mirror_x)
 	for piece in pieces(head, raise, m, figure_surface(figure) if gas else []):
 		var corners := PackedInt32Array()
 		for q in piece[0]:
 			corners.push_back(figure.add_point(q, {"head": 1.0}))
 		var role := String(piece[1])
 		var poly := {"corners": corners, "color": role_color(role, color, palette), "region": "", "part": "head",
-			"piece": PIECE, "hidden": false, "by": "", "at": PAINT if role.begins_with(PAINT + ":") else role,
-			"unlit": role == "dot"}
+			"piece": PIECE, "hidden": false, "by": "", "at": role, "unlit": role == "dot"}
 		if role == "glass":
 			poly["see_through"] = GLASS_SHOWS
+		if pictured and role == "mask":
+			var uv := picture_places(head, raise, piece[0], shape)
+			if not uv.is_empty():
+				poly["uv"] = uv
 		figure.polygons.append(poly)
 
 
+## How far inside the front's edge the plates' edge takes its color from the picture: most of a pixel.
+const EDGE_IN := 0.75 * MaskPaint.CELL
+
+
+## Where in a painted texture's picture each corner of a piece of the full-face mask is (picture_at), or nothing for
+## a piece no picture is drawn on (the plates' backs). A front piece: where its corners are. A piece of the plates'
+## edge (round the rim or an eye hole, from the front to the back): both ends of it where the front's edge beside it
+## is, EDGE_IN inside it, so the edge is the color painted along it and a border drawn to the edge goes over it.
+## `shape`: half(head.mirror_x). (mask.py picture_places)
+static func picture_places(head: LowpolyLibrary.Head, raise: float, corners: Array, shape: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var slope := tan(deg_to_rad(ANGLE))                # a plate goes back this much for each unit across the figure
+	var c := cos(deg_to_rad(ANGLE))
+	var flat: Array = []                               # each corner on its plate: [across, height]
+	var front: Array = []                              # those of them on the front
+	for q in corners:
+		var depth := head.plane_y - OFF + absf(float(q[0]) - head.mirror_x) * slope - float(q[1])
+		var at := [(float(q[0]) - head.mirror_x) / c, float(q[2]) - raise]
+		if absf(depth - THICK) < 1e-6:
+			front.append(at)
+		elif absf(depth) > 1e-6:
+			return out                                 # not a piece of the plates (a dot stands off them)
+		flat.append(at)
+	var push := [0.0, 0.0]
+	if front.size() < flat.size():
+		if front.size() != 2:
+			return out                                 # a back piece
+		var along := [float(front[1][0]) - float(front[0][0]), float(front[1][1]) - float(front[0][1])]
+		var length := sqrt(along[0] * along[0] + along[1] * along[1])
+		push = [-along[1] / length * EDGE_IN, along[0] / length * EDGE_IN]
+		var middle := [0.5 * (float(front[0][0]) + float(front[1][0])), 0.5 * (float(front[0][1]) + float(front[1][1]))]
+		if not _on_plate(shape, middle[0] + push[0], middle[1] + push[1]):
+			push = [-push[0], -push[1]]
+	for at in flat:
+		out.push_back(Vector2((float(at[0]) + push[0] - MaskPaint.LEFT) / (MaskPaint.COLUMNS * MaskPaint.CELL),
+			(MaskPaint.TOP - float(at[1]) - push[1]) / (MaskPaint.ROWS * MaskPaint.CELL)))
+	return out
+
+
+## Whether a place (across, height) is on a plate's front: inside the outline and in no eye hole (`shape`: half()'s,
+## the left plate's, which the right mirrors).
+static func _on_plate(shape: Array, across: float, height: float) -> bool:
+	var x := -absf(across)
+	if not _inside(shape[0], x, height):
+		return false
+	for hole in shape[1]:
+		if _inside(hole, x, height):
+			return false
+	return true
+
+
+static func _inside(ring: Array, x: float, z: float) -> bool:
+	var inside := false
+	for i in ring.size():
+		var a: Array = ring[i]
+		var b: Array = ring[(i + 1) % ring.size()]
+		if (float(a[1]) > z) != (float(b[1]) > z):
+			if x < float(a[0]) + (z - float(a[1])) / (float(b[1]) - float(a[1])) * (float(b[0]) - float(a[0])):
+				inside = not inside
+	return inside
+
+
+## Where in a painted texture's picture a place on the plates is: [across, down], each 0 to 1 over the whole picture
+## (MaskPaint: LEFT and TOP its top left corner, the figure's right at the picture's left), on a head raised by
+## `raise`. The place's own across and height on its plate, as `place` in pieces laid it.
+static func picture_at(head: LowpolyLibrary.Head, raise: float, q: PackedFloat64Array) -> PackedFloat64Array:
+	var across := (q[0] - head.mirror_x) / cos(deg_to_rad(ANGLE))
+	return PackedFloat64Array([(across - MaskPaint.LEFT) / (MaskPaint.COLUMNS * MaskPaint.CELL),
+		(MaskPaint.TOP - (q[2] - raise)) / (MaskPaint.ROWS * MaskPaint.CELL)])
+
+
 ## A piece's color by its role: a gas mask's parts their palette's (`palette`, MaskSettings.clean_palette), black for
-## the hockey dots, a painted texture's paint the color its role names ("paint:red 2"), the full-face mask its own.
+## the hockey dots, the full-face mask its own.
 static func role_color(role: String, color: Color, palette: Dictionary = {}) -> Color:
 	if role == "dot":
 		return GameColors.PUPIL
-	if role.begins_with(PAINT + ":"):
-		return GameColors.color(role.substr(PAINT.length() + 1))
 	if palette.has(role):
 		return GameColors.color(String(palette[role]))
 	if role in MaskSettings.GAS_ROLES and role != "mask":
@@ -333,8 +410,8 @@ static func dots() -> Array:
 
 
 ## The mask on a head raised onto its neck: [[corners (PackedFloat64Array each), role]], each facing out, in mask.py's
-## order. The full-face mask's roles are "mask", "dot" and a painted texture's "paint:" and its color (settings'
-## "paint", after the plates); a gas mask's (_gas) lies on `surface` (triangles: the bare head's when empty).
+## order. The full-face mask's roles are "mask" and "dot" (a painted texture makes no piece: it is drawn on the
+## front pieces, add); a gas mask's (_gas) lies on `surface` (triangles: the bare head's when empty).
 static func pieces(head: LowpolyLibrary.Head, raise: float, settings: Dictionary, surface: Array = []) -> Array:
 	var style := String(settings.get("style", MaskSettings.NONE))
 	if style == MaskSettings.GAS:
@@ -378,115 +455,7 @@ static func pieces(head: LowpolyLibrary.Head, raise: float, settings: Dictionary
 		var mirrored: Array = (piece[0] as Array).map(func(p: PackedFloat64Array) -> PackedFloat64Array: return Vec64.v(2.0 * cx - p[0], p[1], p[2]))
 		mirrored.reverse()
 		all.append([mirrored, piece[1]])
-	if settings.get("paint") is Dictionary:
-		var right_n := Vec64.v(sin(th), -cos(th), 0.0)
-		for made in paint_flat(settings["paint"], outline, holes):
-			var front: Array = (made[0] as Array).map(func(p: Array) -> PackedFloat64Array: return place.call(p, THICK + PAINT_LIFT))
-			var want: PackedFloat64Array = out_n if int(made[2]) < 0 else right_n
-			all.append([front if Vec64.dot(_newell(front), want) > 0.0 else _reversed(front), PAINT + ":" + String(made[1])])
 	return MirrorCuts.pieces(all)                 # each on the right cut as its twin on the left is
-
-
-## A painted texture (MaskPaint) as runs: [[row, first column, the column after the last, color]], a row's squares of
-## one color side by side on one plate, the top row first, left to right (mask.py paint_runs).
-static func paint_runs(paint: Dictionary) -> Array:
-	var colors: Array = paint["colors"]
-	var fold := MaskPaint.COLUMNS / 2
-	var out: Array = []
-	for r in (paint["rows"] as Array).size():
-		var line := String(paint["rows"][r])
-		var c := 0
-		while c < MaskPaint.COLUMNS:
-			if line[c] == MaskPaint.BARE:
-				c += 1
-				continue
-			var e := c + 1
-			while e < MaskPaint.COLUMNS and line[e] == line[c] and e != fold:
-				e += 1
-			out.append([r, c, e, String(colors[int(line[c]) - 1])])
-			c = e
-	return out
-
-
-## What of a polygon (flat corners [across, height]) lies in a rectangle, cut to it edge by edge (Sutherland-Hodgman):
-## its corners in the polygon's order, [] if nothing of any size (mask.py _clip, step for step).
-static func _clip(poly: Array, x0: float, x1: float, z0: float, z1: float) -> Array:
-	var pts: Array = []
-	for p in poly:
-		pts.append([float(p[0]), float(p[1])])
-	for cut in [[0, x0, 1.0], [0, x1, -1.0], [1, z0, 1.0], [1, z1, -1.0]]:
-		var axis: int = cut[0]
-		var bound: float = cut[1]
-		var keep: float = cut[2]
-		var out: Array = []
-		for i in pts.size():
-			var a: Array = pts[i]
-			var b: Array = pts[(i + 1) % pts.size()]
-			var da := (float(a[axis]) - bound) * keep
-			var db := (float(b[axis]) - bound) * keep
-			if da >= 0.0:
-				out.append(a)
-			if (da >= 0.0) != (db >= 0.0):
-				var t := da / (da - db)
-				var q := [float(a[0]) + (float(b[0]) - float(a[0])) * t, float(a[1]) + (float(b[1]) - float(a[1])) * t]
-				q[axis] = bound
-				out.append(q)
-		pts = out
-		if pts.is_empty():
-			return []
-	var kept: Array = []
-	for p in pts:
-		if kept.is_empty() or _apart(p, kept[-1]):
-			kept.append(p)
-	if kept.size() > 2 and not _apart(kept[0], kept[-1]):
-		kept.pop_back()
-	return kept if kept.size() > 2 and absf(_area2(kept)) > 1e-9 else []
-
-
-static func _apart(p: Array, q: Array) -> bool:
-	var dx := float(p[0]) - float(q[0])
-	var dz := float(p[1]) - float(q[1])
-	return sqrt(dx * dx + dz * dz) > 1e-9
-
-
-## A painted texture on the plates' fronts, in flat terms: [[corners, color, side]] (side -1 the left plate, across
-## < 0; 1 the right), run by run (paint_runs): the run's rectangle where it lies wholly on its plate's front, else the
-## rectangle cut to each of that plate's strips, so every piece is convex. The right plate is the left's mirror image
-## (mask.py paint_flat).
-static func paint_flat(paint: Dictionary, outline: Array, holes: Array) -> Array:
-	var left := strips(outline, holes)
-	var flip := func(poly: Array) -> Array:
-		var out: Array = []
-		for i in range(poly.size() - 1, -1, -1):
-			out.append([-float(poly[i][0]), float(poly[i][1])])
-		return out
-	var right_holes: Array = []
-	for h in holes:
-		right_holes.append(flip.call(h))
-	var right_strips: Array = []
-	for piece in left:
-		right_strips.append(flip.call(piece))
-	var sides := {-1: [outline, holes, left], 1: [flip.call(outline), right_holes, right_strips]}
-	var out: Array = []
-	for run in paint_runs(paint):
-		var x0 := MaskPaint.LEFT + int(run[1]) * MaskPaint.CELL
-		var x1 := MaskPaint.LEFT + int(run[2]) * MaskPaint.CELL
-		var z1 := MaskPaint.TOP - int(run[0]) * MaskPaint.CELL
-		var z0 := z1 - MaskPaint.CELL
-		var side := 1 if x0 >= 0.0 else -1
-		var parts: Array = sides[side]
-		var on := _clip(parts[0], x0, x1, z0, z1)
-		var whole := not on.is_empty() and absf(_area2(on)) * 0.5 > (x1 - x0) * (z1 - z0) - 1e-9
-		for h in parts[1]:
-			whole = whole and _clip(h, x0, x1, z0, z1).is_empty()
-		if whole:
-			out.append([[[x0, z0], [x1, z0], [x1, z1], [x0, z1]], String(run[3]), side])
-			continue
-		for piece in parts[2]:
-			var cut := _clip(piece, x0, x1, z0, z1)
-			if not cut.is_empty():
-				out.append([cut, String(run[3]), side])
-	return out
 
 
 static func _facing(poly: Array, want: PackedFloat64Array) -> Array:
@@ -621,20 +590,21 @@ static func _can(base: PackedFloat64Array) -> Array:
 
 ## The two straps, painted on the head round the back (mask.py _straps): from under the plates' edge on one side to
 ## under it on the other, its height eased from the plates to beside the ears and on to the back, each corner where a
-## level ray in to the head's middle meets its surface, STRAP_LIFT off it.
+## level ray in to the head's middle meets its surface, STRAP_LIFT off it. Where the head bulges between a strap's two
+## edges (a ring's crease runs under it) so far its middle would come within a quarter of STRAP_LIFT of it, the strap
+## stands out by the rest, its middle that far off.
 static func _straps(head: LowpolyLibrary.Head, raise: float, tris: Array, outline: Array) -> Array:
 	var cx := head.mirror_x
 	var ya := head.depth_center_y
 	var th := deg_to_rad(ANGLE)
-	var ear_lo := INF
-	var ear_hi := -INF
+	var ear_lo := INF                    # under the ear's bottom
+	var ear_hi := head.ear_rest()        # over its top where it meets the head (under the point of a pointed one)
 	for poly in head.polygons:
 		var at: Array = poly.get("at", [])
 		if at.is_empty() or String(at[0]) != "ear":
 			continue
 		for k in (poly["corners"] as PackedInt32Array):
 			ear_lo = minf(ear_lo, head.points64[3 * k + 2])
-			ear_hi = maxf(ear_hi, head.points64[3 * k + 2])
 	var out: Array = []
 	for strap in STRAPS:
 		var zf := float(strap[0])
@@ -658,10 +628,16 @@ static func _straps(head: LowpolyLibrary.Head, raise: float, tris: Array, outlin
 			var f := (absf(a) - th0) / (PI - th0)
 			var z := lerpf(zf, ze, f / at_ear) if f < at_ear else lerpf(ze, zb, (f - at_ear) / (1.0 - at_ear))
 			var d := Vec64.v(-sin(a), cos(a), 0.0)
-			for e in 2:
-				var o := Vec64.v(cx + sin(a) * 40.0, ya - cos(a) * 40.0, z + raise + (0.5 if e == 0 else -0.5) * STRAP_W)
+			var origins: Array = []                                   # the top edge, the bottom edge, the middle
+			var ts: Array = []
+			for h in [0.5, -0.5, 0.0]:
+				var o := Vec64.v(cx + sin(a) * 40.0, ya - cos(a) * 40.0, z + raise + h * STRAP_W)
 				var t := _cast(tris, o, d)
-				rows[e].append(Vec64.add(o, Vec64.mul(d, (32.0 if t == INF else t) - STRAP_LIFT)))
+				origins.append(o)
+				ts.append(32.0 if t == INF else t)
+			var bulge := maxf(0.0, 0.5 * (float(ts[0]) + float(ts[1])) - float(ts[2]) - 0.75 * STRAP_LIFT)   # nearer at the middle
+			for e in 2:
+				rows[e].append(Vec64.add(origins[e], Vec64.mul(d, float(ts[e]) - STRAP_LIFT - bulge)))
 		for i in (rows[0] as Array).size() - 1:
 			var quad := [rows[0][i], rows[0][i + 1], rows[1][i + 1], rows[1][i]]
 			var m := _mean(quad)

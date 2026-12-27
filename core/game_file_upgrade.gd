@@ -1,9 +1,9 @@
 @tool
-class_name WardrobeUpgrade
+class_name GameFileUpgrade
 extends RefCounted
 
-## Brings a wardrobe file from before version 6 up to it, as it is read (Wardrobe.from_json), so that the classes
-## that read a file know only today's keys. Nothing is changed on disk until the wardrobe is saved.
+## Brings a game file from before version 6 up to it, as it is read (GameFile.from_json), so that the classes
+## that read a file know only today's keys. Nothing is changed on disk until the game file is saved.
 ##
 ## What changed at version 6:
 ##   - The colors became the game's one fixed list (GameColors, Resurrect 64). An older file had a list of its own,

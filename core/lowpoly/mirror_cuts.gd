@@ -87,6 +87,8 @@ static func figure(f: LowpolyFigure, start: int = 0) -> void:
 		if s[i] != 0:
 			var p: Dictionary = f.polygons[start + i]
 			p["corners"] = turned(p["corners"], s[i])
+			if p.has("uv"):                      # a corner's place in a picture goes round with it
+				p["uv"] = turned(p["uv"], s[i])
 
 
 ## Pieces ([[corners, role], ...], corners an Array of PackedFloat64Array), each on the right started where its
@@ -146,6 +148,9 @@ static func turned(a: Variant, s: int) -> Variant:
 	if a is PackedInt32Array:
 		var p: PackedInt32Array = a
 		return p.slice(s) + p.slice(0, s)
+	if a is PackedVector2Array:
+		var v: PackedVector2Array = a
+		return v.slice(s) + v.slice(0, s)
 	var l: Array = a
 	return l.slice(s) + l.slice(0, s)
 

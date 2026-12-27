@@ -14,21 +14,27 @@ extends RefCounted
 
 
 ## For every part, in the order of LowpolyLibrary.PARTS (every part after its parent): [A, t].
-## parts: part -> {"parent": String, "pivot64": PackedFloat64Array}, as LowpolyFigure.parts has it.
-static func transforms(pose: Dictionary, parts: Dictionary) -> Dictionary:
+## parts: part -> {"parent": String, "pivot64": PackedFloat64Array}, as LowpolyFigure.parts has it. A clavicle is not
+## posed: it turns with its arm (shrug_turn), and the arm's joint rides on it (shrug_offset).
+## head_scale: the head and all that follows it drawn that much smaller about the head's pivot (the child's body,
+## LowpolyLibrary.Body.head_scale): the head part and a ponytail's bones with it, and long hair's bones, which follow
+## the chest, about the same point. lowpoly/pose.py transforms.
+static func transforms(pose: Dictionary, parts: Dictionary, head_scale: float = 1.0) -> Dictionary:
 	var out := {}
 	for part in LowpolyLibrary.PARTS:
-		var deg: Vector3 = pose.get(part, Vector3.ZERO)
-		# lowpoly/pose.py from_game, then transforms: the game's order, turn, then forward, then sideways
-		var hangs := not (part in ["chest", "head", "pelvis"])
-		var fwd: float = deg.x if hangs else -deg.x
-		var turn: float = deg.y
-		var side: float = -deg.z if part.ends_with("_L") else deg.z
-		var side_sign := -1.0 if part.ends_with("_L") else 1.0
-		var r := Vec64.matmul(Vec64.matmul(Vec64.rz(turn), Vec64.rx((-1.0 if hangs else 1.0) * fwd)), Vec64.ry(side_sign * side))
+		var r: PackedFloat64Array
+		if part.begins_with("clavicle_"):
+			var s := part.right(1)
+			r = shrug_turn(limb_turn("upper_arm_" + s, pose.get("upper_arm_" + s, Vector3.ZERO)), s)
+		else:
+			r = limb_turn(part, pose.get(part, Vector3.ZERO))
+		if part == "head" and head_scale != 1.0:
+			r = _scaled(r, head_scale)
 		var entry: Dictionary = parts[part]
 		var piv: PackedFloat64Array = entry["pivot64"]
 		var t := Vec64.sub(piv, Vec64.apply(r, piv))
+		if part.begins_with("upper_arm_"):
+			t = Vec64.add(t, shrug_offset(r, part.right(1), parts))
 		var parent := String(entry["parent"])
 		if parent.is_empty():
 			out[part] = [r, t]
@@ -36,7 +42,64 @@ static func transforms(pose: Dictionary, parts: Dictionary) -> Dictionary:
 			var ap: PackedFloat64Array = out[parent][0]
 			var tp: PackedFloat64Array = out[parent][1]
 			out[part] = [Vec64.matmul(ap, r), Vec64.add(Vec64.apply(ap, t), tp)]
+	for bone in LowpolyDrawn.TAIL_BONES:          # a ponytail's bones turn with the head: only the game swings them
+		out[bone] = out["head"]
+	for bone in LowpolyHair.HANG_BONES:           # and long hair's with the chest
+		out[bone] = out["chest"]
+		if head_scale != 1.0:                     # drawn at the head's size, about the head's pivot
+			var a: PackedFloat64Array = out["chest"][0]
+			var hp: PackedFloat64Array = (parts["head"] as Dictionary)["pivot64"]
+			out[bone] = [_scaled(a, head_scale), Vec64.add(Vec64.apply(a, Vec64.sub(hp, Vec64.mul(hp, head_scale))), out["chest"][1])]
 	return out
+
+
+## s * m, for a 3 by 3 matrix.
+static func _scaled(m: PackedFloat64Array, s: float) -> PackedFloat64Array:
+	var out := PackedFloat64Array()
+	for x in m:
+		out.append(s * x)
+	return out
+
+
+## A part's own turn in a pose (the game's Euler angles in degrees), under its parent: lowpoly/pose.py from_game, then
+## limb_turn: the game's order, turn, then forward, then sideways.
+static func limb_turn(part: String, deg: Vector3) -> PackedFloat64Array:
+	var hangs := not (part in ["chest", "head", "pelvis"])
+	var fwd: float = deg.x if hangs else -deg.x
+	var turn: float = deg.y
+	var side: float = -deg.z if part.ends_with("_L") else deg.z
+	var side_sign := -1.0 if part.ends_with("_L") else 1.0
+	return Vec64.matmul(Vec64.matmul(Vec64.rz(turn), Vec64.rx((-1.0 if hangs else 1.0) * fwd)), Vec64.ry(side_sign * side))
+
+
+# ------------------------------------------------------------------------------------------ the shoulder shrug ---
+# lowpoly/pose.py, "the shoulder shrug" (owner, 2026-12): as an arm rises past SHRUG_FROM degrees from hanging straight
+# down, its clavicle turns up by SHRUG of the rest, at most SHRUG_MOST, about the depth axis through its pivot by the
+# neck; the arm's joint moves up with it and keeps the direction the pose gives it. Nothing in a walk or a run.
+
+const SHRUG := 0.25
+const SHRUG_FROM := 30.0
+const SHRUG_MOST := 40.0
+
+
+## A clavicle turned up `deg` under the chest, its outer end lifting.
+static func clavicle_turn(side: String, deg: float) -> PackedFloat64Array:
+	return Vec64.ry(-deg if side == "L" else deg)
+
+
+## A clavicle's turn under the chest, for its upper arm turned `upper` under the chest.
+static func shrug_turn(upper: PackedFloat64Array, side: String) -> PackedFloat64Array:
+	var d := Vec64.apply(upper, Vec64.v(0.0, 0.0, -1.0))
+	var rise := rad_to_deg(acos(clampf(-d[2], -1.0, 1.0)))            # from hanging straight down
+	return clavicle_turn(side, minf(maxf(SHRUG * (rise - SHRUG_FROM), 0.0), SHRUG_MOST))
+
+
+## How far the shoulder joint is moved under the chest by its clavicle, for its upper arm turned `upper`.
+static func shrug_offset(upper: PackedFloat64Array, side: String, parts: Dictionary) -> PackedFloat64Array:
+	var r := shrug_turn(upper, side)
+	var piv: PackedFloat64Array = parts["upper_arm_" + side]["pivot64"]
+	var c: PackedFloat64Array = parts["clavicle_" + side]["pivot64"]
+	return Vec64.sub(Vec64.add(Vec64.apply(r, Vec64.sub(piv, c)), c), piv)
 
 
 ## Every part standing: no turn at all (the cloth bones too).

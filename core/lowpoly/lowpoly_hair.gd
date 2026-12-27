@@ -17,8 +17,8 @@ extends RefCounted
 ## An area is given flat: across in columns round the head from the front center (0) by the side seam (4) to the
 ## back center (7), and up in the head's own heights. On the figure's right the same, mirrored.
 
-const BOB_STEPS := 3.125            ## a bob stands 1.5 off the head: more than an ear does, so it covers the ears
-const EAR_TOP := LowpolyFacialHair.EAR_TOP
+const BOB_STEPS := 3.125            ## a bob stands 1.5 off the head, over the usual and small ears (not the large or pointed)
+const ABOVE_EAR := LowpolyFacialHair.ABOVE_EAR
 const CROWN_LINE := 39.4            ## the top's hair comes down to here all round (the head's second ring), and to the hairline in front
 const RIM := 31.0                   ## the bottom of the ears (the head's fourth ring); hair hangs from here
 const RIM_RING := 3
@@ -30,7 +30,7 @@ const HAIRLINE := [[0.0, 38.5], [1.0, 38.5], [2.0, 38.9], [3.0, CROWN_LINE]]
 const SLABS := {
 	"top": [[0.0, 1.0, 38.5, 38.5, CROWN_LINE, CROWN_LINE], [1.0, 2.0, 38.5, 38.9, CROWN_LINE, CROWN_LINE],
 		[2.0, 3.0, 38.9, CROWN_LINE, CROWN_LINE, CROWN_LINE]],
-	"sides": [[2.0, 3.0, 38.9, 37.0, 38.9, CROWN_LINE], [3.0, 4.5, EAR_TOP, EAR_TOP, CROWN_LINE, CROWN_LINE],
+	"sides": [[2.0, 3.0, 38.9, 37.0, 38.9, CROWN_LINE], [3.0, 4.5, ABOVE_EAR, ABOVE_EAR, CROWN_LINE, CROWN_LINE],
 		[4.5, 5.5, RIM, RIM, CROWN_LINE, CROWN_LINE]],
 	"back": [[5.5, 7.0, RIM, RIM, CROWN_LINE, CROWN_LINE]],
 	"nape": [[4.5, 5.5, 30.3, 29.4, RIM, RIM], [5.5, 7.0, 29.4, 28.8, RIM, RIM]],
@@ -60,6 +60,12 @@ const HANG_NEAR_X := 1.0            ## at its two edges it stays clear of what i
 const HANG_FADE := 0.5              ## and of what is this much further off than it need be, less and less
 const FOLLOW_HEAD := 28.0           ## hanging hair follows the head down to here,
 const FOLLOW_CHEST := 24.0          ## the chest from here, and a mix between
+## Shoulder-length and long hair swing in the game (owner, 2026-12: "Yes, try long and shoulder-length hair swinging").
+## What of them follows the chest follows two bones of its own instead, which every pose turns with the chest
+## (LowpolyPose) and which the game swings (LowpolyRig): the first down to the row before HANG_SPLIT, the second from
+## it. A bob does not swing: it is too short to show it. lowpoly/hair.py.
+const HANG_BONES: Array[String] = ["hang_top", "hang_mid"]
+const HANG_SPLIT := {"shoulder": 3, "long": 4}     ## the first row (counting the rim as 0) that follows the second bone
 ## The rows above are the average body's heights. Below the neck the hair hangs down past these bands, and on another
 ## body a row is at the same place among its own (a short body's are lower and closer together)...
 const DOWN_BACK: Array[String] = ["neck", "collar", "upper_chest", "lower_chest", "belly", "waist", "hips"]
@@ -397,14 +403,39 @@ static func _put(out: Array, pts: Array, shares: Array, color: Color, outward: P
 	out.append({"pts": flat, "color": color, "shares": follows, "part": "head"})
 
 
-## What a corner of hanging hair follows at a height of the head library: the head, lower down the chest.
-static func _follow(z: float) -> Dictionary:
+## What a corner of hanging hair follows at a height of the head library: the head, lower down the chest (or, for
+## hair that swings, one of its HANG_BONES in the chest's place).
+static func _follow(z: float, below: String = "chest") -> Dictionary:
 	var w := clampf((z - FOLLOW_CHEST) / (FOLLOW_HEAD - FOLLOW_CHEST), 0.0, 1.0)
 	var out := {}
 	if w > 1e-9:
 		out["head"] = w
 	if 1.0 - w > 1e-9:
-		out["chest"] = 1.0 - w
+		out[below] = 1.0 - w
+	return out
+
+
+## What follows the chest in row r of hanging hair of this kind: the chest, or for hair that swings one of its bones.
+static func _below(kind: String, r: int) -> String:
+	if not HANG_SPLIT.has(kind):
+		return "chest"
+	return HANG_BONES[0] if r < int(HANG_SPLIT[kind]) else HANG_BONES[1]
+
+
+## Where hair that swings has its bones and where it ends (x, y, z of each in turn): the middle of the last row on the
+## head, between the two bones' rows, and the middle of the bottom row. For the game's spring only (nothing here turns
+## them), so it has no Python twin.
+static func _hang_points(kind: String, outer: Array, inner: Array) -> PackedFloat64Array:
+	var middle := func(r: int) -> PackedFloat64Array:
+		var sum := Vec64.v(0.0, 0.0, 0.0)
+		for c in (outer[r] as Array).size():
+			sum = Vec64.add(sum, Vec64.add(outer[r][c], inner[r][c]))
+		return Vec64.mul(sum, 0.5 / float((outer[r] as Array).size()))
+	var split := int(HANG_SPLIT[kind])
+	var out := PackedFloat64Array()
+	out.append_array(middle.call(1))
+	out.append_array(Vec64.mul(Vec64.add(middle.call(split - 1), middle.call(split)), 0.5))
+	out.append_array(middle.call(outer.size() - 1))
 	return out
 
 
@@ -428,8 +459,8 @@ static func _down_back(fit: LowpolyShapes.Fit, z: float) -> float:
 
 ## Hair that hangs from the head (a bob, shoulder length, long): a slab from the rim of the dressed head down, its
 ## outline drawing in toward the neck, pushed back clear of the dressed figure behind it (and of cloth laid so far).
-## Returns [{pts, color, shares, part}].
-static func hanging(fit: LowpolyShapes.Fit, kind: String, color: Color) -> Array:
+## Returns [{pts, color, shares, part}]; for hair that swings, where its bones are goes into `bones` (_hang_points).
+static func hanging(fit: LowpolyShapes.Fit, kind: String, color: Color, bones: Array = []) -> Array:
 	var sc := Scalp.of(fit.head)
 	var dz := fit.raise
 	var u0 := float(HANG_FROM[kind])
@@ -455,7 +486,7 @@ static func hanging(fit: LowpolyShapes.Fit, kind: String, color: Color) -> Array
 		return Vec64.v(mid_x + dx * sx, mid_y + dy * (sy if dy > 0.0 else 1.0), _down_back(fit, z))
 	var outer: Array = [rim]
 	var inner: Array = [bare]
-	var follows: Array = [_follow(RIM)]
+	var follows: Array = [_follow(RIM, _below(kind, 0))]
 	for row in HANG_ROWS[kind]:                           # every row as it is drawn in, before anything moves it
 		var ro: Array = []
 		var ri: Array = []
@@ -469,7 +500,7 @@ static func hanging(fit: LowpolyShapes.Fit, kind: String, color: Color) -> Array
 			ri.append(drawn.call(i_, float(row[0]), float(row[1]), float(row[2])))
 		outer.append(ro)
 		inner.append(ri)
-		follows.append(_follow(float(row[0])))
+		follows.append(_follow(float(row[0]), _below(kind, follows.size())))
 	# What is behind it: of everything on the figure so far but the head (and of cloth laid so far), each polygon's
 	# corners, the middles of its edges and its own middle. Each corner of the hair is moved straight back until it
 	# stands clear of all of them that are behind the quads it is a corner of (so nothing comes through a quad), and,
@@ -560,6 +591,8 @@ static func hanging(fit: LowpolyShapes.Fit, kind: String, color: Color) -> Array
 			var i_: PackedFloat64Array = inner[r][c]
 			outer[r][c] = Vec64.v(o[0], o[1] + back, o[2])
 			inner[r][c] = Vec64.v(i_[0], i_[1] + back, i_[2])
+	if HANG_SPLIT.has(kind):
+		bones.append(_hang_points(kind, outer, inner))
 	var out: Array = []
 	for r in outer.size() - 1:
 		var fa: Dictionary = follows[r]

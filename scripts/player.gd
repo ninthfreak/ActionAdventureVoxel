@@ -14,10 +14,11 @@ extends CharacterBody3D
 @export var fps_camera_path: NodePath
 
 @export_group("Character")
-## The wardrobe file the player's character is in (made in VoxelCharacterMaker's editor); "" = the character
-## system's starter wardrobe. The game's own wardrobe will live in characters/.
-@export_file("*.json") var wardrobe_path: String = ""
-## The saved character in that wardrobe that the player is.
+## The game file the player's character is in, a .chargame made in VoxelCharacterMaker's editor; "" = the
+## character system's starter game file. Its animation clips are the ones played. The game's own game file will
+## live in characters/.
+@export_file("*.chargame") var game_path: String = ""
+## The saved character in that game file that the player is.
 @export var character_id: String = "traveler"
 @export_group("")
 
@@ -57,17 +58,17 @@ func _ready() -> void:
 	_spawn_character()
 
 ## The body is a GameCharacter from the character system, built from the
-## wardrobe while the game runs. Its origin is at its feet, so it stands on the
+## game file while the game runs. Its origin is at its feet, so it stands on the
 ## bottom of the collision capsule. It faces -Z, as this node does.
 func _spawn_character() -> void:
-	var wardrobe := GameCharacter.load_wardrobe(wardrobe_path)
-	if wardrobe == null:
+	var game_file := GameCharacter.load_game(game_path)
+	if game_file == null:
 		return
 	_character = GameCharacter.new()
 	_character.name = "Character"
 	_character.position.y = _feet_height()
 	add_child(_character)
-	if not _character.setup(wardrobe, character_id):
+	if not _character.setup(game_file, character_id):
 		_character.queue_free()
 		_character = null
 		return

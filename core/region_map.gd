@@ -2,13 +2,13 @@
 class_name RegionMap
 extends RefCounted
 
-## Regions of the body surface, shared by all eight bodies (SPEC.md section 3.4). Read from
+## Regions of the body surface, shared by every body (SPEC.md section 3.4). Read from
 ## assets/lowpoly/regions.json (LowpolyLibrary), which lowpoly/body.py writes from its band table.
 ##
 ## A region is a part family plus a row band, split left/right at the mirror
 ## line; torso and head bands also split front/back at the depth center.
 ## Regions never use absolute x, so the same region set adapts to every body's
-## widths and one garment definition fits all eight bodies.
+## widths and one garment definition fits every body.
 ##
 ## Trim bands are deliberately one row thick: a cuff, belt, collar or hem is
 ## simply a trim band in another color.
