@@ -334,9 +334,19 @@ at `994be22`.
 - **Many characters at once.** At about 0.8 ms of script a character a frame, 30 on
   screen would take about 24 ms a frame before anything else. Raise it in
   VoxelCharacterMaker before the game has crowds (its NOTES 4zzzzs lists it too).
+  **Godot's own animation is about 75 times cheaper** (measured 2026-12-28, at
+  `12ed8b4`, in this container): the `running` clip baked into a Godot `Animation`
+  (every bone's pose at 30 frames a second, as the character system computes it)
+  and played by an `AnimationPlayer` on 30 characters took 0.21 ms a frame,
+  against 16.0 ms for the character system's animator (0.007 against 0.54 ms a
+  character). The baked clip took 22 ms to make, is about 30 KB, and is within
+  0.21 degrees of the character system's pose between keys. Baking belongs in
+  VoxelCharacterMaker; what it costs besides speed (held items, aiming, sitting,
+  the ground rule during a crossfade, a clip baked for each body) is still to
+  work out there. Skinning and the hair's spring are already Godot's own.
 - **The motion-file clips** ("running", "jumping_up", "hard_landing", "run_to_stop",
-  the turns and the idles) are in the starter game file and play by name. Whether
-  the player uses them instead of the six keyed clips is a choice of look, not made.
+  the turns and the idles) are in the starter game file and play by name. The
+  player uses five of them, and the keyed `land` (owner, 2026-12-28).
 - **A hard landing plays whole: 2 s, on all fours.** It does not travel, so a
   player who moves on after a big fall slides along bent over for the rest of it.
 - While control is off (a file dialog open), the clip that was playing keeps
