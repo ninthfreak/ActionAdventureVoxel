@@ -32,7 +32,14 @@ extends CharacterBody3D
 @export var run_clip: String = "running"
 @export var jump_clip: String = "jumping_up"
 @export var fall_clip: String = "falling_idle"
-@export var land_clip: String = "hard_landing"
+## Landing after an ordinary drop or jump.
+@export var land_clip: String = "land"
+## Landing after a big fall: at least hard_fall_height meters down from where the
+## player left the floor to where it lands, so the height of a jump does not count
+## (owner, 2026-12-28). 2.5 m: a fall of 3 blocks or more (walking off 3 blocks
+## measures 2.9 m, as the floor snap holds the first bit), not one of 2.
+@export var hard_land_clip: String = "hard_landing"
+@export var hard_fall_height: float = 2.5
 @export_group("")
 
 ## Set by the ModeManager. When false the player is inert (God mode).
@@ -52,6 +59,8 @@ var _clip := ""
 var _is_jumping := false
 var _air_time := 0.0
 var _landing := false
+## Where the player last stood on the floor: how far a landing dropped.
+var _floor_y := 0.0
 ## horizontal speed over the ground, from how far the player really moved
 ## (walls, step-ups and slopes included), smoothed over a few frames: what
 ## walk and run play at
@@ -68,6 +77,7 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(50.0)
 	floor_snap_length = 0.6
 	_voxel_world = get_node_or_null("../VoxelWorld")
+	_floor_y = global_position.y
 	if not fps_camera_path.is_empty():
 		_fps_cam = get_node_or_null(fps_camera_path) as Camera3D
 	_spawn_character()
@@ -99,6 +109,7 @@ func _take_clips() -> void:
 		"idle": [idle_clip, Animations.IDLE], "walk": [walk_clip, Animations.WALK],
 		"run": [run_clip, Animations.RUN], "jump": [jump_clip, Animations.JUMP],
 		"fall": [fall_clip, Animations.FALL], "land": [land_clip, Animations.LAND],
+		"hard_land": [hard_land_clip, Animations.LAND],
 	}
 	for state: String in asked:
 		var wanted: String = asked[state][0]
@@ -256,7 +267,8 @@ func _update_cutaway(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("voxel_cut_soft", 1.0)
 
 ## The six states: idle, walk and run on the ground; jump on the way up from a
-## jump; fall in the air; land on touching down, then on into idle, walk or run.
+## jump; fall in the air; land on touching down (a hard landing after a big
+## fall), then on into idle, walk or run.
 ## Walk and run play at the pace the player really moves, so the foot on the
 ## ground stays put (GameCharacter.cycle_distance).
 func _update_animation(delta: float, jumped: bool) -> void:
@@ -277,8 +289,10 @@ func _update_animation(delta: float, jumped: bool) -> void:
 		if _air_time >= AIR_GRACE:
 			_landing = true
 			_clip = ""            # from its start, even if a landing was still playing
-			_play(_clips.land, 0.08)
+			var dropped := _floor_y - global_position.y
+			_play(_clips.hard_land if dropped >= hard_fall_height else _clips.land, 0.08)
 		_air_time = 0.0
+		_floor_y = global_position.y
 		if not _landing:
 			_play(_ground_clip(), 0.2)
 	_character.animator.speed = _clip_speed(_clip)
@@ -304,7 +318,7 @@ func _clip_speed(clip: String) -> float:
 	return _ground_speed * float(Animations.clip(clip)["length"]) / dist
 
 func _on_clip_finished(clip: String) -> void:
-	if clip == _clips.land and _landing:
+	if (clip == _clips.land or clip == _clips.hard_land) and _landing:
 		_landing = false
 		_play(_ground_clip(), 0.2)
 

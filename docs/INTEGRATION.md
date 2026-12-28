@@ -222,12 +222,19 @@ After a copy, let Godot see new classes: open the editor once, or
   chosen by velocity, with the old thresholds (above 0.7 × `run_speed` runs, above
   0.5 m/s walks).
 - **The clips are the motion-file ones** (owner, 2026-12-28, after a side-by-side
-  video against the keyed clips): `idle_2`, `walking`, `running`, `jumping_up`,
-  `falling_idle` and `hard_landing`, from the game file in use. Each state's clip is
-  an export in the player's Clips group, so another (`idle_3` to `idle_6`,
-  `falling_to_roll`, or a keyed one: `idle`, `walk`, `run`, `jump`, `fall`, `land`)
-  is a change in the Inspector. A name the game file does not have falls back to
-  the keyed clip, with a warning.
+  video against the keyed clips): `idle_2`, `walking`, `running`, `jumping_up` and
+  `falling_idle`, from the game file in use. Each state's clip is an export in the
+  player's Clips group, so another (`idle_3` to `idle_6`, or a keyed one: `idle`,
+  `walk`, `run`, `jump`, `fall`) is a change in the Inspector. A name the game file
+  does not have falls back to the keyed clip, with a warning.
+- **Two landings** (owner, 2026-12-28: "Hard on big falls"). The keyed `land`
+  (0.4 s) after an ordinary drop or jump; `hard_landing` (2 s, on all fours) after
+  a fall of `hard_fall_height` or more, 2.5 m, measured from where the player left
+  the floor to where it lands, so a jump's own height does not count. Walking or
+  jumping off 3 blocks plays `hard_landing`; off 2 blocks, the game's start
+  (0.85 m) and a standing jump play `land`. Walking off 3 blocks measures 2.90 m,
+  as the floor snap holds the first 10 cm, which is why the threshold is 2.5 and
+  not 3.
 - **Walk and run play at the player's real speed**: how far it really moved over
   the ground (walls, step-ups and slopes included), times the clip's length,
   over `GameCharacter.cycle_distance()`.
@@ -301,11 +308,8 @@ at `994be22`.
 - **The motion-file clips** ("running", "jumping_up", "hard_landing", "run_to_stop",
   the turns and the idles) are in the starter game file and play by name. Whether
   the player uses them instead of the six keyed clips is a choice of look, not made.
-- **Landing plays `hard_landing` whole: 2 s, on all fours**, after any drop of
-  0.12 s or more in the air (about 17 cm), the game's start included (the player
-  spawns 0.84 m up). The clip does not travel, so a player who moves on slides
-  along bent over for the rest of it. Which landing to play, and when, is the
-  owner's to settle.
+- **A hard landing plays whole: 2 s, on all fours.** It does not travel, so a
+  player who moves on after a big fall slides along bent over for the rest of it.
 - While control is off (a file dialog open), the clip that was playing keeps
   playing, as the Mixamo clips did.
 
