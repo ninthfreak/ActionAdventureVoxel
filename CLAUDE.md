@@ -72,6 +72,11 @@ editor and exported again.
   game draws until phase 1; `shapes/` and `materials/`, from VoxelCharacterMaker's
   editor, which it draws after), the game file from VoxelCharacterMaker's editor.
   Regenerate them at the source; do not hand-edit.
+- **Godot's own features first** (owner, 2026-12-28: native Godot functions are to
+  be used as often as possible). Where Godot has a node or resource that does the
+  job (AnimationPlayer, SpringBoneSimulator3D, MultiMesh, its physics), use it
+  before writing the same in GDScript, and say so when choosing not to. Our own
+  animation playback was 65 to 75 times slower than Godot's (`docs/INTEGRATION.md`).
 - Tests and checks run headless where they can.
 - **Design documents live in `docs/` in this repo, never only in a chat.** A design
   that stays in a chat is lost (the block rework design, `docs/voxel-renderer-rework.md`,

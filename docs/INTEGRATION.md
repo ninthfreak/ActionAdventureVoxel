@@ -334,13 +334,14 @@ at `994be22`.
 - **Many characters at once.** At about 0.8 ms of script a character a frame, 30 on
   screen would take about 24 ms a frame before anything else. Raise it in
   VoxelCharacterMaker before the game has crowds (its NOTES 4zzzzs lists it too).
-  **Godot's own animation is about 75 times cheaper** (measured 2026-12-28, at
-  `12ed8b4`, in this container): the `running` clip baked into a Godot `Animation`
+  **Godot's own animation is 65 to 75 times cheaper** (measured 2026-12-28, at
+  `12ed8b4`, in this container, two runs; `tools/bench_native_animation.gd`): the `running` clip baked into a Godot `Animation`
   (every bone's pose at 30 frames a second, as the character system computes it)
   and played by an `AnimationPlayer` on 30 characters took 0.21 ms a frame,
   against 16.0 ms for the character system's animator (0.007 against 0.54 ms a
   character). The baked clip took 22 ms to make, is about 30 KB, and is within
-  0.21 degrees of the character system's pose between keys. Baking belongs in
+  0.21 degrees of the character system's pose between keys. **The owner: "We need
+  to convert"** (2026-12-28); VoxelCharacterMaker is looking into it. Baking belongs in
   VoxelCharacterMaker; what it costs besides speed (held items, aiming, sitting,
   the ground rule during a crossfade, a clip baked for each body) is still to
   work out there. Skinning and the hair's spring are already Godot's own.
