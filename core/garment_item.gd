@@ -17,7 +17,7 @@ extends RefCounted
 ## mirror on does not delete right-side work; it is simply ignored while on.
 ##
 ## Features (a face accessory) are items like any other, but they live in
-## their own section of the wardrobe file and fill a SLOT: a character has one,
+## their own section of the game file and fill a SLOT: a character has one,
 ## chosen, rather than any number of worn items. (Hair and facial hair were
 ## feature items once: they are the character's own values now, HairSettings
 ## and FacialHairSettings.)
@@ -65,8 +65,16 @@ const DEFAULT_LAYER := "clothes"
 ## Where a feature (hair, facial hair, a face accessory) stands among the layers: under them all.
 const FEATURE_RANK := -1
 ## Held items (weapons, shields, tools, potions): built from parts, held in a hand (HeldItemShape). Not worn, not
-## dressed: kept in the wardrobe file under "held_items".
+## dressed: kept in the game file under "held_items".
 const HELD := "held"
+## A block's shape (BlockShape; SPEC.md section 7.9): parts in a 1 m cell, and nothing else: no colors (a block's
+## color or texture is its material's, chosen where it is placed), no grip. Kept in the game file under "blocks". A
+## block is a GarmentItem only so that the Items tab's panels, handles and undo work on it as they do on a held item.
+const BLOCK := "block"
+## A thing in the world that is neither a block nor held (ObjectShape; SPEC.md section 7.10): a vehicle, an appliance, a
+## gun on a mount, a telephone. Parts, colors in roles and palettes as a held item has, and a size in blocks: the
+## space it takes in the world. Kept in the game file under "objects".
+const OBJECT := "object"
 const HELD_CATEGORIES: Array[String] = ["weapon", "shield", "tool", "consumable", "other"]
 const DEFAULT_PALETTE := "default"
 const DEFAULT_ROLE := "cloth"
@@ -108,10 +116,26 @@ var parts: Array = []
 var grip: Dictionary = {"position": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0]}
 ## Where the other hand goes on a two-handed item ({} for a one-handed one): {"position": [x, y, z]}.
 var second_grip: Dictionary = {}
+## Clothing made of parts on the Items tab, as held items are (its `parts`), rather than of regions on the Clothes
+## tab: a hat, worn on the head and fitted to it where its band sits (LowpolyHat). Its category is always "hat".
+var made_of_parts := false
+## A hat made of parts: how high on the head its band's bottom edge sits, in the head's own heights (42 is the top of
+## every head; LowpolyHat.BAND_LOW to BAND_HIGH).
+var band: float = LowpolyHat.BAND
 ## Where a held item hangs from when it is carried at a hip or on the back, and how it turns there:
 ## {"position": [x, y, z], "rotation": [x, y, z]}, or {} to hang from the grip's point, unturned
 ## (HeldItemShape.hang_of).
 var hang: Dictionary = {}
+## An object's size in blocks, [across, deep, tall] (ObjectShape.MAX_BLOCKS at most each way): the space it takes.
+var blocks_size: Array = [1, 1, 1]
+## An object's moving pieces (ObjectShape.clean_piece: name, on, pivot, motion, axis, low, high); a part says which it
+## is in by its "piece" (none: the object's body, which does not move).
+var pieces: Array = []
+## An object's spots, where a person stands to use it or sits on it (ObjectShape.clean_spot: name, kind, on, place,
+## facing).
+var spots: Array = []
+## An object's keyed clips (ObjectClips.clean_clip: name, length, loop, keys for its pieces).
+var clips: Array = []
 
 
 static func create(p_id: String, p_name: String, p_category: String = "other") -> GarmentItem:
@@ -138,6 +162,37 @@ static func create_held(p_id: String, p_name: String) -> GarmentItem:
 	item.palettes = {DEFAULT_PALETTE: HELD_START_COLORS.duplicate()}
 	item.parts = [HeldItemShape.new_part("box", "main")]
 	return item
+
+
+## A hat made of parts, worn on the head: a plain round crown to start from, the size of the opening a hat is made
+## to (LowpolyHat), in two roles.
+static func create_hat(p_id: String, p_name: String) -> GarmentItem:
+	var item := create(p_id, p_name, "hat")
+	item.made_of_parts = true
+	item.roles = ["main", "detail"]
+	item.palettes = {DEFAULT_PALETTE: HELD_START_COLORS.duplicate()}
+	var crown := HeldItemShape.new_part("cylinder", "main")
+	crown["size"] = [2.0 * LowpolyHat.RW, 2.0 * LowpolyHat.RD, 4.0]
+	crown["position"] = [0.0, 0.0, 2.0]
+	crown["sides"] = 12
+	item.parts = [crown]
+	return item
+
+
+## A held item made into a hat worn on the head (true), or a hat made of parts into a held item of a category
+## (false), its parts and colors kept: what the Items tab's category menu does. Its grip is kept while it is a hat,
+## but not saved.
+func set_worn_on_head(on: bool, held_category: String = "other") -> void:
+	if on:
+		slot = CLOTHES
+		made_of_parts = true
+		category = "hat"
+		layer = default_layer(category)
+	else:
+		slot = HELD
+		made_of_parts = false
+		category = held_category if held_category in HELD_CATEGORIES else "other"
+	draw_order = default_draw_order(category)
 
 
 ## A feature item for a slot: a face accessory.
@@ -191,17 +246,38 @@ static func slot_label(p_slot: String) -> String:
 	match p_slot:
 		"face_accessory": return "Face accessory"
 		HELD: return "Held items"
+		BLOCK: return "Blocks"
+		OBJECT: return "Objects"
 		CLOTHES: return "Clothes"
 	return p_slot.capitalize()
 
 
-## Not clothing: a feature (a face accessory) or a held item.
+## Not clothing: a feature (a face accessory) or a held item. (A block or an object is neither.)
 func is_feature() -> bool:
-	return slot != CLOTHES
+	return slot != CLOTHES and slot != BLOCK and slot != OBJECT
+
+
+func is_object() -> bool:
+	return slot == OBJECT
+
+
+func is_block() -> bool:
+	return slot == BLOCK
 
 
 func is_held() -> bool:
 	return slot == HELD
+
+
+## A hat made of parts, worn as clothing (made_of_parts).
+func is_parts_hat() -> bool:
+	return slot == CLOTHES and made_of_parts
+
+
+## Which tab makes it, as the editor's item lists sort them: HELD for the Items tab (held items, and hats made of
+## parts), CLOTHES for the Clothes tab (clothing of regions), else its feature slot.
+func made_on() -> String:
+	return HELD if is_parts_hat() else slot
 
 
 ## True when the item has any special shape.
@@ -277,16 +353,22 @@ func add_special(type: String) -> int:
 	return specials.size() - 1
 
 
-## Give the item the roles a special shape colors (SpecialItem.roles_of), in every palette, where it lacks them.
+## Give the item the roles a special shape colors (SpecialItem.roles_of), in every palette, where it lacks them. A role
+## that starts as the item's own (SpecialItem.SAME_AS_ITEM: a lapel, a collar) takes the color the item's first role
+## has in that palette.
 func complete_roles_for(type: String) -> void:
 	var wanted := SpecialItem.roles_of(type)
+	var first := String(roles[0]) if not roles.is_empty() else ""
 	for role in wanted.keys():
 		if not roles.has(String(role)):
 			roles.append(String(role))
 		for palette in palettes.keys():
 			var set_for: Dictionary = palettes[palette]
 			if not set_for.has(role):
-				set_for[String(role)] = String(wanted[role])
+				var start := String(wanted[role])
+				if start == SpecialItem.SAME_AS_ITEM:
+					start = String(set_for.get(first, GameColors.DEFAULT)) if not first.is_empty() else GameColors.DEFAULT
+				set_for[String(role)] = start
 
 
 ## The roles this item's special shapes read by name ({role: [type, ...]}): they cannot be renamed or removed while
@@ -471,11 +553,32 @@ func to_json() -> Dictionary:
 				"params": JsonIO.normalize_numbers(e.get("params", {})),
 			})
 		out["specials"] = list
-	if slot == HELD:
+	if slot == HELD or slot == OBJECT or is_parts_hat():
 		var list: Array = []
 		for part in parts:
-			list.append(HeldItemShape.clean_part(part, roles[0] if not roles.is_empty() else DEFAULT_ROLE))
+			var clean := HeldItemShape.clean_part(part, roles[0] if not roles.is_empty() else DEFAULT_ROLE)
+			if slot == OBJECT and not String((part as Dictionary).get("piece", "")).is_empty():
+				clean["piece"] = String(part["piece"])
+			list.append(clean)
 		out["parts"] = list
+	if slot == OBJECT:
+		out["size"] = ObjectShape.clean_size(blocks_size)
+		var list2: Array = []
+		for piece in pieces:
+			list2.append(ObjectShape.clean_piece(piece))
+		out["pieces"] = list2
+		var list3: Array = []
+		for spot in spots:
+			list3.append(ObjectShape.clean_spot(spot))
+		out["spots"] = list3
+		var list4: Array = []
+		for clip in clips:
+			list4.append(ObjectClips.clean_clip(clip))
+		out["clips"] = list4
+	if is_parts_hat():
+		out["made_of_parts"] = true
+		out["band"] = band
+	if slot == HELD:
 		out["grip"] = HeldItemShape.clean_grip(grip, true)
 		if not second_grip.is_empty():
 			out["second_grip"] = HeldItemShape.clean_grip(second_grip, false)
@@ -547,13 +650,42 @@ static func from_json(p_id: String, data: Dictionary, p_slot: String = CLOTHES) 
 	for type in item.special_types():
 		item.complete_roles_for(type)
 
-	if p_slot == HELD:
+	if p_slot == CLOTHES and data.get("made_of_parts", false) is bool and bool(data.get("made_of_parts", false)):
+		item.made_of_parts = true                                                   # version 22
+		item.category = "hat"
+		var raw_band: Variant = data.get("band", LowpolyHat.BAND)
+		item.band = clampf(float(raw_band) if (raw_band is float or raw_band is int) else LowpolyHat.BAND,
+			LowpolyHat.BAND_LOW, LowpolyHat.BAND_HIGH)
+	if p_slot == OBJECT:
+		item.blocks_size = ObjectShape.clean_size(data.get("size", [1, 1, 1]))
+	if p_slot == HELD or p_slot == OBJECT or item.made_of_parts:
 		item.parts.clear()
 		var raw_parts: Variant = data.get("parts", [])
 		if raw_parts is Array:
 			for raw in raw_parts:
 				if raw is Dictionary:
 					item.parts.append(HeldItemShape.clean_part(raw, item.roles[0]))
+					var piece: Variant = raw.get("piece", "")
+					if p_slot == OBJECT and piece is String and not String(piece).is_empty():
+						item.parts[-1]["piece"] = String(piece)
+	if p_slot == OBJECT:                                                             # version 35
+		var raw_pieces: Variant = data.get("pieces", [])
+		if raw_pieces is Array:
+			for raw in raw_pieces:
+				if raw is Dictionary:
+					item.pieces.append(ObjectShape.clean_piece(raw))
+		var raw_spots: Variant = data.get("spots", [])                            # version 36
+		if raw_spots is Array:
+			for raw in raw_spots:
+				if raw is Dictionary:
+					item.spots.append(ObjectShape.clean_spot(raw))
+		var raw_clips: Variant = data.get("clips", [])                            # version 37
+		if raw_clips is Array:
+			for raw in raw_clips:
+				if raw is Dictionary:
+					item.clips.append(ObjectClips.clean_clip(raw))
+		ObjectShape.tidy(item)
+	if p_slot == HELD:
 		item.grip = HeldItemShape.clean_grip(data.get("grip", {}), true)
 		item.second_grip = HeldItemShape.clean_grip(data.get("second_grip", {}), false)
 		item.hang = HeldItemShape.clean_grip(data.get("hang", {}), false)              # version 10

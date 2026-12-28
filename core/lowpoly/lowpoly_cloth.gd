@@ -85,6 +85,7 @@ var frame := "pelvis"                   ## the part whose turning the columns fa
 var over := OVER_SKIRT                  ## which of the figure's polygons it hangs over
 var inner := INNER
 var by := ""                            ## the worn item it is
+var hard := false                       ## drawn flat: its item's edge style is hard (LowpolyAssembler._mark_hard)
 
 
 static func make(p_name: String, p_columns: Array, p_sheets: Array, p_colors: Dictionary, p_frame: String,
@@ -619,7 +620,7 @@ static func lay_all(figure: LowpolyFigure, pose: Dictionary) -> Array:
 	if figure.cloths.is_empty():
 		return out
 	bind_all(figure)
-	var t := LowpolyPose.stand(LowpolyPose.transforms(pose, figure.parts), pose, LowpolyPose.feet(figure))
+	var t := LowpolyPose.stand(LowpolyPose.transforms(pose, figure.parts, figure.head_scale), pose, LowpolyPose.feet(figure))
 	t = LowpolyPose.with_cloth_bones(t, figure.parts)
 	for c in figure.cloths:
 		out.append([c, posed((c as LowpolyCloth).bound, t)])

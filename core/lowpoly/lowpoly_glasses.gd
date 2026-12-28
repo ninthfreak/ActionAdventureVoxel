@@ -7,9 +7,9 @@ extends RefCounted
 ##
 ## A frame stands round each eye's box, a margin outside it, on a plane parallel to that eye's patch of the face and
 ## OFF in front of it; a bridge joins the rims; an arm runs from each rim's outer side out past the side of the head
-## and back over the top of the ear. Every corner follows the head. The frame is drawn like the rest of the figure; a
-## clear or tinted lens is see-through (`see_through`: how much of its color shows over what is behind; LowpolyRig
-## draws those polygons apart), a solid one is not.
+## and back to rest on the ear, on its highest point under the arm (_ear_top). Every corner follows the head. The
+## frame is drawn like the rest of the figure; a clear or tinted lens is see-through (`see_through`: how much of its
+## color shows over what is behind; LowpolyRig draws those polygons apart), a solid one is not.
 
 const PIECE := "glasses"
 const OFF := 0.85
@@ -124,7 +124,6 @@ static func pieces(head: LowpolyLibrary.Head, raise: float, settings: Dictionary
 		var side := 0.0
 		var ear_y := 0.0
 		var ear_n := 0
-		var ear_top := -INF
 		for poly in head.polygons:
 			var is_ear := not (poly["at"] as Array).is_empty() and String(poly["at"][0]) == "ear"
 			for k in poly["corners"]:
@@ -133,16 +132,39 @@ static func pieces(head: LowpolyLibrary.Head, raise: float, settings: Dictionary
 					if (q[0] - cx) * s > 0.0:
 						ear_y += q[1]
 						ear_n += 1
-						ear_top = maxf(ear_top, q[2])
 				elif q[2] >= head.face_flat[0] - 1e-6 and q[2] <= head.face_flat[1] + 1e-6:
 					side = maxf(side, absf(q[0] - cx))
 		var start: PackedFloat64Array = at.call(i, 1.0)
 		var hinge := Vec64.v(cx + s * (side + ARM_OUT + 0.5 * rim), start[1] + ARM_BACK, start[2])
 		var rest := Vec64.add(Vec64.v(cx + s * (side + ARM_SIDE + 0.5 * rim), ear_y / maxf(ear_n, 1),
-			ear_top + ARM_REST + 0.5 * rim), lift)
+			_ear_top(head, s, side + ARM_SIDE, side + ARM_SIDE + rim) + ARM_REST + 0.5 * rim), lift)
 		out.append_array(_bar(start, hinge, rim))
 		out.append_array(_bar(hinge, rest, rim))
 	return MirrorCuts.pieces(out)                # each on the right cut as its twin on the left is
+
+
+## The highest point of the head's ear on side s (-1 right, 1 left) between near and far out from the middle (the
+## arm's width): where the arm rests on it. On an octagon it is the top; on a pointed ear, where the arm crosses the
+## edge rising to the point. glasses.py _ear_top.
+static func _ear_top(head: LowpolyLibrary.Head, s: float, near: float, far: float) -> float:
+	var cx := head.mirror_x
+	var top := -INF
+	for poly in head.polygons:
+		var at: Array = poly["at"]
+		var cs: PackedInt32Array = poly["corners"]
+		if at.is_empty() or String(at[0]) != "ear" or (head.points64[3 * cs[0]] - cx) * s <= 0.0:
+			continue
+		for i in cs.size():
+			var a := Vec64.at(head.points64, cs[i])
+			var b := Vec64.at(head.points64, cs[(i + 1) % cs.size()])
+			var da := (a[0] - cx) * s
+			var db := (b[0] - cx) * s
+			if da >= near and da <= far:
+				top = maxf(top, a[2])
+			for d in [near, far]:
+				if (da - d) * (db - d) < 0.0:
+					top = maxf(top, a[2] + (d - da) / (db - da) * (b[2] - a[2]))
+	return top
 
 
 static func _superellipse(t: float, a: float, b: float, p: float) -> Array:

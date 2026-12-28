@@ -6,7 +6,7 @@ extends RefCounted
 ##
 ## Two things matter here. First, asset JSON must load whether it was shipped as
 ## plain text or imported as a JSON resource, so reads try both. Second, the
-## wardrobe file has to round-trip byte for byte (SPEC.md section 12), which
+## game file has to round-trip byte for byte (SPEC.md section 12), which
 ## means keys are always sorted and nothing that could drift -- notably colors
 ## -- is ever stored as a float. Colors go in and out as "#rrggbb".
 

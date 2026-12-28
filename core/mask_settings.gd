@@ -10,11 +10,11 @@ extends RefCounted
 ##             (owner: "more First World War style, more exaggerated canister and tinted lenses"; "Huge can")
 ##   texture   the full-face mask's only: plain; hockey, black dots painted where a hockey mask has vents, not holes
 ##             ("hockey will just be one possible texture for it"; "treat it as a texture only"), built in; or a
-##             painted texture, one of the wardrobe's (MaskPaint), by name, made on the editor's Misc tab (owner:
+##             painted texture, one of the game file's (MaskPaint), by name, made on the editor's Misc tab (owner:
 ##             "textures for plain face mask"). It was called the pattern.
 ##   color     the full-face mask's own color; a painted texture keeps its own colors over it.
 ##   palette   the gas mask's colors, one for each of its parts (GAS_ROLES: the mask, its straps, the eyepieces' rims,
-##             their glass, the can, its bands): one of the wardrobe's gas mask palettes, by name, made on the Misc tab
+##             their glass, the can, its bands): one of the game file's gas mask palettes, by name, made on the Misc tab
 ##             ("We'll handle the colors, including tint, with the palette system"). A gas mask has no other color.
 ##
 ## A mask is worn over the face: the face's brows and mouth, and glasses, are behind it (glasses are not drawn with
@@ -26,7 +26,7 @@ const GAS := "gas"
 const STYLES: Array[String] = ["none", "full_face", "gas"]
 const PLAIN := "plain"
 const HOCKEY := "hockey"
-## The textures every wardrobe has, built in: not painted, and not to be edited, renamed or deleted.
+## The textures every game file has, built in: not painted, and not to be edited, renamed or deleted.
 const BUILT_IN_TEXTURES: Array[String] = ["plain", "hockey"]
 const DEFAULT_TEXTURE := "plain"
 const DEFAULT_COLOR := "white"
@@ -38,10 +38,10 @@ const COLOR_NAMES: Array[String] = ["white", "gray", "near black", "red", "blue"
 ## can and its bands.
 const GAS_ROLES: Array[String] = ["mask", "strap", "rim", "glass", "can", "band"]
 const GAS_ROLE_NAMES: Array[String] = ["Mask", "Straps", "Rims", "Glass", "Can", "Bands"]
-## The gas mask's colors where the wardrobe has no palette for it (and a palette's missing colors): the starter "army".
+## The gas mask's colors where the game file has no palette for it (and a palette's missing colors): the starter "army".
 const DEFAULT_GAS_PALETTE := {"mask": "sage 2", "strap": "warm gray 2", "rim": "brown 5", "glass": "green 3",
 	"can": "sage 3", "band": "sage 1"}
-## The palettes a new wardrobe starts with (as the Misc tab's mock-ups showed them).
+## The palettes a new game file starts with (as the Misc tab's mock-ups showed them).
 const STARTER_GAS_PALETTES := {
 	"army": {"mask": "sage 2", "strap": "warm gray 2", "rim": "brown 5", "glass": "green 3", "can": "sage 3", "band": "sage 1"},
 	"gray": {"mask": "cool gray 2", "strap": "warm gray 2", "rim": "cool gray 4", "glass": "flame 5", "can": "cool gray 3",
@@ -83,7 +83,7 @@ static func clean_palette(raw: Variant) -> Dictionary:
 
 ## The mask as it is drawn, every value one there is (anything else falls back), or {} for none:
 ##   full face  {style, texture, color}, and "paint" (MaskPaint.clean) for a painted texture: a texture that is not
-##              built in is kept only with its paint (CharacterDef.mask_settings finds it in the wardrobe)
+##              built in is kept only with its paint (CharacterDef.mask_settings finds it in the game file)
 ##   gas        {style, palette: {role: color}} (clean_palette)
 static func clean(raw: Dictionary) -> Dictionary:
 	var style := String(raw.get("style", NONE))

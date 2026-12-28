@@ -151,11 +151,8 @@ class Measure extends RefCounted:
 		m.shoulder = p_fit.band("collar")[0]
 		m.hem = m.shoulder - 1.6
 		for z in p_fit.heights(["neck", "collar", "upper_chest", "lower_chest"]):
-			var ring: Array = []
-			for k in p_fit.ring(z):
-				ring.append(p_fit.at(k))
 			m.body_z.append(z)
-			m.body_rings.append(ring)
+			m.body_rings.append(p_fit.section(z)[1])        # across the bust's patch: the chest cut level there
 		var top := -INF
 		var arm := PackedFloat64Array()
 		for poly in p_fit.figure.polygons:

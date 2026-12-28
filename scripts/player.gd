@@ -14,11 +14,32 @@ extends CharacterBody3D
 @export var fps_camera_path: NodePath
 
 @export_group("Character")
-## The wardrobe file the player's character is in (made in VoxelCharacterMaker's editor); "" = the character
-## system's starter wardrobe. The game's own wardrobe will live in characters/.
-@export_file("*.json") var wardrobe_path: String = ""
-## The saved character in that wardrobe that the player is.
+## The game file the player's character is in, a .chargame made in VoxelCharacterMaker's editor; "" = the
+## character system's starter game file. Its animation clips are the ones played. The game's own game file will
+## live in characters/.
+@export_file("*.chargame") var game_path: String = ""
+## The saved character in that game file that the player is.
 @export var character_id: String = "traveler"
+@export_group("")
+
+@export_group("Clips")
+## The clip each state plays, by name: the game file's clips made from motion
+## files (owner, 2026-12), or the character system's keyed ones (idle, walk, run,
+## jump, fall, land). A name the game file does not have falls back to the keyed
+## clip, with a warning.
+@export var idle_clip: String = "idle_2"
+@export var walk_clip: String = "walking"
+@export var run_clip: String = "running"
+@export var jump_clip: String = "jumping_up"
+@export var fall_clip: String = "falling_idle"
+## Landing after an ordinary drop or jump.
+@export var land_clip: String = "land"
+## Landing after a big fall: at least hard_fall_height meters down from where the
+## player left the floor to where it lands, so the height of a jump does not count
+## (owner, 2026-12-28). 2.5 m: a fall of 3 blocks or more (walking off 3 blocks
+## measures 2.9 m, as the floor snap holds the first bit), not one of 2.
+@export var hard_land_clip: String = "hard_landing"
+@export var hard_fall_height: float = 2.5
 @export_group("")
 
 ## Set by the ModeManager. When false the player is inert (God mode).
@@ -32,10 +53,14 @@ var first_person := false
 const AIR_GRACE := 0.12
 
 var _character: GameCharacter
+## The clips played, by state, once checked against the game file (_take_clips).
+var _clips := {}
 var _clip := ""
 var _is_jumping := false
 var _air_time := 0.0
 var _landing := false
+## Where the player last stood on the floor: how far a landing dropped.
+var _floor_y := 0.0
 ## horizontal speed over the ground, from how far the player really moved
 ## (walls, step-ups and slopes included), smoothed over a few frames: what
 ## walk and run play at
@@ -52,27 +77,47 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(50.0)
 	floor_snap_length = 0.6
 	_voxel_world = get_node_or_null("../VoxelWorld")
+	_floor_y = global_position.y
 	if not fps_camera_path.is_empty():
 		_fps_cam = get_node_or_null(fps_camera_path) as Camera3D
 	_spawn_character()
 
 ## The body is a GameCharacter from the character system, built from the
-## wardrobe while the game runs. Its origin is at its feet, so it stands on the
+## game file while the game runs. Its origin is at its feet, so it stands on the
 ## bottom of the collision capsule. It faces -Z, as this node does.
 func _spawn_character() -> void:
-	var wardrobe := GameCharacter.load_wardrobe(wardrobe_path)
-	if wardrobe == null:
+	var game_file := GameCharacter.load_game(game_path)
+	if game_file == null:
 		return
 	_character = GameCharacter.new()
 	_character.name = "Character"
 	_character.position.y = _feet_height()
 	add_child(_character)
-	if not _character.setup(wardrobe, character_id):
+	if not _character.setup(game_file, character_id):
 		_character.queue_free()
 		_character = null
 		return
 	_character.animator.finished.connect(_on_clip_finished)
-	_play(Animations.IDLE, 0.0)
+	_take_clips()
+	_play(_clips.idle, 0.0)
+
+## Each state's clip, as set above; one the game file in use does not have
+## (setup made its clips the ones played) falls back to the keyed clip.
+func _take_clips() -> void:
+	var known := Animations.all_names()
+	var asked := {
+		"idle": [idle_clip, Animations.IDLE], "walk": [walk_clip, Animations.WALK],
+		"run": [run_clip, Animations.RUN], "jump": [jump_clip, Animations.JUMP],
+		"fall": [fall_clip, Animations.FALL], "land": [land_clip, Animations.LAND],
+		"hard_land": [hard_land_clip, Animations.LAND],
+	}
+	for state: String in asked:
+		var wanted: String = asked[state][0]
+		if wanted in known:
+			_clips[state] = wanted
+		else:
+			push_warning("player: no clip '%s' for %s in the game file; playing '%s'" % [wanted, state, asked[state][1]])
+			_clips[state] = asked[state][1]
 
 ## Where the feet go: the bottom of the collision capsule, in this node's space.
 func _feet_height() -> float:
@@ -221,8 +266,9 @@ func _update_cutaway(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("voxel_cut_radius", 10.0)
 	RenderingServer.global_shader_parameter_set("voxel_cut_soft", 1.0)
 
-## The six clips: idle, walk and run on the ground; jump on the way up from a
-## jump; fall in the air; land on touching down, then on into idle, walk or run.
+## The six states: idle, walk and run on the ground; jump on the way up from a
+## jump; fall in the air; land on touching down (a hard landing after a big
+## fall), then on into idle, walk or run.
 ## Walk and run play at the pace the player really moves, so the foot on the
 ## ground stays put (GameCharacter.cycle_distance).
 func _update_animation(delta: float, jumped: bool) -> void:
@@ -231,20 +277,22 @@ func _update_animation(delta: float, jumped: bool) -> void:
 	if jumped:
 		_landing = false
 		_air_time = 0.0
-		_play(Animations.JUMP, 0.1)
+		_play(_clips.jump, 0.1)
 	elif not is_on_floor():
 		_air_time += delta
 		_landing = false
 		if _is_jumping and velocity.y > 0.0:
-			_play(Animations.JUMP, 0.1)
+			_play(_clips.jump, 0.1)
 		elif _is_jumping or _air_time >= AIR_GRACE:
-			_play(Animations.FALL, 0.25)
+			_play(_clips.fall, 0.25)
 	else:
 		if _air_time >= AIR_GRACE:
 			_landing = true
 			_clip = ""            # from its start, even if a landing was still playing
-			_play(Animations.LAND, 0.08)
+			var dropped := _floor_y - global_position.y
+			_play(_clips.hard_land if dropped >= hard_fall_height else _clips.land, 0.08)
 		_air_time = 0.0
+		_floor_y = global_position.y
 		if not _landing:
 			_play(_ground_clip(), 0.2)
 	_character.animator.speed = _clip_speed(_clip)
@@ -254,10 +302,10 @@ func _update_animation(delta: float, jumped: bool) -> void:
 func _ground_clip() -> String:
 	var h_speed := Vector2(velocity.x, velocity.z).length()
 	if h_speed > run_speed * 0.7:
-		return Animations.RUN
+		return _clips.run
 	if h_speed > 0.5:
-		return Animations.WALK
-	return Animations.IDLE
+		return _clips.walk
+	return _clips.idle
 
 ## Playback speed: for a clip that travels, the clip's own length over the
 ## distance one cycle carries this character, times the speed it moves at.
@@ -270,7 +318,7 @@ func _clip_speed(clip: String) -> float:
 	return _ground_speed * float(Animations.clip(clip)["length"]) / dist
 
 func _on_clip_finished(clip: String) -> void:
-	if clip == Animations.LAND and _landing:
+	if (clip == _clips.land or clip == _clips.hard_land) and _landing:
 		_landing = false
 		_play(_ground_clip(), 0.2)
 
