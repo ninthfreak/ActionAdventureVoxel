@@ -216,11 +216,18 @@ After a copy, let Godot see new classes: open the editor once, or
 - **Facing.** `GameCharacter` faces -Z. Third person now turns the node's -Z toward
   the movement (it turned +Z before, which suited the Mixamo body). First person
   was already -Z forward, so switching to it now looks where the character faced.
-- **Clips:** idle, walk, run, jump, fall, land. Jump plays at takeoff, fall in the
-  air (after 0.12 s, so a frame off a slope or a step down shows nothing), land on
-  touching down, then a 0.2 s blend into idle, walk or run. Which of those is
+- **Six states:** idle, walk, run, jump, fall, land. Jump plays at takeoff, fall in
+  the air (after 0.12 s, so a frame off a slope or a step down shows nothing), land
+  on touching down, then a 0.2 s blend into idle, walk or run. Which of those is
   chosen by velocity, with the old thresholds (above 0.7 × `run_speed` runs, above
   0.5 m/s walks).
+- **The clips are the motion-file ones** (owner, 2026-12-28, after a side-by-side
+  video against the keyed clips): `idle_2`, `walking`, `running`, `jumping_up`,
+  `falling_idle` and `hard_landing`, from the game file in use. Each state's clip is
+  an export in the player's Clips group, so another (`idle_3` to `idle_6`,
+  `falling_to_roll`, or a keyed one: `idle`, `walk`, `run`, `jump`, `fall`, `land`)
+  is a change in the Inspector. A name the game file does not have falls back to
+  the keyed clip, with a warning.
 - **Walk and run play at the player's real speed**: how far it really moved over
   the ground (walls, step-ups and slopes included), times the clip's length,
   over `GameCharacter.cycle_distance()`.
@@ -264,16 +271,21 @@ at `994be22`.
 - **Arms, hair and clothes reach out of it**, as expected: up to 0.63 m from the
   center at rest (the short masculine body, dressed as the traveler) and 0.90 m in
   the fall and land clips (the farmer).
-- **Clips at 6 and 12 m/s.** The keyed clips did not change, so neither did the
-  speeds: the traveler's walk plays at 7.1 times its own pace and the run at 6.1.
+- **Clips at 6 and 12 m/s.** One `walking` cycle carries the traveler 0.77 m in
+  1.03 s and one `running` cycle 1.31 m in 0.70 s, so at 6 and 12 m/s the walk plays
+  at 8.1 times its own pace and the run at 6.4 (the keyed walk and run: 7.1 and 6.1).
   `walk_speed` and `run_speed` are the owner's to set.
-- **The planted foot** drifts 0.12 m/s walking at 6 m/s and 0.64 m/s running at
-  12 m/s (2% and 5%), the same as at `994be22`. Measured from the clip the animator
-  is playing, as `cycle_distance` measures it.
+- **The planted foot** drifts 0.42 m/s walking at 6 m/s and 0.92 m/s running at
+  12 m/s (7% and 8%; the keyed clips 2% and 5%). Measured from the clip the
+  animator is playing, as `cycle_distance` measures it.
 - **Feet on the ground:** standing, walking, running and landing, the lowest corner
   is at most 3 mm under the floor on the full-size bodies. The short bodies and the
   elder reach 1.3–1.9 cm under it in the run, as they did before (1–2 cm at
-  `994be22`). The jump clip reaches lower, in the air only.
+  `994be22`). The jump clip reaches lower, in the air only. In the motion landings
+  the figure goes into the floor: a hand 13.6 cm under it in `hard_landing`, the back
+  and cloak 35 cm in `falling_to_roll`, because a clip is stood on the ground by the
+  foot it stands on and these put the weight on the hands or the back. That rule is
+  the character system's.
 - **What a character costs** (on this container's processor, which is slower than
   the owner's): building one takes about 260 ms, once; it is then two skinned meshes
   (the traveler: 1,974 triangles) on 30 bones, and is never built again while it
@@ -289,8 +301,11 @@ at `994be22`.
 - **The motion-file clips** ("running", "jumping_up", "hard_landing", "run_to_stop",
   the turns and the idles) are in the starter game file and play by name. Whether
   the player uses them instead of the six keyed clips is a choice of look, not made.
-- Landing while running plays the whole 0.4 s land clip, which does not travel,
-  while the player keeps moving. The feet slide for that moment.
+- **Landing plays `hard_landing` whole: 2 s, on all fours**, after any drop of
+  0.12 s or more in the air (about 17 cm), the game's start included (the player
+  spawns 0.84 m up). The clip does not travel, so a player who moves on slides
+  along bent over for the rest of it. Which landing to play, and when, is the
+  owner's to settle.
 - While control is off (a file dialog open), the clip that was playing keeps
   playing, as the Mixamo clips did.
 
