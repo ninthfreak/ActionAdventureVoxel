@@ -10,17 +10,16 @@ Engine: Godot 4.7, GDScript, **Forward+** (chosen on purpose; `project.godot` pi
 
 ## Who owns what
 
-Three repos, three jobs. Each decision belongs to exactly one of them.
+Two repos, two jobs. Each decision belongs to exactly one of them.
 
 | Owner | Owns |
 |---|---|
-| **VoxelCharacterMaker** | The character system: all character code, and the game file its editor writes. Since 2026-12 also the blocks: their shapes and their materials. |
-| **PrismCraft** | The export contract block shapes arrive under. Its fourteen shapes are the starter blocks. |
+| **VoxelCharacterMaker** | The character system: all character code, and the game file its editor writes. Since 2026-12 also the blocks and textures: their shapes, their materials, and the format they are exported in. |
 | **This repo** | Gameplay, the world, the block shader, and the game's content files. |
 
 **VoxelCharacterMaker** (`github.com/ninthfreak/VoxelCharacterMaker`) owns the
-character system. Its `core/`, `runtime/`, `assets/lowpoly/` and `assets/sweep/`
-folders are copied into this repo at the same paths, and the player is one of its
+character system. Its `core/`, `runtime/`, `assets/lowpoly/`, `assets/sweep/` and
+`assets/materials/` folders are copied into this repo at the same paths, and the player is one of its
 `GameCharacter`s. Its editor authors the character definitions — the game file, a
 `.chargame` (it was the "wardrobe file" until 2026-12) — and the game builds
 characters from those definitions **while it runs**. It never exports finished
@@ -35,12 +34,16 @@ writes the shapes into `shapes/` and the materials into `materials/`
 (`docs/voxel-renderer-rework.md`), which still has PrismCraft making shapes and this
 repo authoring the materials; phase 1 follows the new owners.
 
-**PrismCraft** (`github.com/ninthfreak/PrismCraft`) owns the export contract the
-shapes arrive under: **shapes only, no UVs, no textures** — see PrismCraft's README,
-the one authority on it. VoxelCharacterMaker's export follows it and checks each
-shape with PrismCraft's validator. Its fourteen shapes are the starter blocks.
-Nothing in this repo describes that format; `docs/prismcraft-export-spec.md` is a
-pointer, not a spec.
+The export format is VoxelCharacterMaker's too (its SPEC.md 7.9; written by
+`core/block_glb.gd`): **shapes only, no UVs, no textures**. Nothing in this repo
+describes it.
+
+**PrismCraft** (`github.com/ninthfreak/PrismCraft`), the owner's block tool before
+this, is **no longer part of the game** (owner, 2026-12-28: "The editor now handles
+all the blocks and textures for the game, PrismCraft is no longer part of this").
+What came from it lives on in the editor: its fourteen shapes are the editor's stock
+shapes, and its validator is copied into `core/block_glb.gd`. Do not look to
+PrismCraft for anything; the old v1 files in `blocks/` are the last of it here.
 
 **This repo** owns everything the game is: gameplay, the world and its generation,
 the block shader, and the game's content files — the exported shapes and materials,
@@ -49,7 +52,7 @@ from world position.
 
 ## The copied folders are never edited here
 
-`core/`, `runtime/`, `assets/lowpoly/` and `assets/sweep/` are copies. Treat them as read-only.
+`core/`, `runtime/`, `assets/lowpoly/`, `assets/sweep/` and `assets/materials/` are copies. Treat them as read-only.
 
 A bug in character code is fixed **in VoxelCharacterMaker**, and the folders are
 copied in again with `tools/sync_character_system.gd` (`docs/INTEGRATION.md`,
@@ -65,8 +68,9 @@ editor and exported again.
 - **American spelling, everywhere**: color, gray, armor, center — in docs, code,
   comments, UI text and commit messages. (Existing block *filenames* such as
   `brick-grey.cube.glb` are data: leave them alone until they are re-exported.)
-- Content files are data, not code: exported blocks (`blocks/` today; `shapes/` and
-  `materials/` after phase 1), the game file from VoxelCharacterMaker's editor.
+- Content files are data, not code: exported blocks (`blocks/`, the old v1 files the
+  game draws until phase 1; `shapes/` and `materials/`, from VoxelCharacterMaker's
+  editor, which it draws after), the game file from VoxelCharacterMaker's editor.
   Regenerate them at the source; do not hand-edit.
 - Tests and checks run headless where they can.
 - **Design documents live in `docs/` in this repo, never only in a chat.** A design

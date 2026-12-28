@@ -72,10 +72,10 @@ static func get_mesh(id: int) -> Mesh:
 		var inst := scene.instantiate()
 		var mi := _find_mesh_instance(inst)
 		if mi and mi.mesh:
-			# Spec-compliant exports (docs/prismcraft-export-spec.md) are
-			# low-poly with an embedded texture: use them as-is.
+			# v1 exports that are low-poly with an embedded texture:
+			# use them as-is.
 			mesh = _adopt_textured_mesh(mi.mesh, block_name)
-			# Legacy PrismCraft GLBs bake their 32x32 textures as one quad
+			# Older v1 GLBs (from PrismCraft, no longer used) bake their 32x32 textures as one quad
 			# PER TEXEL (a plain cube is ~8600 triangles). Rebuild .cube
 			# blocks as 12-triangle cubes with an extracted texture.
 			if not mesh and block_name.ends_with(".cube"):

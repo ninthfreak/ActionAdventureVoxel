@@ -26,8 +26,47 @@ const VARIATIONS: Array[float] = [0.0, 0.15, 0.3]
 const VARIATION_LABELS: Array[String] = ["None", "A little", "More"]
 ## The smallest picture the export writes (a game of flat colors alone).
 const MIN_RESOLUTION := 16
-## The game's starting materials: flat colors, to try blocks on before any texture is made.
-const STARTERS := [["stone", "cool gray 3"], ["grass", "green 3"], ["wood", "brown 2"], ["sand", "brown 5"]]
+## The game's starting materials (owner, 2026-12: "We need some starter textures for the game"; "Start with all 28"),
+## drawn by tools/starter_textures.py: a PNG each in STARTER_FOLDER, named for its id, 512 pixels over 4 m. Each has a
+## flat color too, near its picture's, used where its PNG is not there (a copy of core/ without the editor's assets).
+## Settings not named are a new material's; snow, sand and water have no variation, which shows as squares on them.
+const STARTERS: Array[Dictionary] = [
+	{"id": "asphalt", "color": "sage 1"},
+	{"id": "brick", "color": "red 1"},
+	{"id": "brick-gray", "color": "warm gray 3"},
+	{"id": "brick-yellow", "color": "warm gray 5"},
+	{"id": "cobble", "color": "warm gray 3"},
+	{"id": "concrete", "color": "cool gray 3"},
+	{"id": "concrete-block", "color": "cool gray 2"},
+	{"id": "dirt", "color": "olive 1"},
+	{"id": "grass", "color": "olive 2"},
+	{"id": "gravel", "color": "warm gray 5"},
+	{"id": "ice", "color": "cool gray 3"},
+	{"id": "leaves", "color": "olive 2", "kind": "cutout"},
+	{"id": "mud", "color": "olive 1"},
+	{"id": "oak-plank", "color": "olive 1"},
+	{"id": "sand", "color": "warm gray 5", "variation": 0.0},
+	{"id": "slate", "color": "warm gray 3"},
+	{"id": "snow", "color": "cool gray 4", "variation": 0.0},
+	{"id": "steel", "color": "cool gray 2"},
+	{"id": "steel-corrugated", "color": "cool gray 2"},
+	{"id": "steel-rusted", "color": "warm gray 4"},
+	{"id": "stone", "color": "warm gray 3"},
+	{"id": "stone-block", "color": "warm gray 3"},
+	{"id": "stone-flecked-coal", "color": "sage 2"},
+	{"id": "stone-flecked-copper", "color": "warm gray 3"},
+	{"id": "stone-flecked-gold", "color": "warm gray 3"},
+	{"id": "stone-flecked-iron", "color": "sage 2"},
+	{"id": "water", "color": "blue 2", "kind": "transparent", "collides": false, "variation": 0.0},
+	{"id": "wood", "color": "warm gray 4"},
+]
+const STARTER_FOLDER := "res://assets/materials"
+const STARTER_SIZE := 4
+## The four flat starters a game had until 2026-12, and their colors.
+const FORMER_STARTERS := {"stone": "cool gray 3", "grass": "green 3", "wood": "brown 2", "sand": "brown 5"}
+
+## A starter's picture and its key, by id: read once, as a new game file is made often (in the tests most of all).
+static var _starter_pictures := {}
 
 var id := ""
 ## One of the game's 64 colors by name, for a flat color; "" for a texture.
@@ -89,11 +128,54 @@ static func nearest_variation(v: float) -> float:
 	return best
 
 
-static func starters() -> Array[BlockMaterial]:
+## The starters as materials, each a texture with its picture put in `game` (GameFile.textures), or its flat color
+## where the picture is not there.
+static func starters(game: GameFile) -> Array[BlockMaterial]:
 	var out: Array[BlockMaterial] = []
 	for entry in STARTERS:
-		out.append(make(String(entry[0]), String(entry[1])))
+		var m := make(String(entry["id"]), String(entry["color"]))
+		m.world_size = STARTER_SIZE
+		m.kind = String(entry.get("kind", m.kind))
+		m.collides = bool(entry.get("collides", m.collides))
+		m.variation = float(entry.get("variation", m.variation))
+		var picture := _starter_picture(m.id)
+		if not picture.is_empty():
+			m.texture = String(picture["key"])
+			m.color = ""
+			game.textures[m.texture] = picture["png"]
+		out.append(m)
 	return out
+
+
+## {"png", "key"} of a starter's picture, or {} if its PNG is not there.
+static func _starter_picture(p_id: String) -> Dictionary:
+	if not _starter_pictures.has(p_id):
+		var png := FileAccess.get_file_as_bytes(STARTER_FOLDER.path_join(p_id + ".png"))
+		_starter_pictures[p_id] = {} if png.is_empty() else {"png": png, "key": key_of(png)}
+	return _starter_pictures[p_id]
+
+
+## The starters a game file lacks, by id: those it has no material named for, and the former flat starters still just
+## as they came (FORMER_STARTERS; one changed in any way is the owner's and is kept).
+static func missing_starters(game: GameFile) -> Array[String]:
+	var out: Array[String] = []
+	for entry in STARTERS:
+		var p_id := String(entry["id"])
+		var had := game.material(p_id)
+		var former := had != null and FORMER_STARTERS.has(p_id) \
+			and had.to_json() == make(p_id, String(FORMER_STARTERS[p_id])).to_json()
+		if (had == null or former) and not _starter_picture(p_id).is_empty():
+			out.append(p_id)
+	return out
+
+
+## Put the missing starters (missing_starters) in a game file. Returns their ids.
+static func add_starters(game: GameFile) -> Array[String]:
+	var missing := missing_starters(game)
+	for m in starters(game):
+		if m.id in missing:
+			game.materials[m.id] = m
+	return missing
 
 
 ## A name as the game can use it: lowercase letters, digits and hyphens (it is a file's name there too).

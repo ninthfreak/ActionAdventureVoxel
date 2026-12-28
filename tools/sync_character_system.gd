@@ -10,16 +10,16 @@ extends SceneTree
 ## the checkout's folders, so changes there that are not committed are never copied.
 ##
 ## What it does:
-##   - copies core/, runtime/, assets/lowpoly/ and assets/sweep/ (the sweep board's sounds) into this project at the
-##     same paths, .uid and .import files included;
-##   - deletes files in those four folders here that the source no longer has (and folders left empty);
+##   - copies core/, runtime/, assets/lowpoly/, assets/sweep/ (the sweep board's sounds) and assets/materials/ (the
+##     starter textures a new game file is given) into this project at the same paths, .uid and .import files included;
+##   - deletes files in those five folders here that the source no longer has (and folders left empty);
 ##   - writes the source commit to CHARACTER_SYSTEM_VERSION.
 ## Nothing else in this project is touched. Nothing is touched at all if the source cannot be read in full.
 ##
-## The four folders are copies: never edit them here (CLAUDE.md). Fix the character system in VoxelCharacterMaker,
+## The five folders are copies: never edit them here (CLAUDE.md). Fix the character system in VoxelCharacterMaker,
 ## commit it there, and run this again.
 
-const FOLDERS: Array[String] = ["core", "runtime", "assets/lowpoly", "assets/sweep"]
+const FOLDERS: Array[String] = ["core", "runtime", "assets/lowpoly", "assets/sweep", "assets/materials"]
 const VERSION_FILE := "CHARACTER_SYSTEM_VERSION"
 ## a file that has to be in the source, or it is not VoxelCharacterMaker
 const MUST_HAVE := "runtime/game_character.gd"
@@ -56,7 +56,7 @@ func _run(args: PackedStringArray) -> int:
 	if _git(source, ["cat-file", "-e", "%s:%s" % [commit, MUST_HAVE]], true).begins_with("!"):
 		return _fail("%s at %s has no %s: is it VoxelCharacterMaker?" % [source, commit.left(7), MUST_HAVE])
 
-	# The four folders at that commit, as git has them, read whole before anything here changes.
+	# The five folders at that commit, as git has them, read whole before anything here changes.
 	DirAccess.make_dir_recursive_absolute(OS.get_user_data_dir())
 	var zip_path := OS.get_user_data_dir().path_join("character_system_%s.zip" % commit.left(12))
 	var archive_args := ["-C", source, "-c", "core.autocrlf=false", "archive", "--format=zip", "-o", zip_path, commit, "--"]

@@ -1,0 +1,229 @@
+{
+  "materials": [
+    {
+      "collides": true,
+      "name": "asphalt",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "brick",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "brick-gray",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "brick-yellow",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "cobble",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "concrete",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "concrete-block",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "dirt",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "grass",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "gravel",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "ice",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "leaves",
+      "pass": "cutout",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "mud",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "oak-plank",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "sand",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.0,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "slate",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "snow",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.0,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "steel",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "steel-corrugated",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "steel-rusted",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "stone",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "stone-block",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "stone-flecked-coal",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "stone-flecked-copper",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "stone-flecked-gold",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "stone-flecked-iron",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": false,
+      "name": "water",
+      "pass": "transparent",
+      "uv_mode": "world",
+      "variation": 0.0,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "wood",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    }
+  ],
+  "texture_resolution": 512
+}

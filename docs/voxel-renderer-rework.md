@@ -1,5 +1,11 @@
 # Renderer Rework: Decoupled Shapes + Materials, World-Space Textures
 
+> **Read with this (2026-12-28):** PrismCraft is no longer part of the game.
+> VoxelCharacterMaker's editor makes the shapes *and* the materials and exports
+> both into `shapes/` and `materials/` (already in this repo). Where this design
+> has PrismCraft exporting shapes, or this repo authoring materials, read the
+> editor instead; `docs/INTEGRATION.md` phase 1 says what that changes.
+
 Instruction for Claude Code working in `ActionAdventureVoxel`.
 
 > **Recovered December 2026.** This document was written on 2026-07-29 in a
