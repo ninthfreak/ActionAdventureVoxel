@@ -1,9 +1,11 @@
 extends CanvasLayer
 ## In-game slider panel for tuning camera and sun parameters in real time.
-## Press Tab to show/hide.
+## Press L to show/hide. Away in God mode, whose camera is not this one and whose tools
+## are in the same corner.
 
 @export var camera_rig_path: NodePath
 @export var sun_path: NodePath
+@export var mode_manager_path: NodePath
 
 var _panel: PanelContainer
 var _pitch_slider: HSlider
@@ -20,9 +22,12 @@ var _sun_label: Label
 func _ready() -> void:
 	_build_ui()
 	_sync_from_rig()
+	var modes := get_node_or_null(mode_manager_path)
+	if modes:
+		modes.mode_changed.connect(func(mode: int) -> void: visible = mode != 2)  # Mode.GOD
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("toggle_tuner"):
+	if visible and event.is_action_pressed("toggle_tuner"):
 		_panel.visible = not _panel.visible
 		if _panel.visible:
 			_sync_from_rig()
@@ -31,7 +36,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _build_ui() -> void:
 	_panel = PanelContainer.new()
 	_panel.offset_left = 12.0
-	_panel.offset_top = 12.0
+	_panel.offset_top = 44.0                          # below the menu bar
 
 	_panel.theme_type_variation = "TunerPanel"
 

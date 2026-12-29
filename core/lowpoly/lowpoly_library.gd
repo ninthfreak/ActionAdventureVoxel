@@ -63,6 +63,7 @@ var regions: RegionMap = null
 var heads: Dictionary = {}        ## "round" -> LowpolyLibrary.Head
 var _eared: Dictionary = {}       ## "round|small" -> that head with only those ears (head())
 var errors: Array[String] = []
+var _lock := Mutex.new()          ## over _mixed and _eared: figures are built on more than one thread (FigureBuilder)
 
 
 ## One body as its file has it. The head is not part of it: any head goes on any body.
@@ -299,6 +300,13 @@ func head_shapes() -> Array[String]:
 func body(id: String) -> Body:
 	if bodies.has(id):
 		return bodies[id] as Body
+	_lock.lock()
+	var made := _mixed_body(id)
+	_lock.unlock()
+	return made
+
+
+func _mixed_body(id: String) -> Body:
 	if _mixed.has(id):
 		return _mixed[id] as Body
 	var v := body_values(id)
@@ -401,9 +409,12 @@ func head(shape: String, ears: String = "") -> Head:
 		return null
 	var kind := ears if ears in full.ear_kinds else (full.ear_kinds[0] if not full.ear_kinds.is_empty() else "")
 	var key := "%s|%s" % [shape, kind]
+	_lock.lock()
 	if not _eared.has(key):
 		_eared[key] = full.with_ears(kind)
-	return _eared[key] as Head
+	var made := _eared[key] as Head
+	_lock.unlock()
+	return made
 
 
 ## The kinds of ear every head has, the usual first.

@@ -39,8 +39,8 @@ func on_primary(hit: Dictionary) -> void:
 		return
 	var c: Vector3 = hit["position"] - hit["normal"] * 0.5
 	var middle := Orientations.cell_at(c)
-	var grass := BlockRegistry.get_id("grass.cube")
-	var dirt := BlockRegistry.get_id("dirt.cube")
+	var grass := Blocks.of("cube", "grass")
+	var dirt := Blocks.of("cube", "dirt")
 	for off: Vector2i in _disk(_radius):
 		var x := middle.x + off.x
 		var z := middle.z + off.y
@@ -48,7 +48,7 @@ func on_primary(hit: Dictionary) -> void:
 		if top == world.NO_SURFACE:
 			continue
 		if _lower:
-			_put(x, top, z, BlockRegistry.AIR)
+			_put(x, top, z, Blocks.AIR)
 		else:
 			_put(x, top, z, dirt)      # old surface becomes subsoil
 			_put(x, top + 1, z, grass) # new grassy top

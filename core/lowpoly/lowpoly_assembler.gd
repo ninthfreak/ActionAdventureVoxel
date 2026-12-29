@@ -141,6 +141,17 @@ static func face_alone(library: LowpolyLibrary, dressed: Array, req: CharacterRe
 	return f
 
 
+## What is held and carried alone, on a figure as dressed: its hands, closed where they hold something, where each item
+## hangs (LowpolyFigure.hung) and the arms' held pose. No face, and the items' polygons are not in it. What the game
+## changes when somebody takes something is this much of a figure (GameCharacter.hold).
+static func held_alone(dressed: Array, req: CharacterRequest) -> LowpolyFigure:
+	var f: LowpolyFigure = (dressed[0] as LowpolyFigure).copy()
+	f.scale = scale_of(req.scale)
+	f.hung_only = true
+	_hold(f, req)
+	return f
+
+
 ## What a face hangs on beside its expression (the lids, the mouth, the look) and the dressing.
 static func face_key(req: CharacterRequest) -> Array:
 	return [req.eye_set_id, req.eye_palette, req.eye_color, req.skin_tone, CharacterRequest.brow_color_of(req),

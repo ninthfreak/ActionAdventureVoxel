@@ -1,11 +1,7 @@
 extends CharacterBody3D
 
-@export var walk_speed: float = 6.0
-@export var run_speed: float = 12.0
-@export var acceleration: float = 60.0
-@export var turn_speed: float = 12.0
-@export var gravity: float = 24.0
-@export var jump_force: float = 10.0
+## Speeds, turning and the jump: set in the running game with the Movement panel (M).
+@export var movement: MovementSettings
 ## Max ledge the player auto-climbs without jumping. Covers the half-block
 ## riser lip on stair blocks and low curbs; kept below 1.0 so full voxel
 ## blocks still need a jump.
@@ -191,30 +187,33 @@ func _physics_process(delta: float) -> void:
 		return
 	var input_dir := _read_input_direction()
 	var running := Input.is_action_pressed("run")
-	var speed := run_speed if running else walk_speed
+	var speed := movement.run_speed if running else movement.walk_speed
 	var target := input_dir * speed
 
-	velocity.x = move_toward(velocity.x, target.x, acceleration * delta)
-	velocity.z = move_toward(velocity.z, target.z, acceleration * delta)
+	var change := movement.slow_down if target.is_zero_approx() else movement.speed_up
+	var over_ground := Vector3(velocity.x, 0.0, velocity.z).move_toward(target, change * delta)
+	velocity.x = over_ground.x
+	velocity.z = over_ground.z
 
 	if is_on_floor():
 		if _is_jumping:
 			_is_jumping = false
 		velocity.y = 0.0
 		if Input.is_action_just_pressed("jump"):
-			velocity.y = jump_force
+			velocity.y = movement.jump_speed()
 			_is_jumping = true
 	else:
-		velocity.y -= gravity * delta
+		velocity.y -= movement.gravity * delta
 
 	var pre_xz := Vector2(global_position.x, global_position.z)
 	var intended := Vector2(velocity.x, velocity.z)
 	var jumped := velocity.y > 0.0 and _is_jumping and is_on_floor()
 	move_and_slide()
 
-	# Stairs present a ~0.5 vertical riser that floor_max_angle can't climb;
-	# if we walked into a low ledge and stalled, lift up and over it.
-	if is_on_floor() and intended.length() > 0.1:
+	# A slab or a curb is a vertical riser that floor_max_angle can't climb; if we
+	# walked into a low ledge and stalled, lift up and over it. Only for a wall: a
+	# ramp or stairs (a wedge) slow us as much, and lifting there shot us up them.
+	if is_on_floor() and is_on_wall() and intended.length() > 0.1:
 		var moved := Vector2(global_position.x, global_position.z).distance_to(pre_xz)
 		if moved < intended.length() * delta * 0.7:
 			# probe at least a capsule-radius past the lip so we land on top of
@@ -236,7 +235,7 @@ func _physics_process(delta: float) -> void:
 	# The character faces -Z, so turn this node's -Z toward the movement.
 	if not first_person and input_dir.length() > 0.1:
 		var desired_yaw := atan2(-input_dir.x, -input_dir.z)
-		rotation.y = lerp_angle(rotation.y, desired_yaw, clampf(turn_speed * delta, 0.0, 1.0))
+		rotation.y = lerp_angle(rotation.y, desired_yaw, clampf(movement.turn_speed * delta, 0.0, 1.0))
 
 	_update_animation(delta, jumped)
 	_update_cutaway(delta)
@@ -276,20 +275,19 @@ func _update_cutaway(delta: float) -> void:
 		if not first_person:
 			var py := floori(global_position.y) + 2
 			for y in range(py, py + 14):
-				var id: int = _voxel_world.get_block(px, y, pz)
-				if id != BlockRegistry.AIR and BlockRegistry.has_collision(id):
+				if Blocks.is_solid(_voxel_world.get_block(px, y, pz)):
 					target = 1.0
 					break
 		# water turns see-through when submerged in every mode
-		var water_id := BlockRegistry.get_id("water.cube")
-		if _voxel_world.get_block(px, floori(global_position.y + 0.3), pz) == water_id \
-			or _voxel_world.get_block(px, floori(global_position.y + 1.2), pz) == water_id:
+		var water := Blocks.of("cube", "water")
+		if _voxel_world.get_block(px, floori(global_position.y + 0.3), pz) == water \
+			or _voxel_world.get_block(px, floori(global_position.y + 1.2), pz) == water:
 			water_target = 1.0
 	_cutaway = move_toward(_cutaway, target, delta * 4.0)
 	_water_reveal = move_toward(_water_reveal, water_target, delta * 4.0)
 	# transparent pipeline costs real frame time — only pay it while an
 	# effect is actually visible
-	BlockRegistry.set_translucent_pipeline(_cutaway > 0.001 or _water_reveal > 0.001)
+	MaterialRegistry.set_translucent_pipeline(_cutaway > 0.001)
 	RenderingServer.global_shader_parameter_set("voxel_cutaway", _cutaway)
 	RenderingServer.global_shader_parameter_set("voxel_water_reveal", _water_reveal)
 	# slice plane: keep the wall row at chest height, hide everything above.
@@ -333,7 +331,7 @@ func _update_animation(delta: float, jumped: bool) -> void:
 ## out what a wall blocks); how fast it plays is _clip_speed's.
 func _ground_clip() -> String:
 	var h_speed := Vector2(velocity.x, velocity.z).length()
-	if h_speed > run_speed * 0.7:
+	if h_speed > (movement.walk_speed + movement.run_speed) * 0.5:
 		return _clips.run
 	if h_speed > 0.5:
 		return _clips.walk
@@ -348,6 +346,16 @@ func _clip_speed(clip: String) -> float:
 	if dist <= 0.0:
 		return 1.0
 	return _ground_speed * float(Animations.clip(clip)["length"]) / dist
+
+## For the Movement panel: how fast the player really goes, and how many times a second its
+## legs go through a whole stride, left and right.
+func ground_speed() -> float:
+	return _ground_speed
+
+func stride_rate() -> float:
+	if not _character or not Animations.travels(_clip):
+		return 0.0
+	return _character.animator.speed / float(Animations.clip(_clip)["length"])
 
 func _on_clip_finished(clip: String) -> void:
 	if (clip == _clips.land or clip == _clips.hard_land) and _landing:

@@ -38,7 +38,7 @@ func _build_ui() -> void:
 	_panel.anchor_top = 0.0
 	_panel.offset_left = -120.0
 	_panel.offset_right = 120.0
-	_panel.offset_top = 12.0
+	_panel.offset_top = 44.0                          # below the menu bar
 
 	_panel.theme_type_variation = "BuildPanel"
 
@@ -81,7 +81,7 @@ func _on_editor_toggled(is_active: bool) -> void:
 		_update_block_label()
 	_update_crosshair()
 
-func _on_block_selected(_id: int, _name: String) -> void:
+func _on_block_selected(_block: Vector2i) -> void:
 	_update_block_label()
 	_update_crosshair()
 
@@ -94,5 +94,5 @@ func _update_block_label() -> void:
 		_block_label.text = "DELETE MODE"
 		_block_label.theme_type_variation = "DeleteName"
 	else:
-		_block_label.text = "Place: " + _editor.get_selected_block_name().replace(".", "  ").capitalize()
+		_block_label.text = "Place: " + Blocks.label(_editor.selected)
 		_block_label.theme_type_variation = "BlockName"

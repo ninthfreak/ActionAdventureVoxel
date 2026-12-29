@@ -3,11 +3,17 @@ class_name VoxelSave
 ## compresses. Maps from before 2026-12-29 are the same dictionary as JSON text, with
 ## its chunks in base64; they still open, and are written the new way when saved.
 ##
-##   version  2
-##   palette  every block's name, at its id in this file
-##   chunks   Vector3i -> the chunk's blocks (ChunkData.blocks)
-##   rots     Vector3i -> how each is turned (ChunkData.rots)
+##   version        3
+##   shape_palette  every shape's name, at its id in this file ("air" first)
+##   mat_palette    every material's name, the same
+##   chunks         Vector3i -> the chunk's shapes (ChunkData.shapes)
+##   mats           Vector3i -> its materials (ChunkData.mats)
+##   rots           Vector3i -> how each block is turned (ChunkData.rots)
 ##   gen_version, params_hash   which map generator made it (voxel_world.gd)
+##
+## Version 2 (until 2026-12-29) had one palette of "material.shape" names, and the blocks'
+## ids in `chunks`. Those still open (_from_v2), and the file is kept beside the map, as
+## "<name> (old blocks).vxel", when the map is saved over it.
 
 const COMPRESSION := FileAccess.COMPRESSION_ZSTD
 const COMPRESSED := "GCPF"                           ## what a file Godot compressed starts with
@@ -21,18 +27,22 @@ static func save_world(world: Node, path: String, meta: Dictionary = {}) -> Erro
 		DirAccess.make_dir_recursive_absolute(dir_path)
 
 	var chunks := {}
+	var mats := {}
 	var rots := {}
 	for ck: Vector3i in world.get_chunk_keys():
 		var data: ChunkData = world.get_chunk_data(ck)
 		if not data or data.is_empty():
 			continue
-		chunks[ck] = data.blocks
+		chunks[ck] = data.shapes
+		mats[ck] = data.mats
 		rots[ck] = data.rots
 
 	var save_data := {
-		"version": 2,
-		"palette": _palette(),
+		"version": 3,
+		"shape_palette": _shape_names(),
+		"mat_palette": _material_names(),
 		"chunks": chunks,
+		"mats": mats,
 		"rots": rots,
 	}
 	save_data.merge(meta)
@@ -45,11 +55,24 @@ static func save_world(world: Node, path: String, meta: Dictionary = {}) -> Erro
 		return FileAccess.get_open_error()
 	f.store_var(save_data)
 	f.close()
+	_keep_v2(path)
 	return DirAccess.rename_absolute(fresh, path)
 
-## A map file's dictionary, with its chunks as bytes by Vector3i; empty when the file
-## is not a map. Nothing in the world is touched, so a bad file does no harm.
+## Reading a version 2 map swaps its retired shapes for others, so the file is worth
+## keeping when a save would replace it.
+static func _keep_v2(path: String) -> void:
+	var kept := path.get_basename() + " (old blocks).vxel"
+	if FileAccess.file_exists(path) and not FileAccess.file_exists(kept) and _read_as_saved(path).has("palette"):
+		DirAccess.copy_absolute(path, kept)
+
+## A map file's dictionary as version 3 has it; empty when the file is not a map. Nothing
+## in the world is touched, so a bad file does no harm.
 static func read(path: String) -> Dictionary:
+	var out := _read_as_saved(path)
+	return _from_v2(out) if out.has("palette") else out
+
+## The dictionary in the version it was saved in, its chunks as bytes by Vector3i.
+static func _read_as_saved(path: String) -> Dictionary:
 	var f := FileAccess.open(path, FileAccess.READ)
 	if not f:
 		return {}
@@ -66,17 +89,19 @@ static func read(path: String) -> Dictionary:
 
 ## Whether it is all there: a file cut short still reads as a dictionary, with holes.
 static func _is_map(found: Variant) -> bool:
-	if not (found is Dictionary) or not (found.get("palette") is Array) \
-			or not (found.get("chunks") is Dictionary) or not (found.get("rots", {}) is Dictionary):
+	if not (found is Dictionary) or not (found.get("chunks") is Dictionary):
 		return false
-	for block_name: Variant in found["palette"]:
-		if not (block_name is String):
+	var v2: bool = found.has("palette")
+	for palette: Variant in ([found["palette"]] if v2 else [found.get("shape_palette"), found.get("mat_palette")]):
+		if not (palette is Array) or not palette.all(func(one: Variant) -> bool: return one is String):
 			return false
-	for part: Dictionary in [found["chunks"], found.get("rots", {})]:
+	for part: Variant in [found["chunks"], found.get("rots", {}), {} if v2 else found.get("mats")]:
+		if not (part is Dictionary):
+			return false
 		for ck: Variant in part:
 			if not (ck is Vector3i) or not (part[ck] is PackedByteArray) or part[ck].size() != ChunkData.VOLUME:
 				return false
-	return true
+	return v2 or found["mats"].has_all(found["chunks"].keys())
 
 static func load_world(world: Node, path: String) -> Error:
 	if not FileAccess.file_exists(path):
@@ -93,31 +118,90 @@ static func put_in(world: Node, save_data: Dictionary) -> void:
 		"gen_version": int(save_data.get("gen_version", 0)),
 		"params_hash": int(save_data.get("params_hash", 0)),
 	}
-	var palette: Array = save_data["palette"]
-	var same_ids := palette == _palette()             # nothing to look up, block by block
-	var id_remap: Array[int] = []
-	for block_name: String in palette:
-		id_remap.append(BlockRegistry.get_id(block_name))
+	var shape_ids := PackedInt32Array()               # by the file's id; -1 for one there is no more
+	var mat_ids := PackedInt32Array()
+	for shape_name: String in save_data["shape_palette"]:
+		shape_ids.append(ShapeRegistry.get_id(shape_name))
+	for material_name: String in save_data["mat_palette"]:
+		mat_ids.append(MaterialRegistry.get_id(material_name))
+	# as a rule there is nothing to look up, block by block
+	var same_ids: bool = save_data["shape_palette"] == _shape_names() and save_data["mat_palette"] == _material_names()
 
-	var chunks: Dictionary = save_data["chunks"]
+	var lost := {}                                    # block -> how many: what there is no more, or never was
 	var rots: Dictionary = save_data.get("rots", {})
-	for ck: Vector3i in chunks:
-		var raw: PackedByteArray = chunks[ck]
+	for ck: Vector3i in save_data["chunks"]:
 		var data := ChunkData.new()
-		if not same_ids:
-			for i in raw.size():
-				raw[i] = id_remap[raw[i]] if raw[i] < id_remap.size() else BlockRegistry.AIR
-		data.blocks = raw
+		data.shapes = save_data["chunks"][ck]
+		data.mats = save_data["mats"][ck]
 		if rots.has(ck):
 			data.rots = rots[ck]
+		if not same_ids:
+			for i in ChunkData.VOLUME:
+				var was := Vector2i(data.shapes[i], data.mats[i])
+				if was.x == ShapeRegistry.AIR:
+					continue
+				var shape := shape_ids[was.x] if was.x < shape_ids.size() else -1
+				var mat := mat_ids[was.y] if was.y < mat_ids.size() else -1
+				if shape < 0 or mat < 0:
+					lost[was] = lost.get(was, 0) + 1
+					shape = ShapeRegistry.AIR
+					mat = 0
+				data.shapes[i] = shape
+				data.mats[i] = mat
 		world.set_chunk_data(ck, data)
+	for was: Vector2i in lost:
+		push_warning("map: %d blocks of shape %s in %s left out, as there is no such block now" % [lost[was],
+			_name_at(save_data["shape_palette"], was.x), _name_at(save_data["mat_palette"], was.y)])
 
 	world.rebuild_all()
 
-static func _palette() -> Array:
-	var out := []
-	for i in BlockRegistry.block_count():
-		out.append(BlockRegistry.get_name_from_id(i))
+static func _name_at(palette: Array, id: int) -> String:
+	return palette[id] if id < palette.size() else "number %d" % id
+
+static func _shape_names() -> Array:
+	return range(ShapeRegistry.count()).map(ShapeRegistry.get_name_of)
+
+static func _material_names() -> Array:
+	return range(MaterialRegistry.count()).map(MaterialRegistry.get_name_of)
+
+## A version 2 map as version 3 has it: each block's one id, for a "material.shape" name,
+## becomes a shape and a material (OldBlocks). Goes once no version 2 maps are left.
+static func _from_v2(v2: Dictionary) -> Dictionary:
+	var shape_of := PackedByteArray()                 # by the id in the file
+	var mat_of := PackedByteArray()
+	shape_of.resize(256)
+	mat_of.resize(256)
+	var palette: Array = v2["palette"]
+	var unknown := {}                                 # id -> how many
+	for id in mini(palette.size(), 256):
+		var block := OldBlocks.find(palette[id])
+		if block.x < 0:
+			unknown[id] = 0
+		else:
+			shape_of[id] = block.x
+			mat_of[id] = block.y
+	var chunks := {}
+	var mats := {}
+	for ck: Vector3i in v2["chunks"]:
+		var ids: PackedByteArray = v2["chunks"][ck]
+		var chunk_mats := PackedByteArray()
+		chunk_mats.resize(ChunkData.VOLUME)
+		for i in ChunkData.VOLUME:
+			var id := ids[i]
+			if id:
+				chunk_mats[i] = mat_of[id]
+				ids[i] = shape_of[id]
+				if unknown.has(id):
+					unknown[id] += 1
+		chunks[ck] = ids
+		mats[ck] = chunk_mats
+	for id: int in unknown:
+		if unknown[id]:
+			push_warning("map: %d blocks of %s left out, as there is no such block now" % [unknown[id], palette[id]])
+	var out := v2.duplicate()
+	out.erase("palette")
+	out.merge({"version": 3, "shape_palette": _shape_names(), "mat_palette": _material_names(),
+		"chunks": chunks, "mats": mats}, true)
 	return out
 
 ## A map as it was saved until 2026-12-29: its chunks are base64, by "x,y,z".

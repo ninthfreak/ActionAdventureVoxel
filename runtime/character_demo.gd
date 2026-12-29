@@ -84,3 +84,9 @@ func _add_camera_and_light(count: int) -> void:
 	env.ambient_light_color = Color.WHITE
 	environment.environment = env
 	add_child(environment)
+
+	# the characters take the world's light (GameCharacter.world_light): with none they would be black
+	var sun := DirectionalLight3D.new()
+	sun.shadow_enabled = true
+	add_child(sun)
+	sun.look_at_from_position(Vector3(1.6, 2.4, -3.0), Vector3.ZERO, Vector3.UP)
