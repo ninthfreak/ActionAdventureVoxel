@@ -61,16 +61,18 @@ Instruction for Claude Code working in `ActionAdventureVoxel`.
 > - **Saves are no longer JSON** (2026-12-29, `voxel_save.gd`): the same v2
 >   dictionary, written with `store_var` into a compressed file, its chunks as
 >   bytes by `Vector3i`. Keep that for v3: section 2.3's fields, not its JSON and
->   base64. The v2 loader has to take both, which `VoxelSave.read` already does.
+>   base64.
+> - **Old maps do not matter** (owner, 2026-12-29: "Old maps are irrelevant, all
+>   maps are being remade"). So there is **no v2 loader**, and nothing to decide
+>   about retired shapes in saves. A file that is not v3 is refused with a clear
+>   message and the open map left alone; an old `world.vxel` at startup is made
+>   again. The reader for old JSON maps (`VoxelSave._from_json`) goes too.
+> - **Texture resolution** is the editor's: it exports every PNG at the largest
+>   texture's size, 512 now. The game reads the size; it does not fix one.
 > - **Precision (section 6.4).** The largest map the generator makes is 512
 >   blocks across (about +/-256 m), well inside +/-2000 m.
 
-> Still open, for the owner:
->
-> - Old saves that contain retired shapes: drop those blocks on load, or
->   replace them with something? (Section 2.3.)
-> - Texture resolution. The July text uses 512 as its example; it was never
->   confirmed as a decision.
+> Nothing is still open for the owner.
 
 ---
 
@@ -208,23 +210,15 @@ If round-trip fails, encode as `(id + 0.5) / 256.0` and decode with
 Keep the existing palette-remapping approach so IDs staying stable across
 library changes is still not required.
 
-Today's saves (`addons/voxel_engine/voxel_save.gd`) are JSON files with the
+Today's saves (`addons/voxel_engine/voxel_save.gd`) are files with the
 `.vxel` extension under `user://maps/` (`world.vxel` is loaded at startup);
 none are in this repository. Besides the palette and the arrays they hold
 `gen_version` and `params_hash`, which `voxel_world.gd` uses to tell whether a
 saved map came from the current generator. **v3 keeps both.** Today a name in
 the palette that the registry does not know loads silently as air.
 
-**Write a v2 loader.** Existing saves have a single palette of
-`"material.shape"` strings. Split each on the last `.`, map both halves
-through the new registries, and write into the two arrays. This is ~20 lines
-and it means you don't lose existing worlds. Delete it once the owner confirms
-no v2 saves remain.
-
-A v2 save can name shapes that no longer exist (`opening`, `stairs-2`) or were
-renamed (`octagon` -> `octagon-full`). Map the rename. For the retired shapes,
-**ask the owner** what should happen (see "Still open" at the top); never fail
-the whole load over one unknown name.
+**No v2 loader** (owner, 2026-12-29; see the top). A v2 file is refused, and the
+open map is left as it is. Never fail a whole v3 load over one unknown name.
 
 ---
 
@@ -685,8 +679,8 @@ working, integer round-trip through `INSTANCE_CUSTOM`. **Everything else in
 this document depends on this working.** This phase is a gate, not a warmup:
 do not start the data model first because it is mechanical.
 
-**Phase 2 — data model.** `ChunkData` three-array split, group key, save v3,
-v2 loader. Existing worlds still load.
+**Phase 2 — data model.** `ChunkData` three-array split, group key, save v3.
+No loader for older maps.
 
 **Phase 3 — full shape set.** Every shape PrismCraft exports. Collision from
 shape alone; re-check that stairs and ramps are still walkable. Delete
@@ -734,7 +728,7 @@ Do not build any of these unless the owner asks:
       material count does not affect draw calls.
 - [ ] Water and leaves render in the correct passes without breaking early-Z
       for opaque blocks.
-- [ ] A v2 save loads and looks the same as before, apart from retired shapes.
+- [ ] A v2 map is refused with a clear message, and the open map is untouched.
 - [ ] A malformed material PNG produces magenta and a console error, not a
       crash or a silent black block.
 - [ ] Every picker entry has a text label.
