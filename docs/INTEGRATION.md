@@ -522,7 +522,8 @@ Animations tab. This repo does not author or store character animations.
   saved before 2026-12-29. They go when the owner has no such maps left.
 - `bodies/` and the Mixamo-era skinning code went in phase 2.
 
-**Found, not fixed (the owner's to decide):** the starting town, `maps/world.vxel`, is made
+**Found, and left as it is (owner, 2026-12-29: no need, as no other saved town is
+ever overwritten):** the starting town, `maps/world.vxel`, is made
 again and saved over at the start when `GEN_VERSION` or the generator's settings have
 changed (`voxel_world.gd`, `_ready`). Blocks the owner put in it are lost then, without a
 word. Maps saved under another name are safe.
