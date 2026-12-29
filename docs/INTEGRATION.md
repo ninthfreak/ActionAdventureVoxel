@@ -516,8 +516,10 @@ Animations tab. This repo does not author or store character animations.
   second line. Tried on Linux only.
 - **`README.md` is written new.** The owner's build order for gameplay, from the old
   one, is kept in it.
-- **Gone, as nothing used them:** `shaders/cel.gdshader` and `shaders/ghost.gdshader`,
-  the `editor_toggle` key (E), and three functions and a constant of the block code.
+- **Gone, as nothing used them:** `shaders/cel.gdshader`, the `editor_toggle`
+  key (E), and three functions and a constant of the block code. (`ghost.gdshader` went
+  too, by mistake, and is back: Build mode's preview uses it. `MaterialRegistry.make`
+  puts shader names together, so a search for a file's name does not find its use.)
 - **Kept: `old_blocks.gd`** and the part of `voxel_save.gd` that calls it. They open maps
   saved before 2026-12-29. They go when the owner has no such maps left.
 - `bodies/` and the Mixamo-era skinning code went in phase 2.
