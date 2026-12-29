@@ -65,6 +65,10 @@ Instruction for Claude Code working in `ActionAdventureVoxel`.
 > - **Precision (section 6.4).** The largest map the generator makes is 512
 >   blocks across (about +/-256 m), well inside +/-2000 m.
 
+> - **The shader is built (2026-12-29)** and differs from the examples in section 6
+>   in five places; `docs/INTEGRATION.md`, phase 1, "Step 1", lists them. Follow the
+>   shader, not the examples.
+
 > Still open, for the owner:
 >
 > - Old saves that contain retired shapes: drop those blocks on load, or

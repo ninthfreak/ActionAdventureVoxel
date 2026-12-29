@@ -11,7 +11,7 @@ part of this (owner, 2026-12-28). This is the phased plan for adopting them, and
 | Phase | What it does | Status |
 |---|---|---|
 | 0 | Get ready: Godot 4.7, ownership written down | **Done** |
-| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Not started** — its own session. Its content is in: `shapes/` and `materials/`, exported from the editor |
+| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Step 1 done** (the shader test, 2026-12-29); waiting for the owner's look at it before step 2. Its content is in: `shapes/` and `materials/`, exported from the editor |
 | 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `0c648f2`) |
 | 3 | New animation clips | **Done, in VoxelCharacterMaker** (`c5617c7`) |
 | 4 | Cleanup | **Optional, not started** |
@@ -112,7 +112,8 @@ are steps of phase 1.)
 
 1. **Prove the shader.** One cube, three material PNGs, a `Texture2DArray`,
    world-space UVs, an 8x8 wall of mixed materials in one MultiMesh. A gate:
-   everything else depends on it, and nothing else starts first.
+   everything else depends on it, and nothing else starts first. **Done 2026-12-29**,
+   see "Step 1" below.
 2. **Data model.** `ChunkData` as three arrays (shape, material, rotation), the
    new MultiMesh group key, save format v3, a loader for today's v2 saves.
 3. **Full shape set.** Every shape in `shapes/`. Collision
@@ -124,6 +125,37 @@ are steps of phase 1.)
    constants.
 6. **Repetition breaking and tuning.** Per-block hash jitter; tune each
    material by eye.
+
+### Step 1: the shader test (2026-12-29)
+
+`shaders/voxel_blocks_opaque.gdshader` and `voxel_blocks.gdshaderinc`, checked by
+`tools/block_shader_test.gd` (its header has the command; it needs a screen). The
+game does not use them yet.
+
+It works. All six sides of 512 cubes in one MultiMesh, drawn straight on, are the PNG
+to within 1 of 255, repeated 2 x 2, with every block turned another way too. So
+`repeat_enable` works on a `sampler2DArray` in 4.7 (no `textureGrad` needed), nothing
+is mirrored and there are no seams. Material numbers 0 to 127 reach the shader whole.
+That is on a software Vulkan device; not run on a real graphics card yet.
+
+Where the shader differs from the design's example, and why:
+
+- **`-p.y` on the walls**, as expected above. As written the design is upside down.
+- **Half a block is added to x and z.** The game's cells are centered on whole
+  numbers, so without it a repeat starts in the middle of a block. The editor's
+  preview does the same.
+- **The cell comes from the block's middle**, not its origin: the origin moves to
+  another side of the cell when a block is turned, and its shade would change.
+- **`source_color` on the array, and a square root before `light()`.** `light()`
+  multiplies by `ALBEDO` and Godot does again after it, so every color is drawn
+  squared. The old blocks hide it: their sRGB colors are never decoded, and squaring
+  nearly is that. PNGs decoded properly came out far too dark. The square root
+  (`for_light`) undoes it, and `light()` is untouched, as the design asks.
+- **45 degree faces have a rule** (up wins, then x). They are a tie, which rounding
+  could settle differently for each turn of a ramp.
+
+Not built yet: the see-through twin for the cutaway and the water, and the cutout
+pass. They come with the render passes.
 
 ### Decided
 

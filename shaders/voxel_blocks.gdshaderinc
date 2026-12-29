@@ -1,0 +1,75 @@
+// Blocks drawn from a bare shape and a material (docs/voxel-renderer-rework.md,
+// section 6). A shape has no UVs: a material's picture is laid on by where the block
+// stands in the world, so it runs on from block to block. Every material is a layer of
+// one texture array, and each block in a MultiMesh carries its material's number.
+//
+// The light, the cutaway globals and the dither come from cel_blocks.gdshaderinc,
+// unchanged.
+
+#include "res://shaders/cel_blocks.gdshaderinc"
+
+const int MAX_MATERIALS = 128;
+
+uniform sampler2DArray mat_albedo : source_color, filter_linear_mipmap, repeat_enable;
+uniform float mat_uv_scale[MAX_MATERIALS];    // 1 / world_size
+uniform float mat_uv_object[MAX_MATERIALS];   // 0 = laid across blocks, 1 = on the block, turning with it
+uniform float mat_variation[MAX_MATERIALS];   // how much each block's shade differs, 0 to 1
+
+varying vec3 v_world_pos;
+varying vec3 v_object_pos;
+varying flat vec3 v_world_normal;
+varying flat vec3 v_object_normal;
+varying flat vec3 v_cell;
+varying flat int v_mat;
+
+// A cell is named by the middle of its bottom (Orientations.cell_at), so its corners are
+// half a block off the whole numbers. With this added, a repeat starts at a block's edge.
+const vec3 TO_CORNER = vec3(0.5, 0.0, 0.5);
+
+void vertex() {
+	v_object_pos = VERTEX + TO_CORNER;
+	v_object_normal = NORMAL;
+	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz + TO_CORNER;
+	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	// From the block's middle, which stays put however it is turned. Its origin does not.
+	v_cell = floor((MODEL_MATRIX * vec4(0.0, 0.5, 0.0, 1.0)).xyz + TO_CORNER);
+	v_mat = int(INSTANCE_CUSTOM.x + 0.5);
+}
+
+// The picture's place on a face, from the side the face looks to most: upright on walls,
+// never mirrored. The same as the editor's preview (VoxelCharacterMaker, block_look.gd).
+vec2 project_dominant(vec3 p, vec3 n) {
+	// A 45 degree face is a tie, which rounding would settle differently from one turn of
+	// a block to the next: up wins, then x.
+	vec3 a = abs(n) + vec3(0.001, 0.002, 0.0);
+	if (a.y >= a.x && a.y >= a.z) {
+		return vec2(p.x, n.y > 0.0 ? p.z : -p.z);
+	}
+	if (a.x >= a.z) {
+		return vec2(n.x > 0.0 ? -p.z : p.z, -p.y);
+	}
+	return vec2(n.z > 0.0 ? p.x : -p.x, -p.y);
+}
+
+float hash13(vec3 p) {
+	p = fract(p * 0.1031);
+	p += dot(p, p.yzx + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+
+// The material's color here, and how solid it is.
+vec4 block_color() {
+	bool on_block = mat_uv_object[v_mat] > 0.5;
+	vec2 uv = project_dominant(on_block ? v_object_pos : v_world_pos,
+			on_block ? v_object_normal : v_world_normal) * mat_uv_scale[v_mat];
+	vec4 color = texture(mat_albedo, vec3(uv, float(v_mat)));
+	color.rgb *= mix(1.0, 0.88 + 0.24 * hash13(v_cell), mat_variation[v_mat]);
+	return color;
+}
+
+// light() multiplies by ALBEDO, and Godot multiplies by it again after, so a color is
+// drawn squared. This undoes one of the two, and light() stays as it is. (The old blocks
+// need none of it: their colors are never decoded from sRGB, which squaring nearly is.)
+vec3 for_light(vec3 color) {
+	return sqrt(color);
+}
