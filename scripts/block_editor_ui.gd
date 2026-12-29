@@ -38,7 +38,7 @@ func _build_ui() -> void:
 	_panel.anchor_top = 0.0
 	_panel.offset_left = -120.0
 	_panel.offset_right = 120.0
-	_panel.offset_top = 12.0
+	_panel.offset_top = 44.0                          # below the menu bar
 
 	_panel.theme_type_variation = "BuildPanel"
 
