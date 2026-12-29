@@ -65,6 +65,16 @@ Instruction for Claude Code working in `ActionAdventureVoxel`.
 > - **Precision (section 6.4).** The largest map the generator makes is 512
 >   blocks across (about +/-256 m), well inside +/-2000 m.
 
+> - **The shader is built (2026-12-29)** and differs from the examples in section 6
+>   in five places; `docs/INTEGRATION.md`, phase 1, "Step 1", lists them. Follow the
+>   shader, not the examples.
+> - **`world_size` is not tuned by eye (sections 6 and 10).** The textures are drawn to
+>   real-world scale, 512 pixels over 4 m: "Step 6" there.
+> - **The generator (section 8) is moved over (2026-12-29)**: "Step 5" there.
+> - **The editor (section 7) is built (2026-12-29)**: "Step 4" there.
+> - **The data model is built and `blocks/` is deleted (2026-12-29)**: "Step 2" and
+>   "Step 3" there. What follows about `blocks/`, `BlockRegistry` and `cel_blocks` is history.
+
 > Still open, for the owner:
 >
 > - Old saves that contain retired shapes: drop those blocks on load, or

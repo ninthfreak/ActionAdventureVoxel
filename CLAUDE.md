@@ -32,7 +32,9 @@ or a tiling PNG with how the game lays it on. Its File > Export blocks and objec
 writes the shapes into `shapes/` and the materials into `materials/`
 (`materials.json` and a PNG each). This came after the block rework design
 (`docs/voxel-renderer-rework.md`), which still has PrismCraft making shapes and this
-repo authoring the materials; phase 1 follows the new owners.
+repo authoring the materials; phase 1 follows the new owners. The textures are drawn at
+real-world scale, 128 pixels to a meter on blocks of 1 m (its `docs/TEXTURES.md`): never
+resize them to taste here.
 
 The export format is VoxelCharacterMaker's too (its SPEC.md 7.9; written by
 `core/block_glb.gd`): **shapes only, no UVs, no textures**. Nothing in this repo
@@ -43,7 +45,7 @@ this, is **no longer part of the game** (owner, 2026-12-28: "The editor now hand
 all the blocks and textures for the game, PrismCraft is no longer part of this").
 What came from it lives on in the editor: its fourteen shapes are the editor's stock
 shapes, and its validator is copied into `core/block_glb.gd`. Do not look to
-PrismCraft for anything; the old v1 files in `blocks/` are the last of it here.
+PrismCraft for anything; its old v1 files (`blocks/`) were deleted in 2026-12.
 
 **This repo** owns everything the game is: gameplay, the world and its generation,
 the block shader, and the game's content files — the exported shapes and materials,
@@ -68,9 +70,8 @@ editor and exported again.
 - **American spelling, everywhere**: color, gray, armor, center — in docs, code,
   comments, UI text and commit messages. (Existing block *filenames* such as
   `brick-grey.cube.glb` are data: leave them alone until they are re-exported.)
-- Content files are data, not code: exported blocks (`blocks/`, the old v1 files the
-  game draws until phase 1; `shapes/` and `materials/`, from VoxelCharacterMaker's
-  editor, which it draws after), the game file from VoxelCharacterMaker's editor.
+- Content files are data, not code: exported blocks (`shapes/` and `materials/`,
+  from VoxelCharacterMaker's editor), the game file from VoxelCharacterMaker's editor.
   Regenerate them at the source; do not hand-edit.
 - **Godot's own features first** (owner, 2026-12-28: native Godot functions are to
   be used as often as possible). Where Godot has a node or resource that does the
@@ -94,6 +95,8 @@ If it changes there, re-copy it here rather than editing this copy.
 - They are red/green color blind, dyslexic and have ADHD: no red-vs-green-only signals in UI or debug views, short
   clear labels, readable text, summaries before detail.
 - Show visual results (screenshots/renders) for anything that changes how characters look.
+- **Pull requests are the owner's** (owner, 2026-12: "I never have you do the PRs"). Commit and push to the branch, say it
+  is pushed, and do not offer to open one.
 - **American spelling, everywhere**: color, gray, armor, center, and so on, in the editor's text, the docs, code,
   comments and commit messages. The owner is American and says so plainly ("I also very much support Webster's
   improvements like dropping extra u's"). The British spellings this project was full of ("colour", "armour",

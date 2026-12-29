@@ -99,6 +99,7 @@ script = ExtResource("8_freecam")
 script = ExtResource("3_tuner")
 camera_rig_path = NodePath("../CameraRig")
 sun_path = NodePath("../Sun")
+mode_manager_path = NodePath("../ModeManager")
 
 [node name="BlockEditor" type="Node" parent="."]
 script = ExtResource("5_editor")

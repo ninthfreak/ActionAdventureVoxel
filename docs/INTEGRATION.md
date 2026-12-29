@@ -11,7 +11,7 @@ part of this (owner, 2026-12-28). This is the phased plan for adopting them, and
 | Phase | What it does | Status |
 |---|---|---|
 | 0 | Get ready: Godot 4.7, ownership written down | **Done** |
-| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Not started** — its own session. Its content is in: `shapes/` and `materials/`, exported from the editor |
+| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Steps 1 to 5 done** (2026-12-29): the game draws `shapes/` and `materials/`, the old blocks are gone, shape and material are picked apart, and the map generator names them so. Step 6 needs no change: the textures are drawn to scale. Its content is in: `shapes/` and `materials/`, exported from the editor |
 | 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `0c648f2`) |
 | 3 | New animation clips | **Done, in VoxelCharacterMaker** (`c5617c7`) |
 | 4 | Cleanup | **Optional, not started** |
@@ -77,8 +77,7 @@ character comes from the same file), written by the editor's own export code
 - `materials/`: 28 textures, every one 512 x 512, drawn at real-world scale (512
   pixels over 4 m: `world_size` 4 for all); `leaves` is cutout and `water`
   transparent and not solid. Their names are `materials.json`'s.
-- **The game does not draw them yet.** It still draws `blocks/`; drawing from
-  `shapes/` and `materials/` is phase 1's work. To bring in a newer set: in the
+- **The game draws them** since step 2 (2026-12-29). To bring in a newer set: in the
   editor, File > Export blocks and objects, and choose this repo's folder.
 - `assets/materials/` (the editor's starter PNGs, copied by the sync tool) is what a
   new game file's materials are made from, so the game's starter game file has them
@@ -95,11 +94,11 @@ record; a placed block is a shape, a material and a rotation. There are no
 names the editor gives them (`cube.glb`, `slab-half.glb`), materials in `materials/`, and the
 shape set is whatever files are in `shapes/`, never a list in code.
 
-What this repo has today, and why it has to change:
+What this repo had, and why it had to change (deleted in step 3):
 
-- `blocks/` holds 115 **v1** exports, one per material and shape, that bake each
+- `blocks/` held 115 **v1** exports, one per material and shape, that bake each
   32x32 texture *as geometry*: a cube is 1,272 to 9,132 triangles, against 12.
-- `addons/voxel_engine/block_registry.gd` works around that at load time
+- `addons/voxel_engine/block_registry.gd` worked around that at load time
   (`_adopt_textured_mesh`, `_build_cube_proxy`, or the raw vertex-colored mesh).
   With v2 files none of these apply: there is no texture to adopt and no vertex
   color to extract.
@@ -112,20 +111,138 @@ are steps of phase 1.)
 
 1. **Prove the shader.** One cube, three material PNGs, a `Texture2DArray`,
    world-space UVs, an 8x8 wall of mixed materials in one MultiMesh. A gate:
-   everything else depends on it, and nothing else starts first.
+   everything else depends on it, and nothing else starts first. **Done 2026-12-29**,
+   see "Step 1" below.
 2. **Data model.** `ChunkData` as three arrays (shape, material, rotation), the
    new MultiMesh group key, save format v3, a loader for today's v2 saves.
+   **Done 2026-12-29**, see "Step 2" below.
 3. **Full shape set.** Every shape in `shapes/`. Collision
    from the shape alone; re-check that stairs and ramps are walkable. Delete
-   `blocks/` and the v1 workarounds.
+   `blocks/` and the v1 workarounds. **Done 2026-12-29**, see "Step 3" below.
 4. **Editor.** Two independent pickers (shape, material), texture swatches,
    paint modes (both, material only, shape only), a text label on every entry.
+   **Done 2026-12-29**, see "Step 4" below.
 5. **Map generator.** The `legacy()` shim first, an identical map, then explicit
-   constants.
+   constants. **Done 2026-12-29**, see "Step 5" below.
 6. **Repetition breaking and tuning.** Per-block hash jitter; tune each
    material by eye.
 
+### Step 1: the shader test (2026-12-29)
+
+`shaders/voxel_blocks_opaque.gdshader` and `voxel_blocks.gdshaderinc`, checked by
+`tools/block_shader_test.gd` (its header has the command; it needs a screen).
+
+It works. All six sides of 512 cubes in one MultiMesh, drawn straight on, are the PNG
+to within 1 of 255, repeated 2 x 2, with every block turned another way too. So
+`repeat_enable` works on a `sampler2DArray` in 4.7 (no `textureGrad` needed), nothing
+is mirrored and there are no seams. Material numbers 0 to 127 reach the shader whole.
+That is on a software Vulkan device; not run on a real graphics card yet.
+
+Where the shader differs from the design's example, and why:
+
+- **`-p.y` on the walls**, as expected above. As written the design is upside down.
+- **Half a block is added to x and z.** The game's cells are centered on whole
+  numbers, so without it a repeat starts in the middle of a block. The editor's
+  preview does the same.
+- **The cell comes from the block's middle**, not its origin: the origin moves to
+  another side of the cell when a block is turned, and its shade would change.
+- **`source_color` on the array, and a square root before `light()`.** `light()`
+  multiplies by `ALBEDO` and Godot does again after it, so every color is drawn
+  squared. The old blocks hide it: their sRGB colors are never decoded, and squaring
+  nearly is that. PNGs decoded properly came out far too dark. The square root
+  (`for_light`) undoes it, and `light()` is untouched, as the design asks.
+- **45 degree faces have a rule** (up wins, then x). They are a tie, which rounding
+  could settle differently for each turn of a ramp.
+
+### Step 2: the data model (2026-12-29)
+
+A block is a shape, a material and a turn, a byte each (`chunk_data.gd`). In code it is
+`Vector2i(shape, material)`, with the turn beside it (`blocks.gd`). The new group key
+draws by shape, so the game changed over to `shapes/` and `materials/` with this step,
+and `ShapeRegistry` and `MaterialRegistry` replace `BlockRegistry`. Collision comes from the shape alone already.
+
+| Same map, same views | Before | After |
+|---|---|---|
+| Triangles, the start view | 1,508,000 | 241,000 |
+| Draw calls, the start view / the town | 251 / 1,304 | 147 / 663 |
+| Rebuild the whole map (186 chunks) | about 155 ms | about 177 ms |
+
+- **Maps are saved as version 3**, and version 2 maps open, JSON ones too
+  (`tools/map_file_test.gd`, headless). The generator's own map, saved by the version
+  before: all 132,357 blocks come back under their names but the 598 whose name
+  changed, and the generator makes the same map cell for cell.
+- **An old map is kept** when it is saved over, as `<name> (old blocks).vxel` beside it,
+  since loading swaps its retired shapes (`old_blocks.gd`).
+- `GEN_VERSION` is not raised: that would make `world.vxel` anew at the start, and
+  the owner's edits in it with it.
+- **Water is see-through** now, as its material says. It is drawn twice, depth and then
+  color, so the faces between water blocks do not show. What is see-through behind a
+  water surface (Build mode's ghost, glasses) is hidden by it.
+- **Leaves have holes**, and no longer hide the blocks behind them.
+- **The see-through pipeline** is used for the soft cutaway only; water has its own
+  shader, so going under water no longer switches every block over.
+- **The pickers** offer every shape in every material. The God tools have a list for
+  each (one picker for all of them since step 4).
+- **Tree trunks are `wood`**: the editor's set has no `oak` or `birch`.
+
+### Step 3: the old blocks are gone (2026-12-29)
+
+- **Deleted**: `blocks/` (115 files, 19 MB), `block_registry.gd` and the
+  `cel_blocks*` shaders. What the block shaders still used of those, the light and the
+  cutaway settings, is in `voxel_blocks.gdshaderinc`. Four pictures (indoors, under
+  water, the lake, a tree) are the same to the pixel before and after.
+- **Stairs and ramps are walkable**: `tools/walk_test.gd` (headless, about 10 s) drives
+  the player up and down both, all four ways, walking and running; over a gable and
+  slabs; and up every staircase in three generated towns. The old blocks gave the same
+  results.
+- **Fixed: the player shot up stairs and ramps** (owner's go-ahead, 2026-12-29), 4 m
+  in 0.12 s, walking or running. It was older than the rework. A slope halves the speed
+  over the ground, which `player.gd` took for being stopped by a ledge, so
+  `_try_step_up` lifted it a step every tick. It now lifts only at a wall
+  (`is_on_wall()`). 4 m up takes 1.27 s walking and 0.63 s running, about half the
+  speed on the level; `walk_test.gd` checks it.
+
+### Step 4: the editor (2026-12-29)
+
+- **One picker** (`scripts/block_picker.gd`, a `PopupPanel`) for Build mode's Tab and the
+  God tools Surface Paint and Wall: shapes on the left, materials on the right, each
+  with a picture and a name, the chosen ones in a yellow frame. It stays open after a
+  click, so both can be picked; a click outside, Esc or Tab closes it. That closing
+  click does nothing else (Godot passes it on, so a shade takes it).
+- **Shape pictures** are drawn from the shapes themselves, once, by one `SubViewport`
+  (`ShapeRegistry.get_icon()`), so a new shape gets its own.
+- **Surface Paint changes Both, only the Material, or only the Shape.** What it leaves
+  alone is grayed out. With one of the two, each block keeps its turn as well.
+- **Surface Paint paints walls**: a click on a block's side paints the face of that
+  wall. Before, it only ever reached the top block of each column. Checked by
+  `tools/paint_test.gd` (headless).
+
+### Step 5: the map generator (2026-12-29)
+
+`map_generator.gd` names every block by its shape and its material
+(`Blocks.of("cube", "grass")`); step 2 had already put the old names through a stand-in.
+The maps are the same, block for block and turn for turn: ten seeds, which between them
+have every building style, both kinds of roof and both trees. So `GEN_VERSION` stays.
+The old names are left only in `old_blocks.gd`, for opening maps saved before the rework.
+
+### Step 6: tuning the materials (2026-12-29)
+
+- **The size of a texture is not tuned.** Every texture is drawn at real-world scale,
+  128 pixels to a meter: 512 pixels over 4 m, on blocks of 1 m (owner, 2026-12:
+  "Things like bricks should be drawn to real brick scale"; VoxelCharacterMaker's
+  `docs/TEXTURES.md`). So `world_size` is 4, which all 28 materials have, and a brick
+  comes out 22 cm long. A different `world_size` makes the picture the wrong size for
+  the world. Bigger sizes were suggested here by eye, before that was read, and were
+  wrong. The design's "tune `world_size` by eye" is out of date for the same reason.
+- **The shade that differs from block to block** is built (step 1). `variation` stays
+  as exported (0.15; none on sand, snow and water): even 1.0 is hardly seen but on
+  concrete, which it checkers.
+
 ### Decided
+
+- **Stand-ins for the retired shapes** (owner, 2026-12-29), in old maps
+  (`old_blocks.gd`) and in the generator: `stairs-2` is `stairs-4`, and `opening` is an empty
+  cell, so windows are holes.
 
 - **`opening` and `stairs-2` were retired on purpose** (owner, 2026-12). Remove
   them from this game — the map generator, the block registry (including the
@@ -137,8 +254,7 @@ are steps of phase 1.)
 
 ### Still open, for the owner
 
-At the top of the design: what a v2 save's retired-shape blocks become on load,
-and the texture resolution (512 is only the design's example).
+- The texture resolution (512 is only the design's example).
 
 ### Checked on 2026-12-04
 
@@ -157,11 +273,11 @@ and the texture resolution (512 is only the design's example).
 
 ### Watch out for
 
-- **Collision comes from this repo, not the editor.** Today `get_collision_shape()`
-  gives a box for `.cube`/`.opening`, a hand-built wedge for `.stairs*` (stair
+- **Collision comes from this repo, not the editor.** `ShapeRegistry.get_collision()`
+  gives a box for `cube`, a hand-built wedge for `stairs-*` (stair
   meshes have riser lips a capsule cannot climb), and a convex hull otherwise.
   Convex hulls are derived from the mesh, so new geometry changes collision —
-  re-check that stairs and ramps are still walkable.
+  run `tools/walk_test.gd` after bringing in new shapes.
 - **Chunks are built with Godot's server calls** (2026-12-29,
   [`native-features.md`](native-features.md)). When step 2 changes the group key, keep
   the rest of `chunk_node.gd` as it is: the search over the raw bytes, one
@@ -169,7 +285,7 @@ and the texture resolution (512 is only the design's example).
   `PhysicsServer3D` body per chunk with no collision nodes.
 - **The cutaway stays.** Blocks run an opaque shader and switch to a translucent
   twin while the indoor cutaway or underwater reveal shows (`player.gd` calls
-  `BlockRegistry.set_translucent_pipeline()`). The design's render passes do not
+  `MaterialRegistry.set_translucent_pipeline()`). The design's render passes do not
   replace that; each pass still needs it (design, sections 4 and 6).
 - `project.godot` declares the shader globals the block shader reads
   (`voxel_cutaway`, `voxel_player_pos`, `voxel_cut_height`, `voxel_cut_radius`,

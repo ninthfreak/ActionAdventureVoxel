@@ -1,6 +1,6 @@
 extends Node3D
 ## One chunk as drawn and collided with. Its blocks are drawn by a MultiMesh per
-## (block, orientation); its collision is one static body with a shape per block,
+## (shape, pass, orientation); its collision is one static body with a shape per block,
 ## made straight on Godot's physics server, with no node per block (those were
 ## 78,000 of the game's 80,000 nodes). Built whole again whenever a block in the
 ## chunk changes, so build() reads the blocks' bytes directly and hands Godot
@@ -23,78 +23,96 @@ func build() -> void:
 
 	var groups := _exposed_blocks()
 	for key: int in groups:
-		var id := key >> 5
+		var shape := key >> 7
+		var kind := (key >> 5) & 3 as MaterialRegistry.Pass
 		var rot := key & 31
-		var positions: PackedVector3Array = groups[key]
-		_draw_blocks(id, rot, positions)
-		_collide_blocks(id, rot, positions)
+		_draw_blocks(shape, kind, rot, groups[key])
+		_collide_blocks(shape, rot, groups[key])
 	_place_body()
 
-## The blocks that are not enclosed, by (id << 5) | rot, so that each group is one
-## MultiMesh. Fully enclosed blocks (buried terrain fill, building attic fill)
-## are invisible and out of reach, and are skipped entirely. A block is enclosed
-## when all six neighbors are solid full cubes; at the chunk's edge it counts as
-## exposed, to keep the seams safe.
+## The cells (their places in ChunkData's arrays) of the blocks that are not enclosed, by
+## (shape << 7) | (pass << 5) | rot, so that each group is one MultiMesh whatever its
+## blocks are made of. Fully enclosed blocks (buried terrain fill, building attic fill)
+## are invisible and out of reach, and are skipped entirely. A block is enclosed when
+## all six neighbors are full cubes that are solid to look at and to touch; at the
+## chunk's edge it counts as exposed, to keep the seams safe.
 func _exposed_blocks() -> Dictionary:
 	const LAST := ChunkData.SIZE - 1
 	const ROW := ChunkData.SIZE                       # to the next z (ChunkData's order)
 	const LAYER := ChunkData.SIZE * ChunkData.SIZE    # to the next y
-	var blocks := data.blocks
+	var shapes := data.shapes
+	var mats := data.mats
 	var rots := data.rots
-	var hides := BlockRegistry.solid_cubes()
+	var cube := ShapeRegistry.get_id("cube")
+	var passes: PackedByteArray = MaterialRegistry.tables()["passes"]
+	var hiding: PackedByteArray = MaterialRegistry.tables()["hiding"]
 	var groups := {}
 	var i := 0
 	for y in ChunkData.SIZE:
 		for z in ChunkData.SIZE:
 			for x in ChunkData.SIZE:
-				var id := blocks[i]
-				if id != BlockRegistry.AIR and (
+				var shape := shapes[i]
+				if shape != ShapeRegistry.AIR and (
 						x == 0 or x == LAST or y == 0 or y == LAST or z == 0 or z == LAST
-						or not (hides[blocks[i - 1]] and hides[blocks[i + 1]]
-							and hides[blocks[i - ROW]] and hides[blocks[i + ROW]]
-							and hides[blocks[i - LAYER]] and hides[blocks[i + LAYER]])):
-					var key := (id << 5) | rots[i]
+						or not (shapes[i + LAYER] == cube and hiding[mats[i + LAYER]]
+							and shapes[i - 1] == cube and hiding[mats[i - 1]]
+							and shapes[i + 1] == cube and hiding[mats[i + 1]]
+							and shapes[i - ROW] == cube and hiding[mats[i - ROW]]
+							and shapes[i + ROW] == cube and hiding[mats[i + ROW]]
+							and shapes[i - LAYER] == cube and hiding[mats[i - LAYER]])):
+					var key := (shape << 7) | (passes[mats[i]] << 5) | rots[i]
 					if not groups.has(key):
-						groups[key] = PackedVector3Array()
-					groups[key].append(Vector3(x, y, z))
+						groups[key] = PackedInt32Array()
+					groups[key].append(i)
 				i += 1
 	return groups
 
-func _draw_blocks(id: int, rot: int, positions: PackedVector3Array) -> void:
-	var mesh := BlockRegistry.get_mesh(id)
-	if mesh:
-		_draw_many(mesh, Orientations.block_transform(rot, Vector3.ZERO), positions)
+func _draw_blocks(shape: int, kind: MaterialRegistry.Pass, rot: int, cells: PackedInt32Array) -> void:
+	var drawn := _draw_many(ShapeRegistry.get_mesh(shape), Orientations.block_transform(rot, Vector3.ZERO), cells)
+	drawn.material_override = MaterialRegistry.pass_material(kind)
+	if kind == MaterialRegistry.Pass.SEE_THROUGH:
+		drawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-## The same mesh at each position, all turned and moved by `t` first. Only the place
-## changes from one to the next. MultiMesh.buffer holds each transform as three rows
-## of four.
-func _draw_many(mesh: Mesh, t: Transform3D, positions: PackedVector3Array) -> MultiMeshInstance3D:
+## The same mesh in each cell, all turned and moved by `t` first. Only the place and the
+## material change from one to the next. MultiMesh.buffer holds each transform as three
+## rows of four, then the custom data, whose first number is the material.
+func _draw_many(mesh: Mesh, t: Transform3D, cells: PackedInt32Array) -> MultiMeshInstance3D:
 	var one := PackedFloat32Array([
 		t.basis.x.x, t.basis.y.x, t.basis.z.x, 0.0,
 		t.basis.x.y, t.basis.y.y, t.basis.z.y, 0.0,
 		t.basis.x.z, t.basis.y.z, t.basis.z.z, 0.0,
+		0.0, 0.0, 0.0, 0.0,
 	])
+	var mats := data.mats
 	var buffer := PackedFloat32Array()
-	for pos in positions:
-		one[3] = t.origin.x + pos.x
-		one[7] = t.origin.y + pos.y
-		one[11] = t.origin.z + pos.z
+	for i in cells:
+		one[3] = t.origin.x + (i & 15)                # x, then z, then y (ChunkData's order)
+		one[7] = t.origin.y + (i >> 8)
+		one[11] = t.origin.z + ((i >> 4) & 15)
+		one[12] = mats[i]
 		buffer.append_array(one)
 
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
 	mm.mesh = mesh
-	mm.instance_count = positions.size()
+	mm.instance_count = cells.size()
 	mm.buffer = buffer
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	add_child(mmi)
 	return mmi
 
-func _collide_blocks(id: int, rot: int, positions: PackedVector3Array) -> void:
-	var shape := BlockRegistry.get_collision_shape(id)
-	if not shape:
+func _collide_blocks(shape_id: int, rot: int, cells: PackedInt32Array) -> void:
+	var solid := PackedInt32Array()                   # a group can hold materials of both kinds
+	var is_solid: PackedByteArray = MaterialRegistry.tables()["solid"]
+	var mats := data.mats
+	for i in cells:
+		if is_solid[mats[i]]:
+			solid.append(i)
+	if solid.is_empty():
 		return
+	var shape := ShapeRegistry.get_collision(shape_id)
 	if not _body.is_valid():
 		_body = PhysicsServer3D.body_create()
 		PhysicsServer3D.body_set_mode(_body, PhysicsServer3D.BODY_MODE_STATIC)
@@ -103,13 +121,14 @@ func _collide_blocks(id: int, rot: int, positions: PackedVector3Array) -> void:
 	# they take the same cell-centered orientation transform
 	var t := Transform3D(Basis.IDENTITY, Vector3(0.0, 0.5, 0.0)) if shape is BoxShape3D \
 		else Orientations.block_transform(rot, Vector3.ZERO)
-	var shape_rid := shape.get_rid()                 # BlockRegistry keeps the shape for good
-	for pos in positions:
-		PhysicsServer3D.body_add_shape(_body, shape_rid, Transform3D(t.basis, t.origin + pos))
+	var shape_rid := shape.get_rid()                 # ShapeRegistry keeps the shape for good
+	for i in solid:
+		PhysicsServer3D.body_add_shape(_body, shape_rid,
+			Transform3D(t.basis, t.origin + Vector3(i & 15, i >> 8, (i >> 4) & 15)))
 	# Debug > Visible Collision Shapes draws collision nodes, and these are not
 	# nodes: drawn here instead, with the lines and the color Godot would use
 	if (Engine.get_main_loop() as SceneTree).debug_collisions_hint:
-		_draw_many(_outline_of(shape), t, positions).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_draw_many(_outline_of(shape), t, solid).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 static var _outlines := {}                           ## Shape3D -> its lines (_outline_of)
 
