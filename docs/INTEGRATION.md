@@ -11,13 +11,12 @@ part of this (owner, 2026-12-28). This is the phased plan for adopting them, and
 | Phase | What it does | Status |
 |---|---|---|
 | 0 | Get ready: Godot 4.7, ownership written down | **Done** |
-| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Steps 1 to 5 done** (2026-12-29): the game draws `shapes/` and `materials/`, the old blocks are gone, shape and material are picked apart, and the map generator names them so. Step 6 needs no change: the textures are drawn to scale. Its content is in: `shapes/` and `materials/`, exported from the editor |
+| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Done** (2026-12-29): the game draws `shapes/` and `materials/`, the old blocks are gone, shape and material are picked apart, and the map generator names them so. Step 6 needs no change: the textures are drawn to scale. Its content is in: `shapes/` and `materials/`, exported from the editor |
 | 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `07f976b`) |
 | 3 | New animation clips | **Done, in VoxelCharacterMaker** (`c5617c7`) |
-| 4 | Cleanup | **Optional, not started** |
+| 4 | Cleanup | **Done** (2026-12-29) |
 
-Phases 1 and 2 are each a session of their own. Do not start either while doing the
-other: they touch the same scene from opposite ends.
+Every phase is done. What comes next is gameplay: the build order in `../README.md`.
 
 ---
 
@@ -416,8 +415,7 @@ After a copy, let Godot see new classes: open the editor once, or
   the ground (walls, step-ups and slopes included), times the clip's length,
   over `GameCharacter.cycle_distance()`.
 - **First person** hides the character, as it hid the old body.
-- **Shading** is the character system's own shader, as it is. `cel.gdshader` is not
-  applied to it (and is kept, though nothing uses it now). It takes the
+- **Shading** is the character system's own shader, as it is. It takes the
   world's light since `07f976b`.
 
 Kept as it was: movement and acceleration, `floor_max_angle`/`floor_snap_length`,
@@ -509,15 +507,25 @@ part of the character system, so they arrive with the phase 2 copy. Since 2026-1
 game's clips also live in its game file, made from motion files on the editor's
 Animations tab. This repo does not author or store character animations.
 
-## Phase 4 — Cleanup (optional)
+## Phase 4 — Cleanup (done 2026-12-29)
 
-Only after 1 and 2 are both in and working:
+- **The project is named `ActionAdventureVoxel`**, as the repo is. Godot keeps saved
+  maps in a folder named for the project, so `project.godot` holds it to the old one
+  (`custom_user_dir_name`: `app_userdata/Voxel Action RPG Prototype`): maps saved
+  before the rename still open. On Linux that folder's `godot` is lower case, hence the
+  second line. Tried on Linux only.
+- **`README.md` is written new.** The owner's build order for gameplay, from the old
+  one, is kept in it.
+- **Gone, as nothing used them:** `shaders/cel.gdshader` and `shaders/ghost.gdshader`,
+  the `editor_toggle` key (E), and three functions and a constant of the block code.
+- **Kept: `old_blocks.gd`** and the part of `voxel_save.gd` that calls it. They open maps
+  saved before 2026-12-29. They go when the owner has no such maps left.
+- `bodies/` and the Mixamo-era skinning code went in phase 2.
 
-- Drop the v1 block workarounds if phase 1 left any behind.
-- ~~Drop `bodies/` and the Mixamo-era skinning code~~: phase 2 removed both.
-- The project is still named "Voxel Action RPG Prototype" in `project.godot`, and
-  `README.md` still describes "Prototype Slice 1: movement + camera" with a
-  placeholder box character. Both predate blocks, god mode and the map editor.
+**Found, not fixed (the owner's to decide):** the starting town, `maps/world.vxel`, is made
+again and saved over at the start when `GEN_VERSION` or the generator's settings have
+changed (`voxel_world.gd`, `_ready`). Blocks the owner put in it are lost then, without a
+word. Maps saved under another name are safe.
 
 ---
 

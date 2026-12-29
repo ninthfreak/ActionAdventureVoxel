@@ -109,10 +109,6 @@ static func get_name_of(id: int) -> String:
 static func label(id: int) -> String:
 	return get_name_of(id).capitalize()
 
-static func get_pass(id: int) -> Pass:
-	_ready_up()
-	return _settings[id]["pass"]
-
 ## What a chunk asks of every block, as tables by id: each material's pass, 1 for one that
 ## is solid to the touch, and 1 for one a full cube of which hides what is behind it.
 static func tables() -> Dictionary:

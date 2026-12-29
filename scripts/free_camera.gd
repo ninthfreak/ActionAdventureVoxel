@@ -1,6 +1,6 @@
 extends Camera3D
 ## Editor-style free-fly camera for God mode. Hold right mouse button to look
-## and fly with WASD (+ Q/E or Space/Ctrl for down/up); scroll adjusts speed;
+## and fly with WASD (+ Space/Ctrl for up/down); scroll adjusts speed;
 ## Shift boosts. Only processes while enabled by the GodMode controller.
 
 @export var move_speed: float = 20.0
