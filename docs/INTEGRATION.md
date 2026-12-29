@@ -12,7 +12,7 @@ part of this (owner, 2026-12-28). This is the phased plan for adopting them, and
 |---|---|---|
 | 0 | Get ready: Godot 4.7, ownership written down | **Done** |
 | 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Done** (2026-12-29): the game draws `shapes/` and `materials/`, the old blocks are gone, shape and material are picked apart, and the map generator names them so. Step 6 needs no change: the textures are drawn to scale. Its content is in: `shapes/` and `materials/`, exported from the editor |
-| 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `07f976b`) |
+| 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `dbdbf87`) |
 | 3 | New animation clips | **Done, in VoxelCharacterMaker** (`c5617c7`) |
 | 4 | Cleanup | **Done** (2026-12-29) |
 
@@ -294,7 +294,7 @@ The old names are left only in `old_blocks.gd`, for opening maps saved before th
 
 VoxelCharacterMaker's `core/`, `runtime/`, `assets/lowpoly/`, `assets/sweep/` and
 `assets/materials/` are copied into this repo **at the same paths**, and the
-player's body is one of its `GameCharacter`s. The copy is of commit `07f976b`
+player's body is one of its `GameCharacter`s. The copy is of commit `dbdbf87`
 (VoxelCharacterMaker's main, 2026-12-29); `CHARACTER_SYSTEM_VERSION` always has the
 commit. Earlier copies: `c5617c7` (the first), `994be22` (the ankle joint),
 `51cd476` (the game file), `12ed8b4` (the starter textures), `0c648f2` (Godot plays
