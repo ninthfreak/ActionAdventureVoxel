@@ -1,7 +1,7 @@
 class_name MapGenerator
 extends RefCounted
-## Procedurally builds a world from a MapGenParams using the PrismCraft
-## block library ("material.shape" GLBs): rolling terrain with snow caps and
+## Procedurally builds a world from a MapGenParams using the old v1
+## block library in blocks/ ("material.shape" GLBs): rolling terrain with snow caps and
 ## muddy banks, a lake and river, a road-grid town with varied masonry
 ## buildings (real gable roofs, south-facing doors), a plaza with a fountain,
 ## proper multi-block trees, and scattered ore boulders.

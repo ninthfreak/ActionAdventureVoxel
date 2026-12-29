@@ -1,8 +1,9 @@
-# Integration plan: bringing in VoxelCharacterMaker and PrismCraft
+# Integration plan: bringing in VoxelCharacterMaker
 
 This repo is the game. The characters come from **VoxelCharacterMaker**, and since
-2026-12 so do the blocks (shapes and materials), under **PrismCraft**'s export
-contract. This is the phased plan for adopting them, and where it stands. See
+2026-12 so do the blocks and textures: their shapes, their materials and the format
+they are exported in. **PrismCraft**, the owner's block tool before, is no longer
+part of this (owner, 2026-12-28). This is the phased plan for adopting them, and where it stands. See
 `../CLAUDE.md` for who owns what.
 
 ## Status at a glance
@@ -10,8 +11,8 @@ contract. This is the phased plan for adopting them, and where it stands. See
 | Phase | What it does | Status |
 |---|---|---|
 | 0 | Get ready: Godot 4.7, ownership written down | **Done** |
-| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Not started** — its own session |
-| 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `51cd476`) |
+| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Not started** — its own session. Its content is in: `shapes/` and `materials/`, exported from the editor |
+| 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `12ed8b4`) |
 | 3 | New animation clips | **Done, in VoxelCharacterMaker** (`c5617c7`) |
 | 4 | Cleanup | **Optional, not started** |
 
@@ -31,6 +32,7 @@ Groundwork only. No gameplay, block or player behavior was changed.
 - Wrote this file.
 - Replaced the old v1 `docs/prismcraft-export-spec.md` with a pointer to
   PrismCraft's README, which is now the only description of the export format.
+  (Deleted 2026-12-28, when PrismCraft stopped being part of this.)
 
 The upgrade was clean: no code, scene or shader change was needed. What did change,
 and what to watch, is in "Notes from the 4.7 upgrade" at the bottom.
@@ -46,7 +48,8 @@ both the shapes and the materials (owner: "Editor owns them"; its SPEC.md 7.9, i
 docs/NOTES.md 4zzzzx and 4zzzzy). The design predates that: where it has PrismCraft
 exporting the shapes, or this repo authoring `materials/` and `materials.json`, read
 VoxelCharacterMaker's File > Export blocks and objects instead. It writes `shapes/`
-(one `.glb` per shape, under PrismCraft's contract and checked with its validator)
+(one `.glb` per shape, checked by the validator in `core/block_glb.gd`, which came
+from PrismCraft)
 and `materials/` (`materials.json` with the design's fields, and one PNG per
 material, all the same size). The shader, the data model and the rest stay this
 repo's. Points from its notes to settle when phase 1 starts, not before:
@@ -54,8 +57,9 @@ repo's. Points from its notes to settle when phase 1 starts, not before:
 - **Pictures on walls come out upside down** with the design's `project_dominant`
   as written. The editor's preview negates it on the x and z sides, and the game
   should do the same, or the preview and the game disagree (its NOTES 4zzzzy).
-- **Its shapes are a little off PrismCraft's** where a drawn outline sits on its
-  16-step grid: the diagonal wall is 1/4 thick (7/32 in PrismCraft), the octagons
+- **Its shapes are a little off the old ones** (PrismCraft's, in `blocks/`) where a
+  drawn outline sits on its 16-step grid: the diagonal wall is 1/4 thick (7/32
+  before), the octagons
   are regular, the pipe bend is 1/16 thick. Its stairs and cross keep faces inside
   the block where parts overlap: allowed by the contract, but drawn for nothing.
 - **A material's id is its name**, and placed blocks name it: renaming a material
@@ -63,15 +67,32 @@ repo's. Points from its notes to settle when phase 1 starts, not before:
 - **The texture resolution** (still open, below) is now the editor's: every PNG is
   exported at the largest texture's size, a power of two, at least 16.
 
+**Exported and checked in (2026-12-28).** `shapes/` and `materials/` hold the
+editor's export of its starter game file (VoxelCharacterMaker `12ed8b4`; the player's
+character comes from the same file), written by the editor's own export code
+(`BlockGlb.export_all`, `BlockMaterial.export_all`):
+
+- `shapes/`: the fourteen shapes, 8 to 48 triangles each, positions and normals
+  only, `byteStride` declared.
+- `materials/`: 28 textures, every one 512 x 512, drawn at real-world scale (512
+  pixels over 4 m: `world_size` 4 for all); `leaves` is cutout and `water`
+  transparent and not solid. Their names are `materials.json`'s.
+- **The game does not draw them yet.** It still draws `blocks/`; drawing from
+  `shapes/` and `materials/` is phase 1's work. To bring in a newer set: in the
+  editor, File > Export blocks and objects, and choose this repo's folder.
+- `assets/materials/` (the editor's starter PNGs, copied by the sync tool) is what a
+  new game file's materials are made from, so the game's starter game file has them
+  as the editor does. It duplicates `materials/` for now (6.3 MB each).
+
 **The format changed underneath us.** v1 files carried their textures; v2 is
-**shapes only — no UVs, no textures, no vertex colors**. PrismCraft's README is the
-contract; this repo must stop expecting anything else.
+**shapes only — no UVs, no textures, no vertex colors**. VoxelCharacterMaker's
+SPEC.md 7.9 is the contract now; this repo must stop expecting anything else.
 
 In the design, **shapes and materials are separate.** A shape is one mesh from
-PrismCraft, geometry only; a material is a tiling PNG of ours with a small JSON
+VoxelCharacterMaker's editor, geometry only; a material is a tiling PNG of ours with a small JSON
 record; a placed block is a shape, a material and a rotation. There are no
-`<material>.<shape>.glb` files any more: shapes go in `shapes/` under their
-PrismCraft names (`cube.glb`, `slab-half.glb`), materials in `materials/`, and the
+`<material>.<shape>.glb` files any more: shapes go in `shapes/` under the
+names the editor gives them (`cube.glb`, `slab-half.glb`), materials in `materials/`, and the
 shape set is whatever files are in `shapes/`, never a list in code.
 
 What this repo has today, and why it has to change:
@@ -94,9 +115,9 @@ are steps of phase 1.)
    everything else depends on it, and nothing else starts first.
 2. **Data model.** `ChunkData` as three arrays (shape, material, rotation), the
    new MultiMesh group key, save format v3, a loader for today's v2 saves.
-3. **Full shape set.** Every shape PrismCraft exports, into `shapes/`. Collision
+3. **Full shape set.** Every shape in `shapes/`. Collision
    from the shape alone; re-check that stairs and ramps are walkable. Delete
-   `blocks/`, the v1 workarounds and `docs/prismcraft-export-spec.md`.
+   `blocks/` and the v1 workarounds.
 4. **Editor.** Two independent pickers (shape, material), texture swatches,
    paint modes (both, material only, shape only), a text label on every entry.
 5. **Map generator.** The `legacy()` shim first, an identical map, then explicit
@@ -123,22 +144,29 @@ and the texture resolution (512 is only the design's example).
 
 - **Orientation agrees.** In PrismCraft's export, `ramp` and `stairs-4` rise
   toward +X and the `gable` ridge runs along Z, as in the old `blocks/` and as
-  `map_generator.gd` assumes. Placement code needs no change.
-- **The 4.7 glTF warning is fixed at the source.** PrismCraft now declares
-  `byteStride` (its commit `1e6f8ae`), so the verbose-only warning goes once the
-  shapes are re-exported from it.
+  `map_generator.gd` assumes. Placement code needs no change. VoxelCharacterMaker's
+  export agrees (checked 2026-12-28).
+- **The 4.7 glTF warning is gone at the source.** VoxelCharacterMaker's export
+  declares `byteStride` (checked 2026-12-28), so the verbose-only warning goes with
+  `blocks/`.
 - **Stand-in art lives only in `blocks/`** for 27 of 30 materials (as vertex
-  colors). Extract what is wanted as PNGs before step 3 deletes it.
+  colors). No longer needed (2026-12-28): the editor's 28 starter textures were
+  drawn new, not taken from it.
 - The design's other statements about this repo were checked against the code;
   what was out of date is corrected there and listed at its top.
 
 ### Watch out for
 
-- **Collision comes from this repo, not PrismCraft.** Today `get_collision_shape()`
+- **Collision comes from this repo, not the editor.** Today `get_collision_shape()`
   gives a box for `.cube`/`.opening`, a hand-built wedge for `.stairs*` (stair
   meshes have riser lips a capsule cannot climb), and a convex hull otherwise.
   Convex hulls are derived from the mesh, so new geometry changes collision —
   re-check that stairs and ramps are still walkable.
+- **Chunks are built with Godot's server calls** (2026-12-29,
+  [`native-features.md`](native-features.md)). When step 2 changes the group key, keep
+  the rest of `chunk_node.gd` as it is: the search over the raw bytes, one
+  `MultiMesh.buffer` per group (custom data adds four floats a block to it) and one
+  `PhysicsServer3D` body per chunk with no collision nodes.
 - **The cutaway stays.** Blocks run an opaque shader and switch to a translucent
   twin while the indoor cutaway or underwater reveal shows (`player.gd` calls
   `BlockRegistry.set_translucent_pipeline()`). The design's render passes do not
@@ -149,11 +177,17 @@ and the texture resolution (512 is only the design's example).
 
 ## Phase 2 — Copy the character system in; the player becomes a `GameCharacter` (done)
 
-VoxelCharacterMaker's `core/`, `runtime/`, `assets/lowpoly/` and `assets/sweep/`
-are copied into this repo **at the same paths**, and the player's body is one of its
-`GameCharacter`s. The copy is of commit `51cd476` (VoxelCharacterMaker's main,
-2026-12-27); `CHARACTER_SYSTEM_VERSION` always has the commit. Earlier copies:
-`c5617c7` (the first), `994be22` (the ankle joint).
+VoxelCharacterMaker's `core/`, `runtime/`, `assets/lowpoly/`, `assets/sweep/` and
+`assets/materials/` are copied into this repo **at the same paths**, and the
+player's body is one of its `GameCharacter`s. The copy is of commit `12ed8b4`
+(VoxelCharacterMaker's main, 2026-12-28); `CHARACTER_SYSTEM_VERSION` always has the
+commit. Earlier copies: `c5617c7` (the first), `994be22` (the ankle joint),
+`51cd476` (the game file).
+
+What came in with `12ed8b4`, since `51cd476`: the 28 starter textures
+(`assets/materials/`, a folder new to the sync), which a new game file's materials
+are made from. Nothing in the character code changed that the game uses; the
+player drives as before.
 
 What came in with `51cd476`, since `994be22`:
 
@@ -305,9 +339,20 @@ at `994be22`.
 - **Many characters at once.** At about 0.8 ms of script a character a frame, 30 on
   screen would take about 24 ms a frame before anything else. Raise it in
   VoxelCharacterMaker before the game has crowds (its NOTES 4zzzzs lists it too).
+  **Godot's own animation is 65 to 75 times cheaper** (measured 2026-12-28, at
+  `12ed8b4`, in this container, two runs; `tools/bench_native_animation.gd`): the `running` clip baked into a Godot `Animation`
+  (every bone's pose at 30 frames a second, as the character system computes it)
+  and played by an `AnimationPlayer` on 30 characters took 0.21 ms a frame,
+  against 16.0 ms for the character system's animator (0.007 against 0.54 ms a
+  character). The baked clip took 22 ms to make, is about 30 KB, and is within
+  0.21 degrees of the character system's pose between keys. **The owner: "We need
+  to convert"** (2026-12-28); VoxelCharacterMaker is looking into it. Baking belongs in
+  VoxelCharacterMaker; what it costs besides speed (held items, aiming, sitting,
+  the ground rule during a crossfade, a clip baked for each body) is still to
+  work out there. Skinning and the hair's spring are already Godot's own.
 - **The motion-file clips** ("running", "jumping_up", "hard_landing", "run_to_stop",
-  the turns and the idles) are in the starter game file and play by name. Whether
-  the player uses them instead of the six keyed clips is a choice of look, not made.
+  the turns and the idles) are in the starter game file and play by name. The
+  player uses five of them, and the keyed `land` (owner, 2026-12-28).
 - **A hard landing plays whole: 2 s, on all fours.** It does not travel, so a
   player who moves on after a big fall slides along bent over for the rest of it.
 - While control is off (a file dialog open), the clip that was playing keeps

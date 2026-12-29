@@ -3,6 +3,9 @@ class_name ChunkData
 const SIZE := 16
 const VOLUME := SIZE * SIZE * SIZE
 
+## A chunk's blocks when there are none, to compare with (is_empty).
+static var _empty := _no_blocks()
+
 var blocks := PackedByteArray()
 ## Per-block orientation index, 0-23 (see Orientations). 0-3 are plain yaw.
 var rots := PackedByteArray()
@@ -30,8 +33,10 @@ func get_rot(x: int, y: int, z: int) -> int:
 		return 0
 	return rots[x + z * SIZE + y * SIZE * SIZE]
 
+static func _no_blocks() -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(VOLUME)                               # filled with 0
+	return out
+
 func is_empty() -> bool:
-	for b in blocks:
-		if b != 0:
-			return false
-	return true
+	return blocks == _empty

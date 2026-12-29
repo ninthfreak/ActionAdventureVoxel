@@ -72,10 +72,10 @@ static func get_mesh(id: int) -> Mesh:
 		var inst := scene.instantiate()
 		var mi := _find_mesh_instance(inst)
 		if mi and mi.mesh:
-			# Spec-compliant exports (docs/prismcraft-export-spec.md) are
-			# low-poly with an embedded texture: use them as-is.
+			# v1 exports that are low-poly with an embedded texture:
+			# use them as-is.
 			mesh = _adopt_textured_mesh(mi.mesh, block_name)
-			# Legacy PrismCraft GLBs bake their 32x32 textures as one quad
+			# Older v1 GLBs (from PrismCraft, no longer used) bake their 32x32 textures as one quad
 			# PER TEXEL (a plain cube is ~8600 triangles). Rebuild .cube
 			# blocks as 12-triangle cubes with an extracted texture.
 			if not mesh and block_name.ends_with(".cube"):
@@ -275,6 +275,19 @@ static func _wedge_shape() -> ConvexPolygonShape3D:
 static func is_full_cube(id: int) -> bool:
 	var n := get_name_from_id(id)
 	return n.ends_with(".cube") or n.ends_with(".opening")
+
+static var _solid_cubes := PackedByteArray()
+
+## For every block id a byte can hold: 1 if the block hides what is behind it, a
+## full cube with collision (so not water), else 0. A table, for the chunk
+## builder's inner loop.
+static func solid_cubes() -> PackedByteArray:
+	if _solid_cubes.is_empty():
+		_ensure_init()
+		_solid_cubes.resize(256)
+		for id in mini(_defs.size(), 256):
+			_solid_cubes[id] = 1 if has_collision(id) and is_full_cube(id) else 0
+	return _solid_cubes
 
 static func _find_mesh_instance(node: Node) -> MeshInstance3D:
 	if node is MeshInstance3D:

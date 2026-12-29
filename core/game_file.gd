@@ -271,7 +271,7 @@ func _add_starter_objects() -> void:
 
 
 func _add_starter_materials() -> void:
-	for m in BlockMaterial.starters():
+	for m in BlockMaterial.starters(self):
 		materials[m.id] = m
 
 
