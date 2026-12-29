@@ -63,7 +63,7 @@ repo's. Points from its notes to settle when phase 1 starts, not before:
   the block where parts overlap: allowed by the contract, but drawn for nothing.
 - **A material's id is its name**, and placed blocks name it: renaming a material
   after blocks use it loses them.
-- **The texture resolution** (still open, below) is now the editor's: every PNG is
+- **The texture resolution** is now the editor's: every PNG is
   exported at the largest texture's size, a power of two, at least 16.
 
 **Exported and checked in (2026-12-28).** `shapes/` and `materials/` hold the
@@ -113,8 +113,9 @@ are steps of phase 1.)
    everything else depends on it, and nothing else starts first. **Done 2026-12-29**,
    see "Step 1" below.
 2. **Data model.** `ChunkData` as three arrays (shape, material, rotation), the
-   new MultiMesh group key, save format v3, a loader for today's v2 saves.
-   **Done 2026-12-29**, see "Step 2" below.
+   new MultiMesh group key, save format v3. **Done 2026-12-29**, see "Step 2"
+   below. (A loader for v2 maps was built too; it was not needed, see "Old maps"
+   below.)
 3. **Full shape set.** Every shape in `shapes/`. Collision
    from the shape alone; re-check that stairs and ramps are walkable. Delete
    `blocks/` and the v1 workarounds. **Done 2026-12-29**, see "Step 3" below.
@@ -250,10 +251,9 @@ The old names are left only in `old_blocks.gd`, for opening maps saved before th
   the stairs inside buildings (the design's section 8 lists them). The demo map is
   scratch, so those uses are removed, not replaced like for like.
 - **`octagon` is now `octagon-full`.** Today it is `oak.octagon`, the tree trunks.
-
-### Still open, for the owner
-
-- The texture resolution (512 is only the design's example).
+- **Old maps do not matter** (owner, 2026-12-29: "Old maps are irrelevant, all maps
+  are being remade"). This was missed when step 2 was built, so the game has a loader
+  for v2 maps that nothing needs.
 
 ### Checked on 2026-12-04
 
