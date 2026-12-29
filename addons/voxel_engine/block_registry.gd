@@ -276,6 +276,19 @@ static func is_full_cube(id: int) -> bool:
 	var n := get_name_from_id(id)
 	return n.ends_with(".cube") or n.ends_with(".opening")
 
+static var _solid_cubes := PackedByteArray()
+
+## For every block id a byte can hold: 1 if the block hides what is behind it, a
+## full cube with collision (so not water), else 0. A table, for the chunk
+## builder's inner loop.
+static func solid_cubes() -> PackedByteArray:
+	if _solid_cubes.is_empty():
+		_ensure_init()
+		_solid_cubes.resize(256)
+		for id in mini(_defs.size(), 256):
+			_solid_cubes[id] = 1 if has_collision(id) and is_full_cube(id) else 0
+	return _solid_cubes
+
 static func _find_mesh_instance(node: Node) -> MeshInstance3D:
 	if node is MeshInstance3D:
 		return node

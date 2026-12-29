@@ -162,6 +162,11 @@ and the texture resolution (512 is only the design's example).
   meshes have riser lips a capsule cannot climb), and a convex hull otherwise.
   Convex hulls are derived from the mesh, so new geometry changes collision —
   re-check that stairs and ramps are still walkable.
+- **Chunks are built with Godot's server calls** (2026-12-29,
+  [`native-features.md`](native-features.md)). When step 2 changes the group key, keep
+  the rest of `chunk_node.gd` as it is: the search over the raw bytes, one
+  `MultiMesh.buffer` per group (custom data adds four floats a block to it) and one
+  `PhysicsServer3D` body per chunk with no collision nodes.
 - **The cutaway stays.** Blocks run an opaque shader and switch to a translucent
   twin while the indoor cutaway or underwater reveal shows (`player.gd` calls
   `BlockRegistry.set_translucent_pipeline()`). The design's render passes do not
