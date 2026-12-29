@@ -194,11 +194,12 @@ and `ShapeRegistry` and `MaterialRegistry` replace `BlockRegistry`. Collision co
   the player up and down both, all four ways, walking and running; over a gable and
   slabs; and up every staircase in three generated towns. The old blocks gave the same
   results.
-- **Found: the player shoots up stairs and ramps.** 4 m up takes 0.12 s, walking or
-  running. It is older than the rework; the old blocks do the same. On a slope the
-  player covers half its speed over the ground, which `player.gd` takes for being
-  stopped by a ledge, so `_try_step_up` lifts it a step every tick. With the lift all
-  but off, a ramp is climbed smoothly at about 3 m/s. Not changed: it is for the owner.
+- **Fixed: the player shot up stairs and ramps** (owner's go-ahead, 2026-12-29), 4 m
+  in 0.12 s, walking or running. It was older than the rework. A slope halves the speed
+  over the ground, which `player.gd` took for being stopped by a ledge, so
+  `_try_step_up` lifted it a step every tick. It now lifts only at a wall
+  (`is_on_wall()`). 4 m up takes 1.27 s walking and 0.63 s running, about half the
+  speed on the level; `walk_test.gd` checks it.
 
 ### Decided
 
@@ -216,7 +217,6 @@ and `ShapeRegistry` and `MaterialRegistry` replace `BlockRegistry`. Collision co
 
 ### Still open, for the owner
 
-- How fast the player climbs stairs and ramps ("Step 3" above).
 - The texture resolution (512 is only the design's example).
 
 ### Checked on 2026-12-04

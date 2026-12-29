@@ -212,9 +212,10 @@ func _physics_process(delta: float) -> void:
 	var jumped := velocity.y > 0.0 and _is_jumping and is_on_floor()
 	move_and_slide()
 
-	# Stairs present a ~0.5 vertical riser that floor_max_angle can't climb;
-	# if we walked into a low ledge and stalled, lift up and over it.
-	if is_on_floor() and intended.length() > 0.1:
+	# A slab or a curb is a vertical riser that floor_max_angle can't climb; if we
+	# walked into a low ledge and stalled, lift up and over it. Only for a wall: a
+	# ramp or stairs (a wedge) slow us as much, and lifting there shot us up them.
+	if is_on_floor() and is_on_wall() and intended.length() > 0.1:
 		var moved := Vector2(global_position.x, global_position.z).distance_to(pre_xz)
 		if moved < intended.length() * delta * 0.7:
 			# probe at least a capsule-radius past the lip so we land on top of

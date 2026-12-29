@@ -1,8 +1,8 @@
 extends SceneTree
 ## Checks that the player can walk what is made to be walked on: stairs, ramps, gables and
-## slabs, up and down, each way round, walking and running, and every staircase in the
-## generated town. It drives the game's own player with its own input. From this
-## project's folder:
+## slabs, up and down, each way round, walking and running, no faster than it should,
+## and every staircase in the generated town. It drives the game's own player with its
+## own input. From this project's folder:
 ##
 ##   godot --headless --fixed-fps 60 --path . --script res://tools/walk_test.gd
 
@@ -34,6 +34,9 @@ func _run() -> void:
 			await _check_climb(shape, running)
 	for shape: String in ["gable", "slab-half", "slab-quarter"]:
 		await _check_over(shape)
+	for shape: String in ["stairs-4", "ramp"]:
+		for running in [false, true]:
+			await _check_beside_wall(shape, running)
 	await _check_wall()
 	for town in TOWNS:
 		await _check_town(town)
@@ -50,7 +53,8 @@ func _expect(ok: bool, what: String) -> void:
 ## Four of them in a row, up to a level place, and back down.
 func _check_climb(shape: String, running: bool) -> void:
 	var up := PackedStringArray()
-	var climbed := 0
+	var least := 9999                                # ticks, of the four ways
+	var most := 0
 	var down := PackedStringArray()
 	for way: Array in WAYS:
 		_ground()
@@ -63,16 +67,21 @@ func _check_climb(shape: String, running: bool) -> void:
 				if k < 4:
 					_put(dir * k + across + Vector3i(0, k, 0), shape, way[2])
 		_world.rebuild_all()
-		var went := await _walk(Vector3(dir) * -2.0, way[0], running, 60 if running else 120)
+		var went := await _walk(Vector3(dir) * -2.0, way[0], running, 80 if running else 140)
 		if absf(went["end"].y - 4.0) > 0.1 or went["air"] > 6:
 			up.append("%s: ended %.2f m up, %d ticks off the ground" % [way[0], went["end"].y, went["air"]])
-		climbed = maxi(climbed, went["climb"])
+		least = mini(least, went["climb"])
+		most = maxi(most, went["climb"])
 		var back: Array = WAYS[(WAYS.find(way) + 2) % 4]
 		went = await _walk(Vector3(dir) * 6.0 + Vector3(0, 4, 0), back[0], running, 50 if running else 100)
 		if absf(went["end"].y) > 0.1 or (not running and went["air"] > 6):
 			down.append("%s: ended %.2f m up, %d ticks off the ground" % [back[0], went["end"].y, went["air"]])
 	var how := "%s %s" % [shape, "running" if running else "walking"]
-	_expect(up.is_empty(), "up %s, all four ways; 4 m up took %.2f s %s" % [how, climbed / 60.0, "; ".join(up)])
+	_expect(up.is_empty(), "up %s, all four ways %s" % [how, "; ".join(up)])
+	# 4 m along the ground at full speed is the fastest it can honestly be
+	var flat: float = 4.0 / (_player.run_speed if running else _player.walk_speed)
+	_expect(least / 60.0 > flat * 0.9 and most / 60.0 < flat * 2.5,
+		"4 m up %s takes %.2f to %.2f s; 4 m on the level takes %.2f" % [how, least / 60.0, most / 60.0, flat])
 	_expect(down.is_empty(), "down %s, all four ways %s" % [how, "; ".join(down)])
 
 ## One of them in the way, on level ground.
@@ -87,6 +96,25 @@ func _check_over(shape: String) -> void:
 			if went["end"].dot(Vector3(way[1])) < 1.5:
 				wrong.append("%s, turn %d: stopped at %s" % [way[0], rot, went["end"]])
 	_expect(wrong.is_empty(), "over a %s, every way %s" % [shape, "; ".join(wrong)])
+
+## Up them pushing into a wall alongside, as on the stairs in a building.
+func _check_beside_wall(shape: String, running: bool) -> void:
+	_ground()
+	for x in range(-3, 24):
+		for y in 8:
+			_put(Vector3i(x, y, -1), "cube", 0)
+		for y in clampi(x, 0, 4):
+			_put(Vector3i(x, y, 0), "cube", 0)
+		if x >= 0 and x < 4:
+			_put(Vector3i(x, x, 0), shape, 0)
+	_world.rebuild_all()
+	Input.action_press("move_up")
+	var went := await _walk(Vector3(-2, 0, 0), "move_right", running, 120 if running else 200)
+	Input.action_release("move_up")
+	var flat: float = 4.0 / (_player.run_speed if running else _player.walk_speed)
+	_expect(absf(went["end"].y - 4.0) < 0.1 and went["climb"] / 60.0 > flat * 0.9,
+		"up %s %s, pushing into a wall alongside: ended %.2f m up, took %.2f s" % [shape,
+		"running" if running else "walking", went["end"].y, went["climb"] / 60.0])
 
 func _check_wall() -> void:
 	_ground()
@@ -112,7 +140,7 @@ func _check_town(town: int) -> void:
 			if _world.get_block(before.x, before.y - 1, before.z) == stairs:
 				continue                             # not the first step
 			runs += 1
-			var went := await _walk(Vector3(before) - Vector3(FAR, 0, FAR), way[0], false, 60)
+			var went := await _walk(Vector3(before) - Vector3(FAR, 0, FAR), way[0], false, 110)
 			if absf(went["end"].y - at.y - Floors.HEIGHT) > 0.1:
 				wrong.append("from %s: ended %.2f m up" % [before, went["end"].y - at.y])
 	_expect(wrong.is_empty() and runs > 0, "town %d: up all %d staircases %s" % [town, runs, "; ".join(wrong)])
