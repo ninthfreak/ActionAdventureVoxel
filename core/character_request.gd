@@ -122,3 +122,12 @@ static func role_tones(req: CharacterRequest, item_id: String, palette: String, 
 		GameColors.REF_EYE:
 			return GameColors.garment_tones(GameColors.eye_color(req.eye_color))
 	return req.game_file.tones_for(item_id, palette, role)
+
+
+## The names of the values two requests differ in ([] for the same person, dressed and doing alike).
+static func differences(a: CharacterRequest, b: CharacterRequest) -> Array[String]:
+	var out: Array[String] = []
+	for p in a.get_property_list():
+		if int(p["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE and a.get(p["name"]) != b.get(p["name"]):
+			out.append(String(p["name"]))
+	return out

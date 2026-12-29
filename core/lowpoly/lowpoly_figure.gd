@@ -53,6 +53,13 @@ var cloths: Array = []
 ## replace the pose's for those parts in every pose (LowpolyRig.apply_pose_values); {} when nothing is held in both
 ## hands.
 var held_pose: Dictionary = {}
+## The items in its hands and at its carry spots, for the rig to hang on their bones (HeldItemShape._hang): {item, colors,
+## part: the bone, turn, at: where the item stands on the figure at rest, mirrored}. Their polygons are among `polygons`
+## too, for picking, printing and checks, but not when only what is held was worked out (hung_only).
+var hung: Array = []
+var hung_only := false
+## the hands closed into fists (HeldItemShape.close_hand): "L", "R"
+var fists: Array[String] = []
 var warnings: Array[String] = []
 
 
@@ -139,6 +146,8 @@ func copy() -> LowpolyFigure:
 	c.tail = tail.duplicate()
 	c.hang = hang.duplicate()
 	c.held_pose = held_pose.duplicate()
+	c.hung = hung.duplicate()
+	c.fists = fists.duplicate()
 	c.warnings = warnings.duplicate()
 	return c
 

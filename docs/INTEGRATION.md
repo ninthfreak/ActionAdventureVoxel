@@ -11,13 +11,12 @@ part of this (owner, 2026-12-28). This is the phased plan for adopting them, and
 | Phase | What it does | Status |
 |---|---|---|
 | 0 | Get ready: Godot 4.7, ownership written down | **Done** |
-| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Steps 1 to 5 done** (2026-12-29): the game draws `shapes/` and `materials/`, the old blocks are gone, shape and material are picked apart, and the map generator names them so. Step 6 needs no change: the textures are drawn to scale. Its content is in: `shapes/` and `materials/`, exported from the editor |
-| 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `0c648f2`) |
+| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Done** (2026-12-29): the game draws `shapes/` and `materials/`, the old blocks are gone, shape and material are picked apart, and the map generator names them so. Step 6 needs no change: the textures are drawn to scale. Its content is in: `shapes/` and `materials/`, exported from the editor |
+| 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `07f976b`) |
 | 3 | New animation clips | **Done, in VoxelCharacterMaker** (`c5617c7`) |
-| 4 | Cleanup | **Optional, not started** |
+| 4 | Cleanup | **Done** (2026-12-29) |
 
-Phases 1 and 2 are each a session of their own. Do not start either while doing the
-other: they touch the same scene from opposite ends.
+Every phase is done. What comes next is gameplay: the build order in `../README.md`.
 
 ---
 
@@ -295,10 +294,28 @@ The old names are left only in `old_blocks.gd`, for opening maps saved before th
 
 VoxelCharacterMaker's `core/`, `runtime/`, `assets/lowpoly/`, `assets/sweep/` and
 `assets/materials/` are copied into this repo **at the same paths**, and the
-player's body is one of its `GameCharacter`s. The copy is of commit `0c648f2`
+player's body is one of its `GameCharacter`s. The copy is of commit `07f976b`
 (VoxelCharacterMaker's main, 2026-12-29); `CHARACTER_SYSTEM_VERSION` always has the
 commit. Earlier copies: `c5617c7` (the first), `994be22` (the ankle joint),
-`51cd476` (the game file), `12ed8b4` (the starter textures).
+`51cd476` (the game file), `12ed8b4` (the starter textures), `0c648f2` (Godot plays
+the clips).
+
+What came in with `07f976b`, since `0c648f2`:
+
+- **Characters take the world's light:** sun, shade, cast shadows and lamps
+  (`GameCharacter.world_light`, on by itself). In the shade of a building the player
+  now goes cool and dim as the blocks do. In the sun it is a little brighter than
+  the blocks beside it, as they leave out the sun's strength (1.2).
+- **Godot's `AnimationTree` plays the clips**, where it was an `AnimationPlayer`.
+  Checked by driving the player through every state in the old copy and the new: the
+  same path, the same states, no bone more than a few mm off once a shift of one or
+  two frames is allowed for (the new one is ahead). 30 characters running cost
+  0.58 ms a frame, 0.54 before, the same day.
+- **There, but not used by the game yet:** a clip over another (`play_over`), moments
+  in a clip such as a footstep (`moment`), characters built on another thread
+  (`setup_later`), and held items that hang on the hand (`hold`, `hold_later`).
+
+No change to `player.gd` was needed.
 
 What came in with `0c648f2`, since `12ed8b4`:
 
@@ -378,7 +395,7 @@ After a copy, let Godot see new classes: open the editor once, or
 - **Six states:** idle, walk, run, jump, fall, land. Jump plays at takeoff, fall in
   the air (after 0.12 s, so a frame off a slope or a step down shows nothing), land
   on touching down, then a 0.2 s blend into idle, walk or run. Which of those is
-  chosen by velocity, with the old thresholds (above 0.7 × `run_speed` runs, above
+  chosen by velocity (above halfway from the walk's speed to the run's it runs, above
   0.5 m/s walks).
 - **The clips are the motion-file ones** (owner, 2026-12-28, after a side-by-side
   video against the keyed clips): `idle_2`, `walking`, `running`, `jumping_up` and
@@ -398,13 +415,14 @@ After a copy, let Godot see new classes: open the editor once, or
   the ground (walls, step-ups and slopes included), times the clip's length,
   over `GameCharacter.cycle_distance()`.
 - **First person** hides the character, as it hid the old body.
-- **Shading** is the character system's own shader, as it is. `cel.gdshader` is not
-  applied to it (and is kept, though nothing uses it now). The character does not
-  react to the world's light yet; shading is to be decided later.
+- **Shading** is the character system's own shader, as it is. It takes the
+  world's light since `07f976b`.
 
 Kept as it was: movement and acceleration, `floor_max_angle`/`floor_snap_length`,
 the `_try_step_up` ledge climb, first/third-person switching, the cutaway and
-water-reveal globals, and `walk_speed`/`run_speed`.
+water-reveal globals, and `walk_speed`/`run_speed`. (Speeds, turning and the jump are in
+`scenes/player_movement.tres` since 2026-12-29: the owner sets them with the Movement
+panel, M in the running game, whose Save writes that file.)
 
 Removed: `bodies/` (the Mixamo body and its 22 clips), the hand-built skinning and
 its 27 bone names and inverse bind matrices, the `.dae` clip loading, and applying
@@ -491,15 +509,28 @@ part of the character system, so they arrive with the phase 2 copy. Since 2026-1
 game's clips also live in its game file, made from motion files on the editor's
 Animations tab. This repo does not author or store character animations.
 
-## Phase 4 — Cleanup (optional)
+## Phase 4 — Cleanup (done 2026-12-29)
 
-Only after 1 and 2 are both in and working:
+- **The project is named `ActionAdventureVoxel`**, as the repo is. Godot keeps saved
+  maps in a folder named for the project, so `project.godot` holds it to the old one
+  (`custom_user_dir_name`: `app_userdata/Voxel Action RPG Prototype`): maps saved
+  before the rename still open. On Linux that folder's `godot` is lower case, hence the
+  second line. Tried on Linux only.
+- **`README.md` is written new.** The owner's build order for gameplay, from the old
+  one, is kept in it.
+- **Gone, as nothing used them:** `shaders/cel.gdshader`, the `editor_toggle`
+  key (E), and three functions and a constant of the block code. (`ghost.gdshader` went
+  too, by mistake, and is back: Build mode's preview uses it. `MaterialRegistry.make`
+  puts shader names together, so a search for a file's name does not find its use.)
+- **Kept: `old_blocks.gd`** and the part of `voxel_save.gd` that calls it. They open maps
+  saved before 2026-12-29. They go when the owner has no such maps left.
+- `bodies/` and the Mixamo-era skinning code went in phase 2.
 
-- Drop the v1 block workarounds if phase 1 left any behind.
-- ~~Drop `bodies/` and the Mixamo-era skinning code~~: phase 2 removed both.
-- The project is still named "Voxel Action RPG Prototype" in `project.godot`, and
-  `README.md` still describes "Prototype Slice 1: movement + camera" with a
-  placeholder box character. Both predate blocks, god mode and the map editor.
+**Found, and left as it is (owner, 2026-12-29: no need, as no other saved town is
+ever overwritten):** the starting town, `maps/world.vxel`, is made
+again and saved over at the start when `GEN_VERSION` or the generator's settings have
+changed (`voxel_world.gd`, `_ready`). Blocks the owner put in it are lost then, without a
+word. Maps saved under another name are safe.
 
 ---
 

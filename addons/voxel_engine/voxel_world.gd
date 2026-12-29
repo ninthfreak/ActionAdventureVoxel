@@ -1,7 +1,6 @@
 extends Node3D
 
 const SAVE_PATH := "user://maps/world.vxel"
-const MAPS_DIR := "user://maps"
 
 @export var gen_params: MapGenParams
 
@@ -166,9 +165,6 @@ func _notification(what: int) -> void:
 		history.free()
 
 # --- Tool helpers (God mode) --------------------------------------------------
-
-func chunk_key_of(wx: int, wy: int, wz: int) -> Vector3i:
-	return _world_to_chunk_key(wx, wy, wz)
 
 func rebuild_keys(keys: Array) -> void:
 	for ck in keys:

@@ -1,11 +1,7 @@
 extends CharacterBody3D
 
-@export var walk_speed: float = 6.0
-@export var run_speed: float = 12.0
-@export var acceleration: float = 60.0
-@export var turn_speed: float = 12.0
-@export var gravity: float = 24.0
-@export var jump_force: float = 10.0
+## Speeds, turning and the jump: set in the running game with the Movement panel (M).
+@export var movement: MovementSettings
 ## Max ledge the player auto-climbs without jumping. Covers the half-block
 ## riser lip on stair blocks and low curbs; kept below 1.0 so full voxel
 ## blocks still need a jump.
@@ -191,21 +187,23 @@ func _physics_process(delta: float) -> void:
 		return
 	var input_dir := _read_input_direction()
 	var running := Input.is_action_pressed("run")
-	var speed := run_speed if running else walk_speed
+	var speed := movement.run_speed if running else movement.walk_speed
 	var target := input_dir * speed
 
-	velocity.x = move_toward(velocity.x, target.x, acceleration * delta)
-	velocity.z = move_toward(velocity.z, target.z, acceleration * delta)
+	var change := movement.slow_down if target.is_zero_approx() else movement.speed_up
+	var over_ground := Vector3(velocity.x, 0.0, velocity.z).move_toward(target, change * delta)
+	velocity.x = over_ground.x
+	velocity.z = over_ground.z
 
 	if is_on_floor():
 		if _is_jumping:
 			_is_jumping = false
 		velocity.y = 0.0
 		if Input.is_action_just_pressed("jump"):
-			velocity.y = jump_force
+			velocity.y = movement.jump_speed()
 			_is_jumping = true
 	else:
-		velocity.y -= gravity * delta
+		velocity.y -= movement.gravity * delta
 
 	var pre_xz := Vector2(global_position.x, global_position.z)
 	var intended := Vector2(velocity.x, velocity.z)
@@ -237,7 +235,7 @@ func _physics_process(delta: float) -> void:
 	# The character faces -Z, so turn this node's -Z toward the movement.
 	if not first_person and input_dir.length() > 0.1:
 		var desired_yaw := atan2(-input_dir.x, -input_dir.z)
-		rotation.y = lerp_angle(rotation.y, desired_yaw, clampf(turn_speed * delta, 0.0, 1.0))
+		rotation.y = lerp_angle(rotation.y, desired_yaw, clampf(movement.turn_speed * delta, 0.0, 1.0))
 
 	_update_animation(delta, jumped)
 	_update_cutaway(delta)
@@ -333,7 +331,7 @@ func _update_animation(delta: float, jumped: bool) -> void:
 ## out what a wall blocks); how fast it plays is _clip_speed's.
 func _ground_clip() -> String:
 	var h_speed := Vector2(velocity.x, velocity.z).length()
-	if h_speed > run_speed * 0.7:
+	if h_speed > (movement.walk_speed + movement.run_speed) * 0.5:
 		return _clips.run
 	if h_speed > 0.5:
 		return _clips.walk
@@ -348,6 +346,16 @@ func _clip_speed(clip: String) -> float:
 	if dist <= 0.0:
 		return 1.0
 	return _ground_speed * float(Animations.clip(clip)["length"]) / dist
+
+## For the Movement panel: how fast the player really goes, and how many times a second its
+## legs go through a whole stride, left and right.
+func ground_speed() -> float:
+	return _ground_speed
+
+func stride_rate() -> float:
+	if not _character or not Animations.travels(_clip):
+		return 0.0
+	return _character.animator.speed / float(Animations.clip(_clip)["length"])
 
 func _on_clip_finished(clip: String) -> void:
 	if (clip == _clips.land or clip == _clips.hard_land) and _landing:

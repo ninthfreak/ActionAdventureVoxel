@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=20 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_camrig"]
@@ -12,6 +12,8 @@
 [ext_resource type="Script" path="res://scripts/mode_manager.gd" id="10_modemgr"]
 [ext_resource type="Script" path="res://scripts/menu_bar_ui.gd" id="11_menubar"]
 [ext_resource type="Script" path="res://scripts/block_selector_ui.gd" id="12_selector"]
+[ext_resource type="Script" path="res://scripts/movement_tuner.gd" id="13_movetuner"]
+[ext_resource type="Resource" path="res://scenes/player_movement.tres" id="14_movement"]
 
 [sub_resource type="Resource" id="GenParams"]
 script = ExtResource("7_genparams")
@@ -61,6 +63,7 @@ directional_shadow_max_distance = 80.0
 [node name="Player" type="CharacterBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 1, 0.5)
 script = ExtResource("1_player")
+movement = ExtResource("14_movement")
 fps_camera_path = NodePath("FPSCamera")
 
 [node name="Collision" type="CollisionShape3D" parent="Player"]
@@ -99,6 +102,11 @@ script = ExtResource("8_freecam")
 script = ExtResource("3_tuner")
 camera_rig_path = NodePath("../CameraRig")
 sun_path = NodePath("../Sun")
+mode_manager_path = NodePath("../ModeManager")
+
+[node name="MovementTuner" type="CanvasLayer" parent="."]
+script = ExtResource("13_movetuner")
+player_path = NodePath("../Player")
 mode_manager_path = NodePath("../ModeManager")
 
 [node name="BlockEditor" type="Node" parent="."]

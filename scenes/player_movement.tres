@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="MovementSettings" format=3]
+
+[ext_resource type="Script" path="res://scripts/movement_settings.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+walk_speed = 6.0
+run_speed = 12.0
+speed_up = 60.0
+slow_down = 60.0
+turn_speed = 12.0
+jump_height = 2.1
+gravity = 24.0

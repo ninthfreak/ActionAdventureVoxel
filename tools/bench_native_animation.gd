@@ -1,5 +1,5 @@
 ## What characters on the move cost: whole frames with 30 of them running, as the game plays them (GameCharacter.play,
-## which is Godot's AnimationPlayer), less the same frames with none. Headless, so without what the graphics card draws.
+## which is Godot's AnimationTree), less the same frames with none. Headless, so without what the graphics card draws.
 ## Until 2026-12-29 it compared the character system's own clip player with Godot's; that player is gone, and
 ## VoxelCharacterMaker's tests/test_native.gd watches it does not come back. Results are in docs/INTEGRATION.md.
 ##

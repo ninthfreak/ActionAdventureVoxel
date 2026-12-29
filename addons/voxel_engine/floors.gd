@@ -16,9 +16,6 @@ const MAX_FLOOR := 7
 static func floor_of(y: float) -> int:
 	return floori((y - BASE_Y) / float(HEIGHT))
 
-static func bottom_of(f: int) -> int:
-	return BASE_Y + f * HEIGHT
-
 ## Top boundary plane of floor f's band. The top faces of the floor's highest
 ## block row land exactly on this plane, so slicing here shows clean tops.
 static func top_of(f: int) -> int:
