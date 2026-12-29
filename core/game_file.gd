@@ -142,6 +142,8 @@ extends RefCounted
 ##      painted at each of Portrait.EYE_LOOKS, a shape each: {shape: {"key": a PNG in textures/, the patches side by
 ##      side; "rect": [x, y, w, h], where the patch lies in that shape's picture; "face": the face's turn in degrees}}.
 ##      A portrait kept before has none until it is kept again, and its eyes stay still.
+##  45  A held item's "shoulder_end": "bottom" when its bottom end goes back over the shoulder (a broom, made standing
+##      on its bristles); not there for its top. Nothing to change in an older file.
 ##
 ## The game's name is its file's name ("Action Adventure.chargame" is Action Adventure): one way to name it.
 
@@ -149,7 +151,7 @@ extends RefCounted
 const FORMAT := "chargame"
 ## Before version 31 the file was its JSON alone, under this format name, from when the characters were voxels.
 const OLD_FORMAT := "voxel_wardrobe"
-const VERSION := 44                 ## 44: haunted portraits' eyes; 43: portraits in three shapes; 42: portraits; 41: crudely painted sign icons; 40: static sign (39: sweep icons; 38: sweep board; 37: object clips; 36: spots; 35: moving pieces; ...)
+const VERSION := 45                 ## 45: which end goes over the shoulder; 44: haunted portraits' eyes; 43: portraits in three shapes; 42: portraits; 41: crudely painted sign icons; 40: static sign (39: sweep icons; 38: sweep board; 37: object clips; 36: spots; 35: moving pieces; ...)
 const EXTENSION := "chargame"
 ## The file within a .chargame that holds the game file's JSON; and the folder that holds its clips.
 const GAME_JSON := "game.json"

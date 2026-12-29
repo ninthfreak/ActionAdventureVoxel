@@ -48,11 +48,13 @@ var mask_picture: Dictionary = {}
 var parts: Dictionary = {}
 ## hanging cloth (skirts, capes): laid afresh for every pose (LowpolyCloth.lay_all), in draw order
 var cloths: Array = []
-## the arms' angles while an item is held in both hands (HeldItemShape.both_hands), part -> Vector3 degrees as poses
-## write them: both upper arms, forearms and hands; aimed (HeldItemShape.aimed), the pelvis, the chest and the head too. They
-## replace the pose's for those parts in every pose (LowpolyRig.apply_pose_values); {} when nothing is held in both
-## hands.
+## the arms' angles while an item is carried in both hands or over a shoulder (HeldItemShape.both_hands, over_shoulder),
+## part -> Vector3 degrees as poses write them: the upper arm, forearm and hand of each arm that holds; aimed
+## (HeldItemShape.aimed), the pelvis, the chest and the head too. They replace the pose's for those parts in every pose
+## (LowpolyRig.apply_pose_values); {} when nothing is held so.
 var held_pose: Dictionary = {}
+## The bare body's torso, a box for each band of it (HeldItemShape.torso_boxes), which arms that hold keep clear of.
+var torso: Array = []
 ## The items in its hands and at its carry spots, for the rig to hang on their bones (HeldItemShape._hang): {item, colors,
 ## part: the bone, turn, at: where the item stands on the figure at rest, mirrored}. Their polygons are among `polygons`
 ## too, for picking, printing and checks, but not when only what is held was worked out (hung_only).
@@ -101,6 +103,7 @@ static func make(library: LowpolyLibrary, p_body_id: String, p_head_shape: Strin
 		var at: Array = poly.get("at", [])
 		f.polygons.append({"corners": corners, "color": skin, "region": poly["region"], "part": "head",
 			"piece": "head", "hidden": false, "by": "", "at": String(at[0]) if not at.is_empty() else ""})
+	f.torso = HeldItemShape.torso_boxes(f)
 	return f
 
 
@@ -146,6 +149,7 @@ func copy() -> LowpolyFigure:
 	c.tail = tail.duplicate()
 	c.hang = hang.duplicate()
 	c.held_pose = held_pose.duplicate()
+	c.torso = torso
 	c.hung = hung.duplicate()
 	c.fists = fists.duplicate()
 	c.warnings = warnings.duplicate()

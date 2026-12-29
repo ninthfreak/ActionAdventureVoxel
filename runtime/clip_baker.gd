@@ -406,14 +406,15 @@ static func _positions(into: Animation, bone: String, at: Array, places: Array) 
 
 
 ## A clip's moments, each a call of LowpolyRig.on_moment(name, clip). A track holds one call at a time, and a hit can come
-## with a foot: the second goes a thousandth of a second beside the first.
+## with a foot: the second goes a thousandth of a second beside the first. One at the very start goes a thousandth in:
+## Godot passes over a call at 0 when the clip starts from a pose.
 static func _calls(into: Animation, to: NodePath, clip: String, moments: Array) -> void:
 	if moments.is_empty():
 		return
 	var track := into.add_track(Animation.TYPE_METHOD)
 	into.track_set_path(track, to)
 	for m: Array in moments:
-		var at := clampf(float(m[0]), 0.0, into.length)
+		var at := clampf(float(m[0]), minf(0.001, into.length), into.length)
 		var beside := 0.001 if at < 0.5 * into.length else -0.001
 		while into.track_find_key(track, at, Animation.FIND_MODE_APPROX) >= 0:
 			at += beside

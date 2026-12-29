@@ -305,7 +305,11 @@ static func mirror(pose: Dictionary) -> Dictionary:
 ## this is how far, and cycle_travel says which way.
 static func cycle_distance(which: Variant, figure: LowpolyFigure) -> float:
 	var c: Dictionary = clip(String(which)) if which is String else which
-	var v := cycle_travel(c, figure)
+	return distance_of(c, cycle_travel(c, figure))
+
+
+## cycle_distance, of what cycle_travel gives for the clip.
+static func distance_of(c: Dictionary, v: PackedFloat64Array) -> float:
 	return sqrt(v[0] * v[0] + v[1] * v[1]) if c.has("turns") else v[1]
 
 

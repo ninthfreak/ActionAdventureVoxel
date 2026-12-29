@@ -122,6 +122,11 @@ var made_of_parts := false
 ## A hat made of parts: how high on the head its band's bottom edge sits, in the head's own heights (42 is the top of
 ## every head; LowpolyHat.BAND_LOW to BAND_HIGH).
 var band: float = LowpolyHat.BAND
+## Which end of a held item goes back over the shoulder when it is carried there (HeldItemShape.over_shoulder): its top,
+## as a rifle's barrel does, or its bottom, as a broom's bristles do, made standing on them.
+const SHOULDER_TOP := "top"
+const SHOULDER_BOTTOM := "bottom"
+var shoulder_end: String = SHOULDER_TOP
 ## Where a held item hangs from when it is carried at a hip or on the back, and how it turns there:
 ## {"position": [x, y, z], "rotation": [x, y, z]}, or {} to hang from the grip's point, unturned
 ## (HeldItemShape.hang_of).
@@ -582,6 +587,8 @@ func to_json() -> Dictionary:
 		out["grip"] = HeldItemShape.clean_grip(grip, true)
 		if not second_grip.is_empty():
 			out["second_grip"] = HeldItemShape.clean_grip(second_grip, false)
+		if shoulder_end == SHOULDER_BOTTOM:
+			out["shoulder_end"] = shoulder_end
 		if not hang.is_empty():
 			out["hang"] = HeldItemShape.clean_grip(hang, false)
 	return out
@@ -688,6 +695,8 @@ static func from_json(p_id: String, data: Dictionary, p_slot: String = CLOTHES) 
 	if p_slot == HELD:
 		item.grip = HeldItemShape.clean_grip(data.get("grip", {}), true)
 		item.second_grip = HeldItemShape.clean_grip(data.get("second_grip", {}), false)
+		if data.get("shoulder_end") is String and String(data["shoulder_end"]) == SHOULDER_BOTTOM:                     # version 45
+			item.shoulder_end = SHOULDER_BOTTOM
 		item.hang = HeldItemShape.clean_grip(data.get("hang", {}), false)              # version 10
 
 	# Version 1 files: an item was either parametric or special, never both.

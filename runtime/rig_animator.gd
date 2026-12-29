@@ -169,6 +169,7 @@ func stop_over(crossfade: float = 0.15) -> void:
 ## Stop where it is, what plays over it too: the figure keeps the pose it has.
 func stop() -> void:
 	_begin_if_waiting()
+	_waiting = false                                 # with no figure yet it is not played when there is one
 	if not _on and not _over_shows():
 		return
 	_start = time
@@ -287,11 +288,12 @@ func _begin() -> void:
 		fade = minf(fade, a.length)                  # it ends with the clip
 	rig.highlight([])                                # it was drawn where the figure stood
 	# from a clip under way Godot blends by itself, both moving; from a pose, or part way through a blend, it needs the
-	# pose as something to blend from
+	# pose as something to blend from. From itself too: two of one clip would each tell of its moments, a blow struck twice
 	var from := _node(_slot)
 	var stands := not _on and _over_shows()          # the pose is in the slot already: what is over it is not to be
 	if not tree.get_animation_library("").has_animation(from.animation) \
-			or (fade > 0.0 and not stands and (not _on or float(tree.get("parameters/now/prev_xfading")) > 0.0)):
+			or (fade > 0.0 and not stands and (not _on or from.animation == clip_name
+				or float(tree.get("parameters/now/prev_xfading")) > 0.0)):
 		_put(FROM, ClipBaker.still(rig.skeleton))
 		from.animation = FROM
 	if not tree.active:                              # Godot blends only from what it has played, if for no time at all
@@ -327,11 +329,13 @@ func _play_over(p_clip: String, parts: Array, crossfade: float, from: float) -> 
 	if _shows(_layer):
 		_shot(_layer).fadeout_time = maxf(fade, 0.05)
 		tree.set("parameters/shot_%s/request" % _layer, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+	_shot(_layer).set_filter_path(ClipBaker.HEARS_OVER, false)      # it tells of nothing more: the new one may be the same clip
 	_layer = "b" if _layer == "a" else "a"
 	var shot := _shot(_layer)
 	shot.mix_mode = AnimationNodeOneShot.MIX_MODE_ADD if adds else AnimationNodeOneShot.MIX_MODE_BLEND
 	shot.fadein_time = fade
 	shot.fadeout_time = fade
+	shot.set_filter_path(ClipBaker.HEARS_OVER, true)
 	for part: String in MOVES[UPPER]:
 		shot.set_filter_path(NodePath("%s:%s" % [ClipBaker.SKELETON, part]), part in parts)
 	_node("over_" + _layer).animation = called
