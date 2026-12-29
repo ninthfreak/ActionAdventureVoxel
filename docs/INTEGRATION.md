@@ -169,7 +169,7 @@ shader test's "before" pictures still use. Collision comes from the shape alone 
 
 - **Maps are saved as version 3**, and version 2 maps open, JSON ones too
   (`tools/map_file_test.gd`, headless). The generator's own map, saved by the version
-  before: all 132,357 blocks come back under their names but the 366 whose name
+  before: all 132,357 blocks come back under their names but the 598 whose name
   changed, and the generator makes the same map cell for cell.
 - **An old map is kept** when it is saved over, as `<name> (old blocks).vxel` beside it,
   since loading swaps its retired shapes (`old_blocks.gd`).
