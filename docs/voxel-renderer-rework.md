@@ -68,7 +68,8 @@ Instruction for Claude Code working in `ActionAdventureVoxel`.
 > - **The shader is built (2026-12-29)** and differs from the examples in section 6
 >   in five places; `docs/INTEGRATION.md`, phase 1, "Step 1", lists them. Follow the
 >   shader, not the examples.
-> - **The data model is built (2026-12-29)**: "Step 2" there.
+> - **The data model is built and `blocks/` is deleted (2026-12-29)**: "Step 2" and
+>   "Step 3" there. What follows about `blocks/`, `BlockRegistry` and `cel_blocks` is history.
 
 > Still open, for the owner:
 >

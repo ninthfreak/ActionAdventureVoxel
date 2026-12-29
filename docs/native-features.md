@@ -55,7 +55,7 @@ What to know when adding things:
 | Maps | `open_compressed`, `store_var` | 1,994 KB to 36 KB; read in 2 ms, was 39. Old maps still open, and change when saved |
 | Block sounds | `AudioStreamPlayer3D` | From where the block is; as loud as before up to 6 m, then fading |
 | Panels, text sizes and colors | A `Theme` (`ui/theme.tres`) | The same to the pixel. Spacing stays in the code, beside each layout |
-| The block shaders' shared half | `#include` (`cel_blocks.gdshaderinc`) | The same to the pixel |
+| The block shaders' shared half | `#include` (now `voxel_blocks.gdshaderinc`) | The same to the pixel |
 | The wall tool's lines | `Geometry2D.bresenham_line` | The same cells in 1,681 lines |
 
 What to know when adding things:

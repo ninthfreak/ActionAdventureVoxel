@@ -11,7 +11,7 @@ part of this (owner, 2026-12-28). This is the phased plan for adopting them, and
 | Phase | What it does | Status |
 |---|---|---|
 | 0 | Get ready: Godot 4.7, ownership written down | **Done** |
-| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Steps 1 and 2 done** (2026-12-29): the game draws `shapes/` and `materials/`. Step 3 is next. Its content is in: `shapes/` and `materials/`, exported from the editor |
+| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Steps 1 to 3 done** (2026-12-29): the game draws `shapes/` and `materials/`, and the old blocks are gone. Step 4 is next. Its content is in: `shapes/` and `materials/`, exported from the editor |
 | 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `0c648f2`) |
 | 3 | New animation clips | **Done, in VoxelCharacterMaker** (`c5617c7`) |
 | 4 | Cleanup | **Optional, not started** |
@@ -94,11 +94,11 @@ record; a placed block is a shape, a material and a rotation. There are no
 names the editor gives them (`cube.glb`, `slab-half.glb`), materials in `materials/`, and the
 shape set is whatever files are in `shapes/`, never a list in code.
 
-What this repo has today, and why it has to change:
+What this repo had, and why it had to change (deleted in step 3):
 
-- `blocks/` holds 115 **v1** exports, one per material and shape, that bake each
+- `blocks/` held 115 **v1** exports, one per material and shape, that bake each
   32x32 texture *as geometry*: a cube is 1,272 to 9,132 triangles, against 12.
-- `addons/voxel_engine/block_registry.gd` works around that at load time
+- `addons/voxel_engine/block_registry.gd` worked around that at load time
   (`_adopt_textured_mesh`, `_build_cube_proxy`, or the raw vertex-colored mesh).
   With v2 files none of these apply: there is no texture to adopt and no vertex
   color to extract.
@@ -118,7 +118,7 @@ are steps of phase 1.)
    **Done 2026-12-29**, see "Step 2" below.
 3. **Full shape set.** Every shape in `shapes/`. Collision
    from the shape alone; re-check that stairs and ramps are walkable. Delete
-   `blocks/` and the v1 workarounds.
+   `blocks/` and the v1 workarounds. **Done 2026-12-29**, see "Step 3" below.
 4. **Editor.** Two independent pickers (shape, material), texture swatches,
    paint modes (both, material only, shape only), a text label on every entry.
 5. **Map generator.** The `legacy()` shim first, an identical map, then explicit
@@ -158,8 +158,7 @@ Where the shader differs from the design's example, and why:
 A block is a shape, a material and a turn, a byte each (`chunk_data.gd`). In code it is
 `Vector2i(shape, material)`, with the turn beside it (`blocks.gd`). The new group key
 draws by shape, so the game changed over to `shapes/` and `materials/` with this step,
-and `ShapeRegistry` and `MaterialRegistry` replace `BlockRegistry`, which only the
-shader test's "before" pictures still use. Collision comes from the shape alone already.
+and `ShapeRegistry` and `MaterialRegistry` replace `BlockRegistry`. Collision comes from the shape alone already.
 
 | Same map, same views | Before | After |
 |---|---|---|
@@ -185,7 +184,27 @@ shader test's "before" pictures still use. Collision comes from the shape alone 
   each; the Build list shows the material's picture for every shape until step 4.
 - **Tree trunks are `wood`**: the editor's set has no `oak` or `birch`.
 
+### Step 3: the old blocks are gone (2026-12-29)
+
+- **Deleted**: `blocks/` (115 files, 19 MB), `block_registry.gd` and the
+  `cel_blocks*` shaders. What the block shaders still used of those, the light and the
+  cutaway settings, is in `voxel_blocks.gdshaderinc`. Four pictures (indoors, under
+  water, the lake, a tree) are the same to the pixel before and after.
+- **Stairs and ramps are walkable**: `tools/walk_test.gd` (headless, about 10 s) drives
+  the player up and down both, all four ways, walking and running; over a gable and
+  slabs; and up every staircase in three generated towns. The old blocks gave the same
+  results.
+- **Found: the player shoots up stairs and ramps.** 4 m up takes 0.12 s, walking or
+  running. It is older than the rework; the old blocks do the same. On a slope the
+  player covers half its speed over the ground, which `player.gd` takes for being
+  stopped by a ledge, so `_try_step_up` lifts it a step every tick. With the lift all
+  but off, a ramp is climbed smoothly at about 3 m/s. Not changed: it is for the owner.
+
 ### Decided
+
+- **Stand-ins for the retired shapes** (owner, 2026-12-29), in old maps and in the
+  generator (`old_blocks.gd`): `stairs-2` is `stairs-4`, and `opening` is an empty
+  cell, so windows are holes.
 
 - **`opening` and `stairs-2` were retired on purpose** (owner, 2026-12). Remove
   them from this game — the map generator, the block registry (including the
@@ -197,9 +216,7 @@ shader test's "before" pictures still use. Collision comes from the shape alone 
 
 ### Still open, for the owner
 
-- **What stands in for the retired shapes** in old maps and in the generator. For now
-  (`old_blocks.gd`): `stairs-2` is `stairs-4`, and `opening` is an empty cell, so
-  windows are holes. One line each to change.
+- How fast the player climbs stairs and ramps ("Step 3" above).
 - The texture resolution (512 is only the design's example).
 
 ### Checked on 2026-12-04
@@ -219,11 +236,11 @@ shader test's "before" pictures still use. Collision comes from the shape alone 
 
 ### Watch out for
 
-- **Collision comes from this repo, not the editor.** Today `get_collision_shape()`
-  gives a box for `.cube`/`.opening`, a hand-built wedge for `.stairs*` (stair
+- **Collision comes from this repo, not the editor.** `ShapeRegistry.get_collision()`
+  gives a box for `cube`, a hand-built wedge for `stairs-*` (stair
   meshes have riser lips a capsule cannot climb), and a convex hull otherwise.
   Convex hulls are derived from the mesh, so new geometry changes collision —
-  re-check that stairs and ramps are still walkable.
+  run `tools/walk_test.gd` after bringing in new shapes.
 - **Chunks are built with Godot's server calls** (2026-12-29,
   [`native-features.md`](native-features.md)). When step 2 changes the group key, keep
   the rest of `chunk_node.gd` as it is: the search over the raw bytes, one

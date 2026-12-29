@@ -43,7 +43,7 @@ this, is **no longer part of the game** (owner, 2026-12-28: "The editor now hand
 all the blocks and textures for the game, PrismCraft is no longer part of this").
 What came from it lives on in the editor: its fourteen shapes are the editor's stock
 shapes, and its validator is copied into `core/block_glb.gd`. Do not look to
-PrismCraft for anything; the old v1 files in `blocks/` are the last of it here.
+PrismCraft for anything; its old v1 files (`blocks/`) were deleted in 2026-12.
 
 **This repo** owns everything the game is: gameplay, the world and its generation,
 the block shader, and the game's content files — the exported shapes and materials,
@@ -69,8 +69,7 @@ editor and exported again.
   comments, UI text and commit messages. (Existing block *filenames* such as
   `brick-grey.cube.glb` are data: leave them alone until they are re-exported.)
 - Content files are data, not code: exported blocks (`shapes/` and `materials/`,
-  from VoxelCharacterMaker's editor; `blocks/`, the old v1 files, is no longer drawn and
-  goes with step 3 of the block rework), the game file from VoxelCharacterMaker's editor.
+  from VoxelCharacterMaker's editor), the game file from VoxelCharacterMaker's editor.
   Regenerate them at the source; do not hand-edit.
 - **Godot's own features first** (owner, 2026-12-28: native Godot functions are to
   be used as often as possible). Where Godot has a node or resource that does the

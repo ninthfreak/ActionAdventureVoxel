@@ -4,8 +4,8 @@ class_name OldBlocks
 ## step 5), and for maps saved before then: once none are left, this file goes.
 
 ## Shapes that were renamed or retired. "" is air: `opening` was a block with a hole
-## through it, for windows, and leaves a hole. The owner retired both; what stands in for
-## them is for the owner to confirm (docs/INTEGRATION.md, phase 1, "Still open").
+## through it, for windows, and leaves a hole. The owner retired both, and chose what
+## stands in for them (docs/INTEGRATION.md, phase 1, "Decided").
 const SHAPES := {"octagon": "octagon-full", "stairs-2": "stairs-4", "opening": ""}
 ## Materials the editor's set names otherwise, or does not have: wood is the nearest to
 ## the tree trunks.

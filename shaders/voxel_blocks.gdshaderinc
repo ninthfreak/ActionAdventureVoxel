@@ -3,15 +3,12 @@
 // stands in the world, so it runs on from block to block. Every material is a layer of
 // one texture array, and each block in a MultiMesh carries its material's number.
 //
-// The light, the cutaway globals and the dither come from cel_blocks.gdshaderinc,
-// unchanged. What includes this:
+// What includes this:
 //   voxel_blocks_opaque       solid and cutout blocks, as a rule
 //   voxel_blocks_soft         the same while the soft cutaway shows
 //   voxel_blocks_depth, voxel_blocks_see_through   water, drawn twice
 //   ghost                     Build mode's preview
 // MaterialRegistry makes their materials.
-
-#include "res://shaders/cel_blocks.gdshaderinc"
 
 const int MAX_MATERIALS = 128;
 
@@ -21,6 +18,29 @@ uniform float mat_uv_object[MAX_MATERIALS];   // 0 = laid across blocks, 1 = on 
 uniform float mat_variation[MAX_MATERIALS];   // how much each block's shade differs, 0 to 1
 
 uniform bool cutout = false;                  // leaves: holes where the picture has them
+
+uniform float shadow_strength : hint_range(0.0, 1.0) = 0.4;
+uniform int bands : hint_range(2, 5) = 3;
+// Sprite-artist palette trick: lit pixels lean warm, shadowed pixels lean cool.
+uniform vec3 lit_tint : source_color = vec3(1.0, 0.97, 0.89);
+uniform vec3 shadow_tint : source_color = vec3(0.78, 0.84, 1.0);
+
+// Driven from player.gd / god_mode.gd:
+global uniform float voxel_cutaway;
+global uniform vec3 voxel_player_pos;
+global uniform float voxel_water_reveal;
+// Block-grid-aligned slice plane; blocks above it are affected.
+global uniform float voxel_cut_height;
+// Horizontal reach of the effect around voxel_player_pos.
+global uniform float voxel_cut_radius;
+// 1 = in-game soft cutaway (translucent walls, near-invisible ceilings);
+// 0 = editor hard slice (blocks above the plane fully removed).
+global uniform float voxel_cut_soft;
+
+// interleaved gradient noise — stable per-pixel screen-door pattern
+float ign(vec2 p) {
+	return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+}
 
 varying vec3 v_world_pos;
 varying vec3 v_object_pos;
@@ -74,9 +94,22 @@ vec4 block_color() {
 	return color;
 }
 
+void light() {
+	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	// Quantize into bands, but anti-alias the band edges so tiny normal
+	// changes on rough voxel surfaces don't flicker between bands.
+	float x = ndl * float(bands);
+	float aa = clamp(fwidth(x), 0.001, 0.45);
+	float stepped = clamp((floor(x) + smoothstep(0.5 - aa, 0.5 + aa, fract(x))) / float(bands), 0.0, 1.0);
+	// Cast shadows snap toward the shadow band with a soft edge.
+	float shadow = smoothstep(0.25, 0.75, ATTENUATION);
+	float s = stepped * shadow;
+	vec3 shade = mix(shadow_tint * (1.0 - shadow_strength), lit_tint, s);
+	DIFFUSE_LIGHT = ALBEDO * shade;
+}
+
 // light() multiplies by ALBEDO, and Godot multiplies by it again after, so a color is
-// drawn squared. This undoes one of the two, and light() stays as it is. (The old blocks
-// need none of it: their colors are never decoded from sRGB, which squaring nearly is.)
+// drawn squared. This undoes one of the two, and light() stays as it is.
 vec3 for_light(vec3 color) {
 	return sqrt(color);
 }

@@ -90,8 +90,7 @@ static func _make_uniforms(layers: Array[Image]) -> Dictionary:
 		scale[id] = 1.0 / _settings[id]["world_size"]
 		on_block[id] = 1.0 if _settings[id]["on_block"] else 0.0
 		variation[id] = _settings[id]["variation"]
-	return {"mat_albedo": array, "mat_uv_scale": scale, "mat_uv_object": on_block, "mat_variation": variation,
-		"shadow_strength": 0.4}
+	return {"mat_albedo": array, "mat_uv_scale": scale, "mat_uv_object": on_block, "mat_variation": variation}
 
 static func count() -> int:
 	_ready_up()

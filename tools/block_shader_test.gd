@@ -16,8 +16,7 @@ const SIDES := {"+X": Vector3.RIGHT, "-X": Vector3.LEFT, "+Y": Vector3.UP,
 ## The wall in the pictures, from the top row down: b brick, s stone, o oak.
 const WALL: Array[String] = ["bbbbbbbb", "bbbbbsbb", "bssbbbbb", "bsssbbob",
 	"bbssbooo", "bbbbbooo", "sbbbbboo", "ssssssss"]
-const NEW_NAMES := {"b": "brick", "s": "stone-block", "o": "oak-plank", "g": "grass"}
-const OLD_NAMES := {"b": "brick.cube", "s": "stone.cube", "o": "oak-plank.cube", "g": "grass.cube"}
+const NAMES := {"b": "brick", "s": "stone-block", "o": "oak-plank", "g": "grass"}
 
 var _cube: Mesh
 var _failed := 0
@@ -163,10 +162,10 @@ func _worst(a: Image, b: Image) -> int:
 func _take_pictures(folder: String) -> void:
 	var pictures: Array[Image] = []
 	var looks: Array[Dictionary] = []
-	var order := NEW_NAMES.keys()
+	var order := NAMES.keys()
 	for key: String in order:
-		pictures.append((load("res://materials/%s.png" % NEW_NAMES[key]) as Texture2D).get_image())
-		looks.append(_settings(NEW_NAMES[key]))
+		pictures.append((load("res://materials/%s.png" % NAMES[key]) as Texture2D).get_image())
+		looks.append(_settings(NAMES[key]))
 	var mat := _material(pictures, looks)
 	var wall: Array[Dictionary] = []
 	for y in 8:
@@ -174,10 +173,9 @@ func _take_pictures(folder: String) -> void:
 			wall.append({"cell": Vector3i(x - 4, 7 - y, 0), "mat": order.find(WALL[y][x])})
 	var from := Vector3(-3.2, 5.2, 10.5)
 	var middle := Vector3(-0.4, 3.9, 0.0)
-	await _picture(folder, "wall_new", [_blocks(wall, mat)], from, middle)
-	await _picture(folder, "wall_new_close", [_blocks(wall, mat)], Vector3(-1.6, 4.6, 4.6), Vector3(0.0, 4.0, 0.0))
+	await _picture(folder, "wall", [_blocks(wall, mat)], from, middle)
+	await _picture(folder, "wall_close", [_blocks(wall, mat)], Vector3(-1.6, 4.6, 4.6), Vector3(0.0, 4.0, 0.0))
 
-	await _picture(folder, "wall_old", [_old_blocks(wall, order)], from, middle)
 
 	# A corner of a yard through the game's own camera (CameraRig in main.tscn).
 	var yard: Array[Dictionary] = []
@@ -192,8 +190,7 @@ func _take_pictures(folder: String) -> void:
 		for y in range(1, 3):
 			yard.append({"cell": Vector3i(-5, y, z), "mat": order.find("s" if y == 1 else "b")})
 	var out := Vector3(0.0, sin(deg_to_rad(35.0)), cos(deg_to_rad(35.0)))
-	await _picture(folder, "yard_new", [_blocks(yard, mat)], out * 18.0, Vector3.ZERO, Vector2i(1600, 900), 0.0)
-	await _picture(folder, "yard_old", [_old_blocks(yard, order)], out * 18.0, Vector3.ZERO, Vector2i(1600, 900), 0.0)
+	await _picture(folder, "yard", [_blocks(yard, mat)], out * 18.0, Vector3.ZERO, Vector2i(1600, 900), 0.0)
 
 	# One sign over each side of a cube of 2 x 2 x 2 blocks, all six sides in two views.
 	var sign_mat := _material([_sign_picture()], [{"world_size": 2.0}])
@@ -212,16 +209,6 @@ func _take_pictures(folder: String) -> void:
 		var turn_mat := _material([_sign_picture()], [{"world_size": 1.0, "on_block": on_block}])
 		await _picture(folder, "turned_on_block" if on_block else "turned_world",
 			[_blocks(row, turn_mat)], Vector3(-1.6, 1.9, 6.0), Vector3(-0.5, 0.5, 0.0), Vector2i(1500, 480), 24.0)
-
-## The same blocks as the game draws them today, from blocks/. Goes when blocks/ does.
-func _old_blocks(cells: Array[Dictionary], order: Array) -> Node3D:
-	var out := Node3D.new()
-	for block in cells:
-		var one := MeshInstance3D.new()
-		one.mesh = BlockRegistry.get_mesh(BlockRegistry.get_id(OLD_NAMES[order[block["mat"]]]))
-		one.position = Vector3(block["cell"])
-		out.add_child(one)
-	return out
 
 ## A picture in the game's own sun and sky, taken from its main scene. With `fov` 0 it is
 ## flat, 14 m tall, as the game's camera is.
@@ -304,7 +291,6 @@ func _material(pictures: Array[Image], looks: Array[Dictionary], unlit := false,
 			code = code.replace("#include \"res://shaders/voxel_blocks.gdshaderinc\"", change.call(inc))
 		mat.shader = Shader.new()
 		mat.shader.code = code
-	mat.set_shader_parameter("shadow_strength", 0.4)       # as BlockRegistry sets it
 	mat.set_shader_parameter("mat_albedo", array)
 	mat.set_shader_parameter("mat_uv_scale", scale)
 	mat.set_shader_parameter("mat_uv_object", on_block)
