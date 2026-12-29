@@ -1,4 +1,16 @@
 class_name VoxelSave
+## Maps on disk (.vxel): one dictionary, written by Godot (store_var) into a file it
+## compresses. Maps from before 2026-12-29 are the same dictionary as JSON text, with
+## its chunks in base64; they still open, and are written the new way when saved.
+##
+##   version  2
+##   palette  every block's name, at its id in this file
+##   chunks   Vector3i -> the chunk's blocks (ChunkData.blocks)
+##   rots     Vector3i -> how each is turned (ChunkData.rots)
+##   gen_version, params_hash   which map generator made it (voxel_world.gd)
+
+const COMPRESSION := FileAccess.COMPRESSION_ZSTD
+const COMPRESSED := "GCPF"                           ## what a file Godot compressed starts with
 
 ## Metadata (e.g. gen_version) from the most recent successful load_world call.
 static var last_meta: Dictionary = {}
@@ -8,82 +20,119 @@ static func save_world(world: Node, path: String, meta: Dictionary = {}) -> Erro
 	if not DirAccess.dir_exists_absolute(dir_path):
 		DirAccess.make_dir_recursive_absolute(dir_path)
 
-	var palette: Array[String] = []
-	for i in BlockRegistry.block_count():
-		palette.append(BlockRegistry.get_name_from_id(i))
-
-	var chunks_dict := {}
-	var rots_dict := {}
-	for ck in world.get_chunk_keys():
+	var chunks := {}
+	var rots := {}
+	for ck: Vector3i in world.get_chunk_keys():
 		var data: ChunkData = world.get_chunk_data(ck)
 		if not data or data.is_empty():
 			continue
-		var key_str := "%d,%d,%d" % [ck.x, ck.y, ck.z]
-		chunks_dict[key_str] = Marshalls.raw_to_base64(data.blocks)
-		rots_dict[key_str] = Marshalls.raw_to_base64(data.rots)
+		chunks[ck] = data.blocks
+		rots[ck] = data.rots
 
 	var save_data := {
 		"version": 2,
-		"palette": palette,
-		"chunks": chunks_dict,
-		"rots": rots_dict,
+		"palette": _palette(),
+		"chunks": chunks,
+		"rots": rots,
 	}
 	save_data.merge(meta)
 
-	var json_str := JSON.stringify(save_data, "  ")
-	var f := FileAccess.open(path, FileAccess.WRITE)
+	# written beside it and then put in its place, so that a save cut short leaves
+	# the map there was
+	var fresh := path + ".new"
+	var f := FileAccess.open_compressed(fresh, FileAccess.WRITE, COMPRESSION)
 	if not f:
 		return FileAccess.get_open_error()
-	f.store_string(json_str)
+	f.store_var(save_data)
 	f.close()
-	return OK
+	return DirAccess.rename_absolute(fresh, path)
+
+## A map file's dictionary, with its chunks as bytes by Vector3i; empty when the file
+## is not a map. Nothing in the world is touched, so a bad file does no harm.
+static func read(path: String) -> Dictionary:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if not f:
+		return {}
+	var out: Variant
+	if f.get_buffer(COMPRESSED.length()) == COMPRESSED.to_ascii_buffer():
+		f = FileAccess.open_compressed(path, FileAccess.READ, COMPRESSION)
+		if not f:
+			return {}
+		out = f.get_var()
+	else:
+		f.seek(0)
+		out = _from_json(f.get_as_text())
+	return out if _is_map(out) else {}
+
+## Whether it is all there: a file cut short still reads as a dictionary, with holes.
+static func _is_map(found: Variant) -> bool:
+	if not (found is Dictionary) or not (found.get("palette") is Array) \
+			or not (found.get("chunks") is Dictionary) or not (found.get("rots", {}) is Dictionary):
+		return false
+	for block_name: Variant in found["palette"]:
+		if not (block_name is String):
+			return false
+	for part: Dictionary in [found["chunks"], found.get("rots", {})]:
+		for ck: Variant in part:
+			if not (ck is Vector3i) or not (part[ck] is PackedByteArray) or part[ck].size() != ChunkData.VOLUME:
+				return false
+	return true
 
 static func load_world(world: Node, path: String) -> Error:
 	if not FileAccess.file_exists(path):
 		return ERR_FILE_NOT_FOUND
+	var save_data := read(path)
+	if save_data.is_empty():
+		return ERR_PARSE_ERROR
+	put_in(world, save_data)
+	return OK
 
-	var f := FileAccess.open(path, FileAccess.READ)
-	if not f:
-		return FileAccess.get_open_error()
-	var json_str := f.get_as_text()
-	f.close()
-
-	var json := JSON.new()
-	var err := json.parse(json_str)
-	if err != OK:
-		return err
-
-	var save_data: Dictionary = json.data
-	var palette: Array = save_data.get("palette", [])
-	var chunks_dict: Dictionary = save_data.get("chunks", {})
-	var rots_dict: Dictionary = save_data.get("rots", {})
+## Put a map that was read into the world, over what is there.
+static func put_in(world: Node, save_data: Dictionary) -> void:
 	last_meta = {
 		"gen_version": int(save_data.get("gen_version", 0)),
 		"params_hash": int(save_data.get("params_hash", 0)),
 	}
-
+	var palette: Array = save_data["palette"]
+	var same_ids := palette == _palette()             # nothing to look up, block by block
 	var id_remap: Array[int] = []
-	for i in palette.size():
-		id_remap.append(BlockRegistry.get_id(palette[i]))
+	for block_name: String in palette:
+		id_remap.append(BlockRegistry.get_id(block_name))
 
-	for key_str in chunks_dict:
-		var parts := (key_str as String).split(",")
-		if parts.size() != 3:
-			continue
-		var ck := Vector3i(int(parts[0]), int(parts[1]), int(parts[2]))
-		var raw := Marshalls.base64_to_raw(chunks_dict[key_str])
+	var chunks: Dictionary = save_data["chunks"]
+	var rots: Dictionary = save_data.get("rots", {})
+	for ck: Vector3i in chunks:
+		var raw: PackedByteArray = chunks[ck]
 		var data := ChunkData.new()
-		for i in raw.size():
-			var file_id := raw[i]
-			if file_id < id_remap.size():
-				data.blocks[i] = id_remap[file_id]
-			else:
-				data.blocks[i] = 0
-		if rots_dict.has(key_str):
-			var raw_rots := Marshalls.base64_to_raw(rots_dict[key_str])
-			if raw_rots.size() == data.rots.size():
-				data.rots = raw_rots
+		if not same_ids:
+			for i in raw.size():
+				raw[i] = id_remap[raw[i]] if raw[i] < id_remap.size() else BlockRegistry.AIR
+		data.blocks = raw
+		if rots.has(ck):
+			data.rots = rots[ck]
 		world.set_chunk_data(ck, data)
 
 	world.rebuild_all()
-	return OK
+
+static func _palette() -> Array:
+	var out := []
+	for i in BlockRegistry.block_count():
+		out.append(BlockRegistry.get_name_from_id(i))
+	return out
+
+## A map as it was saved until 2026-12-29: its chunks are base64, by "x,y,z".
+static func _from_json(text: String) -> Variant:
+	var json := JSON.new()
+	if json.parse(text) != OK or not (json.data is Dictionary):
+		return null
+	var out: Dictionary = json.data
+	for part in ["chunks", "rots"]:
+		if not (out.get(part) is Dictionary):
+			continue
+		var by_key := {}
+		for key: String in out[part]:
+			var at := key.split_floats(",")
+			if at.size() == 3:
+				by_key[Vector3i(int(at[0]), int(at[1]), int(at[2]))] = Marshalls.base64_to_raw(out[part][key])
+		out[part] = by_key
+	return out

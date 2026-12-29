@@ -40,38 +40,26 @@ func _build_ui() -> void:
 	_panel.offset_right = 120.0
 	_panel.offset_top = 12.0
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.15, 0.15, 0.15, 0.85)
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
-	style.content_margin_left = 12.0
-	style.content_margin_right = 12.0
-	style.content_margin_top = 8.0
-	style.content_margin_bottom = 8.0
-	_panel.add_theme_stylebox_override("panel", style)
+	_panel.theme_type_variation = "BuildPanel"
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 4)
 	_panel.add_child(vbox)
 
 	_mode_label = Label.new()
 	_mode_label.text = "BLOCK EDITOR"
-	_mode_label.add_theme_font_size_override("font_size", 15)
+	_mode_label.theme_type_variation = "PanelTitle"
 	_mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(_mode_label)
 
 	_block_label = Label.new()
-	_block_label.add_theme_font_size_override("font_size", 13)
+	_block_label.theme_type_variation = "BlockName"
 	_block_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(_block_label)
 
 	var help := Label.new()
-	help.text = "Tab: blocks (hold: copy)  R: rotate (hold: orient)  LMB: apply  L: camera"
-	help.add_theme_font_size_override("font_size", 11)
+	help.text = "Tab: blocks (hold: copy)  R: rotate (hold: orient)  LMB: apply  Ctrl+Z: undo  L: camera"
+	help.theme_type_variation = "BuildHelp"
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	help.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
 	vbox.add_child(help)
 
 	add_child(_panel)
@@ -104,7 +92,7 @@ func _on_tool_changed(_tool: int) -> void:
 func _update_block_label() -> void:
 	if _editor.tool == 1:  # Tool.DELETE
 		_block_label.text = "DELETE MODE"
-		_block_label.add_theme_color_override("font_color", Color(1.0, 0.55, 0.5))
+		_block_label.theme_type_variation = "DeleteName"
 	else:
 		_block_label.text = "Place: " + _editor.get_selected_block_name().replace(".", "  ").capitalize()
-		_block_label.add_theme_color_override("font_color", Color(1, 1, 1))
+		_block_label.theme_type_variation = "BlockName"

@@ -1,16 +1,18 @@
 extends CanvasLayer
-## Top menu bar for the map editor: File (New/Open/Save/Save As/Quit) and Mode
-## (Explore/Build/God). Drives the VoxelWorld's file operations and the
+## Top menu bar for the map editor: File (New/Open/Save/Save As/Quit), Edit
+## (Undo/Redo) and Mode (Explore/Build/God). Drives the VoxelWorld's file operations and the
 ## ModeManager. Shows the current map name on the right.
 
 @export var voxel_world_path: NodePath
 @export var mode_manager_path: NodePath
 
 enum FileItem { NEW, OPEN, SAVE, SAVE_AS, QUIT }
+enum EditItem { UNDO, REDO }
 
 var _world: Node
 var _modes: Node
 var _title: Label
+var _edit_menu: PopupMenu
 var _open_dialog: FileDialog
 var _save_dialog: FileDialog
 
@@ -23,15 +25,14 @@ func _ready() -> void:
 		_world.connect("map_changed", _on_map_changed)
 		_world.connect("save_as_requested", _prompt_save_as)
 		_on_map_changed(_world.display_name())
+		_world.history.version_changed.connect(_update_edit_menu)
+	_update_edit_menu()
 
 func _build_bar() -> void:
 	var bar := PanelContainer.new()
 	bar.anchor_right = 1.0
 	bar.offset_bottom = 36.0
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.09, 0.10, 0.12, 0.96)
-	style.set_content_margin_all(4.0)
-	bar.add_theme_stylebox_override("panel", style)
+	bar.theme_type_variation = "MenuBarPanel"
 	add_child(bar)
 
 	var hbox := HBoxContainer.new()
@@ -52,6 +53,15 @@ func _build_bar() -> void:
 	fp.id_pressed.connect(_on_file_item)
 	hbox.add_child(file_btn)
 
+	var edit_btn := MenuButton.new()
+	edit_btn.text = "Edit"
+	edit_btn.focus_mode = Control.FOCUS_NONE
+	_edit_menu = edit_btn.get_popup()
+	_edit_menu.add_shortcut(_shortcut("ui_undo"), EditItem.UNDO, false, true)
+	_edit_menu.add_shortcut(_shortcut("ui_redo"), EditItem.REDO, false, true)
+	_edit_menu.id_pressed.connect(_on_edit_item)
+	hbox.add_child(edit_btn)
+
 	var mode_btn := MenuButton.new()
 	mode_btn.text = "Mode"
 	mode_btn.focus_mode = Control.FOCUS_NONE
@@ -68,7 +78,7 @@ func _build_bar() -> void:
 
 	_title = Label.new()
 	_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_title.add_theme_color_override("font_color", Color(0.8, 0.85, 0.95))
+	_title.theme_type_variation = "MapName"
 	hbox.add_child(_title)
 
 func _build_dialogs() -> void:
@@ -109,6 +119,32 @@ func _on_file_item(id: int) -> void:
 			_prompt_save_as()
 		FileItem.QUIT:
 			get_tree().quit()
+
+## The keys of one of Godot's own actions (Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z), for a
+## menu item: the menu shows them and answers to them while it is closed.
+func _shortcut(action: String) -> Shortcut:
+	var out := Shortcut.new()
+	out.events = InputMap.action_get_events(action)
+	return out
+
+func _on_edit_item(id: int) -> void:
+	if not _world:
+		return
+	if id == EditItem.UNDO:
+		_world.history.undo()
+	else:
+		_world.history.redo()
+
+## What would be undone and redone, by name; gray when there is nothing.
+func _update_edit_menu() -> void:
+	var history: UndoRedo = _world.history if _world else null
+	var can_undo := history != null and history.has_undo()
+	var can_redo := history != null and history.has_redo()
+	var now := history.get_current_action() if history else -1
+	_edit_menu.set_item_text(EditItem.UNDO, "Undo " + history.get_action_name(now) if can_undo else "Nothing to Undo")
+	_edit_menu.set_item_text(EditItem.REDO, "Redo " + history.get_action_name(now + 1) if can_redo else "Nothing to Redo")
+	_edit_menu.set_item_disabled(EditItem.UNDO, not can_undo)
+	_edit_menu.set_item_disabled(EditItem.REDO, not can_redo)
 
 func _on_mode_item(id: int) -> void:
 	if _modes:

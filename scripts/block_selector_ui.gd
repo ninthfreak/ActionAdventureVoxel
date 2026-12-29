@@ -81,7 +81,7 @@ func _show_material(mat: String) -> void:
 		btn.custom_minimum_size = Vector2(96, 88)
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		btn.add_theme_font_size_override("font_size", 11)
+		btn.theme_type_variation = "BlockButton"
 		btn.focus_mode = Control.FOCUS_NONE
 		var id: int = e["id"]
 		btn.pressed.connect(func():
@@ -99,11 +99,7 @@ func _build_ui() -> void:
 	_panel.offset_right = 380.0
 	_panel.offset_top = -250.0
 	_panel.offset_bottom = 250.0
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.1, 0.11, 0.13, 0.95)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(12.0)
-	_panel.add_theme_stylebox_override("panel", style)
+	_panel.theme_type_variation = "BlocksPanel"
 	add_child(_panel)
 
 	var hbox := HBoxContainer.new()
@@ -113,18 +109,17 @@ func _build_ui() -> void:
 	# left: delete tool + material list
 	var left := VBoxContainer.new()
 	left.custom_minimum_size.x = 170.0
-	left.add_theme_constant_override("separation", 4)
 	hbox.add_child(left)
 
 	var title := Label.new()
 	title.text = "BLOCKS  [Tab]"
-	title.add_theme_font_size_override("font_size", 15)
+	title.theme_type_variation = "PanelTitle"
 	left.add_child(title)
 
 	var del_btn := Button.new()
 	del_btn.text = "✖ Delete Tool"
 	del_btn.focus_mode = Control.FOCUS_NONE
-	del_btn.add_theme_color_override("font_color", Color(1.0, 0.55, 0.5))
+	del_btn.theme_type_variation = "DeleteButton"
 	del_btn.pressed.connect(func():
 		_editor.set_tool(1)  # Tool.DELETE
 		_toggle())
@@ -159,7 +154,7 @@ func _build_ui() -> void:
 	hbox.add_child(right)
 
 	_grid_title = Label.new()
-	_grid_title.add_theme_font_size_override("font_size", 14)
+	_grid_title.theme_type_variation = "GroupTitle"
 	right.add_child(_grid_title)
 
 	var grid_scroll := ScrollContainer.new()

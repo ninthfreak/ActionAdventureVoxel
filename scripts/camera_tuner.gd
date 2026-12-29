@@ -33,17 +33,7 @@ func _build_ui() -> void:
 	_panel.offset_left = 12.0
 	_panel.offset_top = 12.0
 
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.1, 0.1, 0.1, 0.78)
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
-	style.content_margin_left = 14.0
-	style.content_margin_right = 14.0
-	style.content_margin_top = 10.0
-	style.content_margin_bottom = 10.0
-	_panel.add_theme_stylebox_override("panel", style)
+	_panel.theme_type_variation = "TunerPanel"
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 2)
@@ -51,7 +41,7 @@ func _build_ui() -> void:
 
 	var title := Label.new()
 	title.text = "Camera Tuner  [L]"
-	title.add_theme_font_size_override("font_size", 15)
+	title.theme_type_variation = "PanelTitle"
 	vbox.add_child(title)
 
 	_pitch_label = Label.new()
@@ -81,7 +71,7 @@ func _build_ui() -> void:
 	add_child(_panel)
 
 func _add_slider(parent: VBoxContainer, label: Label, min_val: float, max_val: float, step: float) -> HSlider:
-	label.add_theme_font_size_override("font_size", 12)
+	label.theme_type_variation = "SmallTitle"
 	parent.add_child(label)
 	var slider := HSlider.new()
 	slider.min_value = min_val

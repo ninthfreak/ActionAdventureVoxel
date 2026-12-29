@@ -6,7 +6,8 @@ extends RefCounted
 ## the wall tool) chain successive primary clicks instead.
 
 var world: Node
-var _dirty: Dictionary = {}
+## The blocks this click changes so far: Vector3i -> Vector2i(id, rot).
+var _cells: Dictionary = {}
 
 func _init(voxel_world: Node) -> void:
 	world = voxel_world
@@ -28,17 +29,17 @@ func on_primary(_hit: Dictionary) -> void:
 
 ## Reset any in-progress state (e.g. a pending wall start point).
 func on_deactivate() -> void:
-	_dirty.clear()
+	_cells = {}
 
 # --- batched editing helpers --------------------------------------------------
 
 func _put(wx: int, wy: int, wz: int, id: int, rot: int = 0) -> void:
-	world.set_block_no_rebuild(wx, wy, wz, id, rot)
-	_dirty[world.chunk_key_of(wx, wy, wz)] = true
+	_cells[Vector3i(wx, wy, wz)] = Vector2i(id, rot)
 
+## Put them in the world, all at once: one step for Undo to take back.
 func _flush() -> void:
-	world.rebuild_keys(_dirty.keys())
-	_dirty.clear()
+	world.edit(get_display_name(), _cells)
+	_cells = {}
 
 ## Integer disk of (x,z) offsets within `radius`, for brush-style tools.
 func _disk(radius: int) -> Array:

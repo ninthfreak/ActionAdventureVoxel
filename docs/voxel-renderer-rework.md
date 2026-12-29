@@ -58,6 +58,10 @@ Instruction for Claude Code working in `ActionAdventureVoxel`.
 >   god tools). Where the retired shapes are used is listed.
 > - **Saves (section 2.3)** also carry `gen_version` and `params_hash`; today an
 >   unknown name loads silently as air.
+> - **Saves are no longer JSON** (2026-12-29, `voxel_save.gd`): the same v2
+>   dictionary, written with `store_var` into a compressed file, its chunks as
+>   bytes by `Vector3i`. Keep that for v3: section 2.3's fields, not its JSON and
+>   base64. The v2 loader has to take both, which `VoxelSave.read` already does.
 > - **Precision (section 6.4).** The largest map the generator makes is 512
 >   blocks across (about +/-256 m), well inside +/-2000 m.
 

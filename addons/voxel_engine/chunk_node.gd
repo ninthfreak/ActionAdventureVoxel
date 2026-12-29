@@ -62,11 +62,13 @@ func _exposed_blocks() -> Dictionary:
 
 func _draw_blocks(id: int, rot: int, positions: PackedVector3Array) -> void:
 	var mesh := BlockRegistry.get_mesh(id)
-	if not mesh:
-		return
-	# every block of a group turns the same way, so only its place changes from one
-	# to the next. MultiMesh.buffer holds each transform as three rows of four.
-	var t := Orientations.block_transform(rot, Vector3.ZERO)
+	if mesh:
+		_draw_many(mesh, Orientations.block_transform(rot, Vector3.ZERO), positions)
+
+## The same mesh at each position, all turned and moved by `t` first. Only the place
+## changes from one to the next. MultiMesh.buffer holds each transform as three rows
+## of four.
+func _draw_many(mesh: Mesh, t: Transform3D, positions: PackedVector3Array) -> MultiMeshInstance3D:
 	var one := PackedFloat32Array([
 		t.basis.x.x, t.basis.y.x, t.basis.z.x, 0.0,
 		t.basis.x.y, t.basis.y.y, t.basis.z.y, 0.0,
@@ -87,6 +89,7 @@ func _draw_blocks(id: int, rot: int, positions: PackedVector3Array) -> void:
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	add_child(mmi)
+	return mmi
 
 func _collide_blocks(id: int, rot: int, positions: PackedVector3Array) -> void:
 	var shape := BlockRegistry.get_collision_shape(id)
@@ -103,6 +106,32 @@ func _collide_blocks(id: int, rot: int, positions: PackedVector3Array) -> void:
 	var shape_rid := shape.get_rid()                 # BlockRegistry keeps the shape for good
 	for pos in positions:
 		PhysicsServer3D.body_add_shape(_body, shape_rid, Transform3D(t.basis, t.origin + pos))
+	# Debug > Visible Collision Shapes draws collision nodes, and these are not
+	# nodes: drawn here instead, with the lines and the color Godot would use
+	if (Engine.get_main_loop() as SceneTree).debug_collisions_hint:
+		_draw_many(_outline_of(shape), t, positions).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+static var _outlines := {}                           ## Shape3D -> its lines (_outline_of)
+
+static func _outline_of(shape: Shape3D) -> Mesh:
+	if not _outlines.has(shape):
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.albedo_color = ProjectSettings.get_setting("debug/shapes/collision/shape_color")
+		var points := PackedVector3Array()
+		var drawn := shape.get_debug_mesh()          # its lines, then its faces, filled
+		for i in drawn.get_surface_count():
+			if drawn.surface_get_primitive_type(i) == Mesh.PRIMITIVE_LINES:
+				points.append_array(drawn.surface_get_arrays(i)[Mesh.ARRAY_VERTEX])
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = points
+		var lines := ArrayMesh.new()
+		lines.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arrays)
+		lines.surface_set_material(0, material)
+		_outlines[shape] = lines
+	return _outlines[shape]
 
 ## Put the body where this node is, in the world this node is in.
 func _place_body() -> void:

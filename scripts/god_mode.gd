@@ -137,11 +137,7 @@ func _build_ui() -> void:
 	_panel.offset_top = 44.0
 	_panel.offset_right = 236.0
 	_panel.offset_bottom = -8.0
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.11, 0.12, 0.14, 0.92)
-	style.set_corner_radius_all(6)
-	style.set_content_margin_all(10.0)
-	_panel.add_theme_stylebox_override("panel", style)
+	_panel.theme_type_variation = "GodPanel"
 	_layer.add_child(_panel)
 
 	var scroll := ScrollContainer.new()
@@ -155,7 +151,7 @@ func _build_ui() -> void:
 
 	var title := Label.new()
 	title.text = "GOD MODE"
-	title.add_theme_font_size_override("font_size", 16)
+	title.theme_type_variation = "Title"
 	vbox.add_child(title)
 
 	for i in _tools.size():
@@ -172,19 +168,17 @@ func _build_ui() -> void:
 
 	var opt_title := Label.new()
 	opt_title.text = "Options"
-	opt_title.add_theme_font_size_override("font_size", 13)
+	opt_title.theme_type_variation = "OptionsTitle"
 	vbox.add_child(opt_title)
 
 	_options = VBoxContainer.new()
-	_options.add_theme_constant_override("separation", 4)
 	vbox.add_child(_options)
 
 	vbox.add_child(HSeparator.new())
 
 	_help = Label.new()
 	_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_help.add_theme_font_size_override("font_size", 11)
-	_help.add_theme_color_override("font_color", Color(0.7, 0.72, 0.75))
+	_help.theme_type_variation = "GodHelp"
 	vbox.add_child(_help)
 
 	_build_floor_slider()
@@ -202,11 +196,7 @@ func _build_floor_slider() -> void:
 	side.offset_right = -8.0
 	side.offset_top = 44.0
 	side.offset_bottom = -8.0
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.11, 0.12, 0.14, 0.92)
-	style.set_corner_radius_all(6)
-	style.set_content_margin_all(10.0)
-	side.add_theme_stylebox_override("panel", style)
+	side.theme_type_variation = "GodPanel"
 	_layer.add_child(side)
 
 	var vbox := VBoxContainer.new()
@@ -215,13 +205,13 @@ func _build_floor_slider() -> void:
 
 	var title := Label.new()
 	title.text = "Floor"
-	title.add_theme_font_size_override("font_size", 12)
+	title.theme_type_variation = "SmallTitle"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(title)
 
 	_floor_label = Label.new()
 	_floor_label.text = "All"
-	_floor_label.add_theme_font_size_override("font_size", 16)
+	_floor_label.theme_type_variation = "Title"
 	_floor_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(_floor_label)
 
@@ -240,8 +230,7 @@ func _build_floor_slider() -> void:
 
 	var hint := Label.new()
 	hint.text = "PgUp\nPgDn"
-	hint.add_theme_font_size_override("font_size", 10)
-	hint.add_theme_color_override("font_color", Color(0.6, 0.62, 0.66))
+	hint.theme_type_variation = "Hint"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(hint)
 
