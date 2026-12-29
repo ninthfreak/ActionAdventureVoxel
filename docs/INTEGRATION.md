@@ -11,7 +11,7 @@ part of this (owner, 2026-12-28). This is the phased plan for adopting them, and
 | Phase | What it does | Status |
 |---|---|---|
 | 0 | Get ready: Godot 4.7, ownership written down | **Done** |
-| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Steps 1 to 4 done** (2026-12-29): the game draws `shapes/` and `materials/`, the old blocks are gone, and shape and material are picked apart. Step 5 is next. Its content is in: `shapes/` and `materials/`, exported from the editor |
+| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Steps 1 to 5 done** (2026-12-29): the game draws `shapes/` and `materials/`, the old blocks are gone, shape and material are picked apart, and the map generator names them so. Step 6, the last, is next. Its content is in: `shapes/` and `materials/`, exported from the editor |
 | 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `0c648f2`) |
 | 3 | New animation clips | **Done, in VoxelCharacterMaker** (`c5617c7`) |
 | 4 | Cleanup | **Optional, not started** |
@@ -123,7 +123,7 @@ are steps of phase 1.)
    paint modes (both, material only, shape only), a text label on every entry.
    **Done 2026-12-29**, see "Step 4" below.
 5. **Map generator.** The `legacy()` shim first, an identical map, then explicit
-   constants.
+   constants. **Done 2026-12-29**, see "Step 5" below.
 6. **Repetition breaking and tuning.** Per-block hash jitter; tune each
    material by eye.
 
@@ -217,10 +217,18 @@ and `ShapeRegistry` and `MaterialRegistry` replace `BlockRegistry`. Collision co
   wall. Before, it only ever reached the top block of each column. Checked by
   `tools/paint_test.gd` (headless).
 
+### Step 5: the map generator (2026-12-29)
+
+`map_generator.gd` names every block by its shape and its material
+(`Blocks.of("cube", "grass")`); step 2 had already put the old names through a stand-in.
+The maps are the same, block for block and turn for turn: ten seeds, which between them
+have every building style, both kinds of roof and both trees. So `GEN_VERSION` stays.
+The old names are left only in `old_blocks.gd`, for opening maps saved before the rework.
+
 ### Decided
 
-- **Stand-ins for the retired shapes** (owner, 2026-12-29), in old maps and in the
-  generator (`old_blocks.gd`): `stairs-2` is `stairs-4`, and `opening` is an empty
+- **Stand-ins for the retired shapes** (owner, 2026-12-29), in old maps
+  (`old_blocks.gd`) and in the generator: `stairs-2` is `stairs-4`, and `opening` is an empty
   cell, so windows are holes.
 
 - **`opening` and `stairs-2` were retired on purpose** (owner, 2026-12). Remove

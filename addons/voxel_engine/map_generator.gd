@@ -1,7 +1,6 @@
 class_name MapGenerator
 extends RefCounted
-## Procedurally builds a world from a MapGenParams naming blocks as the
-## v1 library did ("material.shape", see OldBlocks): rolling terrain with snow caps and
+## Procedurally builds a world from a MapGenParams: rolling terrain with snow caps and
 ## muddy banks, a lake and river, a road-grid town with varied masonry
 ## buildings (real gable roofs, south-facing doors), a plaza with a fountain,
 ## proper multi-block trees, and scattered ore boulders.
@@ -10,7 +9,6 @@ extends RefCounted
 ##   ramps/stairs rise toward: rot 0 = +X (east), 1 = -Z (north),
 ##                             2 = -X (west),     3 = +Z (south)
 ##   gable ridge runs:         rot 0 = along Z,   1 = along X
-##   opening pierces through:  rot 0 = along Z,   1 = along X
 ## South is +Z (screen-down at the default camera).
 
 const GEN_VERSION := 7
@@ -20,21 +18,21 @@ const RISE_N := 1
 const RISE_W := 2
 const RISE_S := 3
 
-## Building material families. Roofs: "gable"/"ramp" build pitched roofs,
-## a null ramp forces a flat roof.
+## Building styles, each part a shape and a material. A style with no "window" leaves
+## them open; one with no "ramp" always has a flat roof.
 const WALL_SETS := [
-	{"wall": "brick.cube", "corner": "brick.cross", "window": "brick.opening",
-	 "ramp": "slate.ramp", "gable": "slate.gable", "flat_chance": 0.2},
-	{"wall": "brick-yellow.cube", "corner": "brick-yellow.cross", "window": "brick-yellow.opening",
-	 "ramp": "slate.ramp", "gable": "slate.gable", "flat_chance": 0.2},
-	{"wall": "brick-grey.cube", "corner": "brick-grey.chamfered", "window": "brick-grey.opening",
-	 "ramp": "slate.ramp", "gable": "slate.gable", "flat_chance": 0.3},
-	{"wall": "stone-block.cube", "corner": "stone-block.cross", "window": "stone-block.opening",
-	 "ramp": "wood.ramp", "gable": "wood.gable", "flat_chance": 0.15},
-	{"wall": "concrete-block.cube", "corner": "concrete-block.chamfered", "window": "concrete-block.opening",
-	 "ramp": "concrete.ramp", "gable": "wood.gable", "flat_chance": 0.7},
-	{"wall": "steel-corrugated.cube", "corner": "steel.cross", "window": "steel.cube",
-	 "ramp": "", "gable": "steel-corrugated.gable", "flat_chance": 1.0},
+	{"wall": ["cube", "brick"], "corner": ["cross", "brick"],
+	 "ramp": ["ramp", "slate"], "gable": ["gable", "slate"], "flat_chance": 0.2},
+	{"wall": ["cube", "brick-yellow"], "corner": ["cross", "brick-yellow"],
+	 "ramp": ["ramp", "slate"], "gable": ["gable", "slate"], "flat_chance": 0.2},
+	{"wall": ["cube", "brick-gray"], "corner": ["chamfered", "brick-gray"],
+	 "ramp": ["ramp", "slate"], "gable": ["gable", "slate"], "flat_chance": 0.3},
+	{"wall": ["cube", "stone-block"], "corner": ["cross", "stone-block"],
+	 "ramp": ["ramp", "wood"], "gable": ["gable", "wood"], "flat_chance": 0.15},
+	{"wall": ["cube", "concrete-block"], "corner": ["chamfered", "concrete-block"],
+	 "ramp": ["ramp", "concrete"], "gable": ["gable", "wood"], "flat_chance": 0.7},
+	{"wall": ["cube", "steel-corrugated"], "corner": ["cross", "steel"], "window": ["cube", "steel"],
+	 "flat_roof": ["panel", "steel-corrugated"]},
 ]
 
 var p: MapGenParams
@@ -68,9 +66,9 @@ func _run(world: Node) -> void:
 	_emit_trees(world)
 	world.rebuild_all()
 
-## A block by its old name: until step 5 of the block rework (OldBlocks).
-func _id(block_name: String) -> Vector2i:
-	return OldBlocks.of(block_name)
+## The block a building style has for a part; air if it has none.
+func _part(style: Dictionary, part: String) -> Vector2i:
+	return Blocks.of(style[part][0], style[part][1]) if style.has(part) else Blocks.AIR
 
 func _compute_road_lines() -> void:
 	road_lines.clear()
@@ -135,15 +133,15 @@ func _carve_river() -> void:
 				_heights[_idx(x, z)] = mini(_get_h(x, z), -1)
 
 func _mark_surfaces() -> void:
-	var grass := _id("grass.cube")
-	var sand := _id("sand.cube")
-	var mud := _id("mud.cube")
-	var snow := _id("snow.cube")
-	var asphalt := _id("asphalt.cube")
-	var walkway := _id("concrete.cube")
-	var gravel := _id("gravel.cube")
-	var stone_block := _id("stone-block.cube")
-	var water := _id("water.cube")
+	var grass := Blocks.of("cube", "grass")
+	var sand := Blocks.of("cube", "sand")
+	var mud := Blocks.of("cube", "mud")
+	var snow := Blocks.of("cube", "snow")
+	var asphalt := Blocks.of("cube", "asphalt")
+	var walkway := Blocks.of("cube", "concrete")
+	var gravel := Blocks.of("cube", "gravel")
+	var stone_block := Blocks.of("cube", "stone-block")
+	var water := Blocks.of("cube", "water")
 
 	for z in range(-half, half):
 		for x in range(-half, half):
@@ -192,8 +190,8 @@ func _near_water(x: int, z: int, dist: int) -> bool:
 	return false
 
 func _emit_terrain(world: Node) -> void:
-	var dirt := _id("dirt.cube")
-	var water := _id("water.cube")
+	var dirt := Blocks.of("cube", "dirt")
+	var water := Blocks.of("cube", "water")
 	for z in range(-half, half):
 		for x in range(-half, half):
 			var h := _get_h(x, z)
@@ -214,8 +212,8 @@ func _emit_terrain(world: Node) -> void:
 func _emit_road_ramps(world: Node) -> void:
 	if not p.town_enabled:
 		return
-	var ramp := _id("stone.ramp")
-	var gravel := _id("gravel.cube")
+	var ramp := Blocks.of("ramp", "stone")
+	var gravel := Blocks.of("cube", "gravel")
 	for z in range(-half, half):
 		for x in range(-half, half):
 			if _tops[_idx(x, z)] != gravel:
@@ -274,10 +272,10 @@ func _place_building(world: Node, x0: int, z0: int, w: int, d: int, floors: int,
 	# upper storeys need room for a staircase run (Floors.HEIGHT steps) + landing
 	if w < 8 or d < 6:
 		floors = 1
-	var wall := _id(ws["wall"])
-	var corner := _id(ws["corner"])
-	var window := _id(ws["window"])
-	var floor_block := _id("oak-plank.cube")
+	var wall := _part(ws, "wall")
+	var corner := _part(ws, "corner")
+	var window := _part(ws, "window")
+	var floor_block := Blocks.of("cube", "oak-plank")
 	var wall_top := floors * Floors.HEIGHT
 	var door_x := x0 + w / 2
 	var south_z := z0 + d - 1
@@ -293,7 +291,7 @@ func _place_building(world: Node, x0: int, z0: int, w: int, d: int, floors: int,
 				world.set_block_no_rebuild(gx, -1, gz, floor_block)  # wood interior floor
 				continue
 			var is_corner := (gx == x0 or gx == x0 + w - 1) and (gz == z0 or gz == south_z)
-			# window openings pierce along the wall's thin axis
+			# a window's block faces along the wall's thin axis
 			var window_rot := 0 if (gz == z0 or gz == south_z) else 1
 			for y in range(0, wall_top):
 				# door: 1 wide, 2 tall, centered on the SOUTH wall
@@ -310,8 +308,7 @@ func _place_building(world: Node, x0: int, z0: int, w: int, d: int, floors: int,
 
 	_place_interior_floors(world, x0, z0, w, d, floors)
 
-	var ramp_name: String = ws["ramp"]
-	var flat: bool = ramp_name.is_empty() or _rng.randf() < float(ws["flat_chance"])
+	var flat: bool = not ws.has("ramp") or _rng.randf() < float(ws["flat_chance"])
 	if flat:
 		_flat_roof(world, x0, z0, w, d, wall_top, ws)
 	else:
@@ -338,8 +335,8 @@ func _stair_run(f: int, x0: int, z0: int, w: int, d: int) -> Array:
 func _place_interior_floors(world: Node, x0: int, z0: int, w: int, d: int, floors: int) -> void:
 	if floors < 2:
 		return
-	var deck := _id("oak-plank.cube")
-	var stair := _id("wood.stairs-2")
+	var deck := Blocks.of("cube", "oak-plank")
+	var stair := Blocks.of("stairs-4", "wood")
 
 	for f in range(1, floors):
 		# deck under storey f, with a stairwell hole above the run below
@@ -363,10 +360,8 @@ func _place_interior_floors(world: Node, x0: int, z0: int, w: int, d: int, floor
 			world.set_block_no_rebuild(cx, cy, cz, stair, cell["rot"])
 
 func _flat_roof(world: Node, x0: int, z0: int, w: int, d: int, wall_top: int, ws: Dictionary) -> void:
-	var deck := _id("concrete.slab-half")
-	if ws["wall"] == "steel-corrugated.cube":
-		deck = _id("steel-corrugated.panel")
-	var parapet := _id(ws["wall"])
+	var deck := _part(ws, "flat_roof") if ws.has("flat_roof") else Blocks.of("slab-half", "concrete")
+	var parapet := _part(ws, "wall")
 	for gz in range(z0, z0 + d):
 		for gx in range(x0, x0 + w):
 			var on_perim := gx == x0 or gx == x0 + w - 1 or gz == z0 or gz == z0 + d - 1
@@ -374,9 +369,9 @@ func _flat_roof(world: Node, x0: int, z0: int, w: int, d: int, wall_top: int, ws
 
 ## Pitched roof from ramp pieces meeting at a gable ridge along the long axis.
 func _gable_roof(world: Node, x0: int, z0: int, w: int, d: int, wall_top: int, ws: Dictionary) -> void:
-	var ramp := _id(ws["ramp"])
-	var gable := _id(ws["gable"])
-	var fill := _id(ws["wall"])
+	var ramp := _part(ws, "ramp")
+	var gable := _part(ws, "gable")
+	var fill := _part(ws, "wall")
 	var ridge_along_x := w >= d
 	var short_len := d if ridge_along_x else w
 
@@ -399,11 +394,11 @@ func _gable_roof(world: Node, x0: int, z0: int, w: int, d: int, wall_top: int, w
 				world.set_block_no_rebuild(gx, wall_top + dist, gz, ramp, rise)
 
 func _emit_plaza(world: Node, x0: int, z0: int, w: int, d: int) -> void:
-	var paving := _id("stone-block.cube")
-	var rim := _id("stone-block.cube")
-	var water := _id("water.cube")
-	var pole := _id("steel.octagon-half")
-	var bench := _id("wood.slab-quarter")
+	var paving := Blocks.of("cube", "stone-block")
+	var rim := Blocks.of("cube", "stone-block")
+	var water := Blocks.of("cube", "water")
+	var pole := Blocks.of("octagon-half", "steel")
+	var bench := Blocks.of("slab-quarter", "wood")
 
 	for gz in range(z0, z0 + d):
 		for gx in range(x0, x0 + w):
@@ -432,7 +427,7 @@ func _emit_plaza(world: Node, x0: int, z0: int, w: int, d: int) -> void:
 			world.set_block_no_rebuild(pole_corner.x, y, pole_corner.y, pole)
 
 func _emit_lamps(world: Node) -> void:
-	var pole := _id("steel.octagon-half")
+	var pole := Blocks.of("octagon-half", "steel")
 	for lx: int in road_lines:
 		for lz: int in road_lines:
 			for corner: Vector2i in [
@@ -447,10 +442,10 @@ func _emit_lamps(world: Node) -> void:
 
 ## Rare mineral-flecked boulders on the open hills.
 func _emit_boulders(world: Node) -> void:
-	var grass := _id("grass.cube")
+	var grass := Blocks.of("cube", "grass")
 	var ores: Array[Vector2i] = [
-		_id("stone-flecked-coal.cube"), _id("stone-flecked-iron.cube"),
-		_id("stone-flecked-copper.cube"), _id("stone-flecked-gold.cube"),
+		Blocks.of("cube", "stone-flecked-coal"), Blocks.of("cube", "stone-flecked-iron"),
+		Blocks.of("cube", "stone-flecked-copper"), Blocks.of("cube", "stone-flecked-gold"),
 	]
 	for z in range(-half, half):
 		for x in range(-half, half):
@@ -465,7 +460,7 @@ func _emit_boulders(world: Node) -> void:
 				_occupied[Vector2i(x, z)] = true
 
 func _emit_trees(world: Node) -> void:
-	var grass := _id("grass.cube")
+	var grass := Blocks.of("cube", "grass")
 	var cluster := FastNoiseLite.new()
 	cluster.seed = p.world_seed + 3
 	cluster.frequency = 0.04
@@ -493,8 +488,8 @@ func _emit_trees(world: Node) -> void:
 
 ## Oak: octagon trunk, 3x3x2 leaf crown plus a cross on top.
 func _place_oak(world: Node, x: int, z: int, h: int) -> void:
-	var trunk := _id("oak.octagon")
-	var leaves := _id("leaves.cube")
+	var trunk := Blocks.of("octagon-full", "wood")
+	var leaves := Blocks.of("cube", "leaves")
 	var trunk_h := 3 + absi(x * 13 + z * 29) % 2
 	for y in range(h, h + trunk_h):
 		world.set_block_no_rebuild(x, y, z, trunk)
@@ -511,8 +506,8 @@ func _place_oak(world: Node, x: int, z: int, h: int) -> void:
 
 ## Birch: slim half-octagon trunk with a small crown.
 func _place_birch(world: Node, x: int, z: int, h: int) -> void:
-	var trunk := _id("birch.octagon-half")
-	var leaves := _id("leaves.cube")
+	var trunk := Blocks.of("octagon-half", "wood")
+	var leaves := Blocks.of("cube", "leaves")
 	var trunk_h := 3
 	for y in range(h, h + trunk_h):
 		world.set_block_no_rebuild(x, y, z, trunk)
