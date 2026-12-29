@@ -61,6 +61,7 @@ var _floor_y := 0.0
 ## (walls, step-ups and slopes included), smoothed over a few frames: what
 ## walk and run play at
 var _ground_speed := 0.0
+var _lean: RunLean
 var _cutaway := 0.0
 var _water_reveal := 0.0
 var _voxel_world: Node
@@ -326,6 +327,7 @@ func _update_animation(delta: float, jumped: bool) -> void:
 		if not _landing:
 			_play(_ground_clip(), 0.2)
 	_character.animator.speed = _clip_speed(_clip)
+	_lean_forward(delta)
 
 ## Which clip by how fast the player is going (move_and_slide has already taken
 ## out what a wall blocks); how fast it plays is _clip_speed's.
@@ -345,7 +347,24 @@ func _clip_speed(clip: String) -> float:
 	var dist := _character.cycle_distance(clip)
 	if dist <= 0.0:
 		return 1.0
-	return _ground_speed * float(Animations.clip(clip)["length"]) / dist
+	var stepped := 1.0 - movement.run_slide / 100.0 * _run_share()
+	return _ground_speed * stepped * float(Animations.clip(clip)["length"]) / dist
+
+## How far between the walk speed (0) and the run speed (1) the player really goes.
+func _run_share() -> float:
+	if movement.run_speed <= movement.walk_speed:
+		return 0.0
+	return clampf(inverse_lerp(movement.walk_speed, movement.run_speed, _ground_speed), 0.0, 1.0)
+
+## The body leans into a run, and comes upright in the air, landing or slowing down.
+func _lean_forward(delta: float) -> void:
+	if not is_instance_valid(_lean):                 # none yet, or it went with a skeleton made again
+		_lean = RunLean.new()
+		_lean.name = "RunLean"
+		_character.rig.skeleton.add_child(_lean)
+		_character.rig.skeleton.move_child(_lean, 0)
+	var target := deg_to_rad(movement.run_lean) * _run_share() if _clip == _clips.run else 0.0
+	_lean.lean = lerpf(_lean.lean, target, clampf(delta * 10.0, 0.0, 1.0))
 
 ## For the Movement panel: how fast the player really goes, and how many times a second its
 ## legs go through a whole stride, left and right.

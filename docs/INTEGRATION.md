@@ -418,6 +418,14 @@ After a copy, let Godot see new classes: open the editor once, or
 - **Shading** is the character system's own shader, as it is. It takes the
   world's light since `07f976b`.
 
+**Faster without hurried legs (2026-12-29).** The owner found 1 and 2.5 m/s the only
+speeds that looked right, and too slow to play. The game now walks at 2 m/s and runs
+at 5. The walk and run clips take strides 60% longer (a setting of the clip, on
+VoxelCharacterMaker's Animations tab). In a run the game adds a forward lean from the
+waist (`scripts/run_lean.gd`, a Godot `SkeletonModifier3D`: the feet stay where the clip
+has them) and lets the feet slide 15% of the way. Both have a slider in the Movement
+panel. Past about 6 m/s the legs hurry again; that wants a recorded sprint.
+
 Kept as it was: movement and acceleration, `floor_max_angle`/`floor_snap_length`,
 the `_try_step_up` ledge climb, first/third-person switching, the cutaway and
 water-reveal globals, and `walk_speed`/`run_speed`. (Speeds, turning and the jump are in
