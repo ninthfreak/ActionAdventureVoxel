@@ -46,11 +46,10 @@ func on_primary(hit: Dictionary) -> void:
 	if hit.is_empty():
 		return
 	var c: Vector3 = hit["position"] - hit["normal"] * 0.5
-	var cx := floori(c.x)
-	var cz := floori(c.z)
+	var middle := Orientations.cell_at(c)
 	for off: Vector2i in _disk(_radius):
-		var x := cx + off.x
-		var z := cz + off.y
+		var x := middle.x + off.x
+		var z := middle.z + off.y
 		var top: int = world.surface_y(x, z)
 		if top == world.NO_SURFACE:
 			continue

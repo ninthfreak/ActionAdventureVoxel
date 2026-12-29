@@ -13,7 +13,7 @@ func get_help() -> String:
 func build_options(container: VBoxContainer) -> void:
 	var note := Label.new()
 	note.text = "Not implemented yet.\nFramework placeholder."
-	note.add_theme_color_override("font_color", Color(0.8, 0.8, 0.8))
+	note.theme_type_variation = "Note"
 	container.add_child(note)
 
 func on_primary(_hit: Dictionary) -> void:

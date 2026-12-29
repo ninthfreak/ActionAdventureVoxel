@@ -16,12 +16,17 @@ signal map_changed(display_name: String)
 ## the menu bar responds by opening its Save As dialog.
 signal save_as_requested
 
+## What Undo and Redo go through (Godot's UndoRedo): the edits made in Build and God
+## mode (edit, regenerate). New and Open start it afresh, and it keeps the last 500.
+var history := UndoRedo.new()
+
 var _chunks: Dictionary = {}
 var _chunk_nodes: Dictionary = {}
 
 func _ready() -> void:
 	if Engine.is_editor_hint():
 		return
+	history.max_steps = 500
 	var params := _get_params()
 	var err := VoxelSave.load_world(self, SAVE_PATH)
 	var up_to_date := err == OK \
@@ -43,7 +48,7 @@ func clear_world() -> void:
 	for ck in _chunk_nodes:
 		_chunk_nodes[ck].queue_free()
 	_chunk_nodes.clear()
-	_chunks.clear()
+	_chunks = {}                                     # a new one: the history may hold the old (regenerate)
 
 func display_name() -> String:
 	if current_path.is_empty():
@@ -54,6 +59,7 @@ func display_name() -> String:
 
 ## Blank buildable canvas: a flat grass platform centered on the origin.
 func new_map(half_extent: int = 24) -> void:
+	history.clear_history()
 	clear_world()
 	var grass := BlockRegistry.get_id("grass.cube")
 	var dirt := BlockRegistry.get_id("dirt.cube")
@@ -68,24 +74,19 @@ func new_map(half_extent: int = 24) -> void:
 	map_changed.emit(display_name())
 
 func load_map(path: String) -> Error:
-	# validate the file BEFORE destroying the current world, so a corrupt or
-	# missing map leaves the open one untouched
+	# read the file BEFORE destroying the current world, so a corrupt or missing
+	# map leaves the open one untouched
 	if not FileAccess.file_exists(path):
 		return ERR_FILE_NOT_FOUND
-	var f := FileAccess.open(path, FileAccess.READ)
-	if not f:
-		return FileAccess.get_open_error()
-	var json := JSON.new()
-	var parse_err := json.parse(f.get_as_text())
-	f.close()
-	if parse_err != OK or not (json.data is Dictionary) or not (json.data as Dictionary).has("chunks"):
+	var save_data := VoxelSave.read(path)
+	if save_data.is_empty():
 		return ERR_PARSE_ERROR
+	history.clear_history()
 	clear_world()
-	var err := VoxelSave.load_world(self, path)
-	if err == OK:
-		current_path = path
-		map_changed.emit(display_name())
-	return err
+	VoxelSave.put_in(self, save_data)
+	current_path = path
+	map_changed.emit(display_name())
+	return OK
 
 ## Save to the current path; returns false if there is no path yet (Save As).
 func save_current() -> bool:
@@ -110,6 +111,57 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not save_current():
 			save_as_requested.emit()  # untitled — menu bar opens Save As
 		get_viewport().set_input_as_handled()
+
+# --- Edits that Undo takes back -----------------------------------------------
+
+## Change blocks as one step of the history. `cells`: Vector3i -> Vector2i(id, rot).
+func edit(step_name: String, cells: Dictionary) -> void:
+	var before := {}
+	var after := {}
+	for at: Vector3i in cells:
+		var was := Vector2i(get_block(at.x, at.y, at.z), get_rot(at.x, at.y, at.z))
+		if was != cells[at]:
+			before[at] = was
+			after[at] = cells[at]
+	if after.is_empty():
+		return
+	history.create_action(step_name)
+	history.add_do_method(_put_cells.bind(after))
+	history.add_undo_method(_put_cells.bind(before))
+	history.commit_action()
+
+func _put_cells(cells: Dictionary) -> void:
+	var touched := {}
+	for at: Vector3i in cells:
+		var block: Vector2i = cells[at]
+		set_block_no_rebuild(at.x, at.y, at.z, block.x, block.y)
+		touched[_world_to_chunk_key(at.x, at.y, at.z)] = true
+	rebuild_keys(touched.keys())
+
+## The whole world made again from a seed, as one step of the history. The world it
+## replaces is kept as it is, not copied: steps are taken back in order, so by the
+## time this one is, that world is again what it was here.
+func regenerate(world_seed: int) -> void:
+	var params := _get_params()
+	var old_chunks := _chunks
+	var old_seed := params.world_seed
+	params.world_seed = world_seed
+	clear_world()
+	MapGenerator.generate(self, params)
+	history.create_action("Regenerate World")
+	history.add_do_method(_put_world.bind(_chunks, world_seed))
+	history.add_undo_method(_put_world.bind(old_chunks, old_seed))
+	history.commit_action(false)                     # done already
+
+func _put_world(chunks: Dictionary, world_seed: int) -> void:
+	_get_params().world_seed = world_seed            # a save says which seed made it
+	clear_world()
+	_chunks = chunks
+	rebuild_all()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		history.free()
 
 # --- Tool helpers (God mode) --------------------------------------------------
 

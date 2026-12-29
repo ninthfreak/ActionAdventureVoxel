@@ -1,0 +1,125 @@
+[gd_resource type="Theme" format=3]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_denks"]
+content_margin_left = 12.0
+content_margin_top = 12.0
+content_margin_right = 12.0
+content_margin_bottom = 12.0
+bg_color = Color(0.1, 0.11, 0.13, 0.95)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_rqugq"]
+content_margin_left = 12.0
+content_margin_top = 8.0
+content_margin_right = 12.0
+content_margin_bottom = 8.0
+bg_color = Color(0.15, 0.15, 0.15, 0.85)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_jf26r"]
+content_margin_left = 10.0
+content_margin_top = 10.0
+content_margin_right = 10.0
+content_margin_bottom = 10.0
+bg_color = Color(0.11, 0.12, 0.14, 0.92)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_6lx7k"]
+content_margin_left = 12.0
+content_margin_top = 12.0
+content_margin_right = 12.0
+content_margin_bottom = 12.0
+bg_color = Color(0.1, 0.11, 0.13, 0.9)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_iqtc0"]
+content_margin_left = 4.0
+content_margin_top = 4.0
+content_margin_right = 4.0
+content_margin_bottom = 4.0
+bg_color = Color(0.09, 0.1, 0.12, 0.96)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_7any1"]
+content_margin_left = 14.0
+content_margin_top = 10.0
+content_margin_right = 14.0
+content_margin_bottom = 10.0
+bg_color = Color(0.1, 0.1, 0.1, 0.78)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[resource]
+BlockButton/base_type = &"Button"
+BlockButton/font_sizes/font_size = 11
+BlockName/base_type = &"Label"
+BlockName/colors/font_color = Color(1, 1, 1, 1)
+BlockName/font_sizes/font_size = 13
+BlocksPanel/base_type = &"PanelContainer"
+BlocksPanel/styles/panel = SubResource("StyleBoxFlat_denks")
+BuildHelp/base_type = &"Label"
+BuildHelp/colors/font_color = Color(0.7, 0.7, 0.7, 1)
+BuildHelp/font_sizes/font_size = 11
+BuildPanel/base_type = &"PanelContainer"
+BuildPanel/styles/panel = SubResource("StyleBoxFlat_rqugq")
+Choice/base_type = &"Label"
+Choice/colors/font_color = Color(0.65, 0.68, 0.72, 1)
+Choice/font_sizes/font_size = 14
+ChoiceNow/base_type = &"Label"
+ChoiceNow/colors/font_color = Color(1, 0.9, 0.3, 1)
+ChoiceNow/font_sizes/font_size = 14
+DeleteButton/base_type = &"Button"
+DeleteButton/colors/font_color = Color(1, 0.55, 0.5, 1)
+DeleteName/base_type = &"Label"
+DeleteName/colors/font_color = Color(1, 0.55, 0.5, 1)
+DeleteName/font_sizes/font_size = 13
+GodHelp/base_type = &"Label"
+GodHelp/colors/font_color = Color(0.7, 0.72, 0.75, 1)
+GodHelp/font_sizes/font_size = 11
+GodPanel/base_type = &"PanelContainer"
+GodPanel/styles/panel = SubResource("StyleBoxFlat_jf26r")
+GridHeading/base_type = &"Label"
+GridHeading/font_sizes/font_size = 11
+GroupTitle/base_type = &"Label"
+GroupTitle/font_sizes/font_size = 14
+Hint/base_type = &"Label"
+Hint/colors/font_color = Color(0.6, 0.62, 0.66, 1)
+Hint/font_sizes/font_size = 10
+HoldMenuPanel/base_type = &"PanelContainer"
+HoldMenuPanel/styles/panel = SubResource("StyleBoxFlat_6lx7k")
+MapName/base_type = &"Label"
+MapName/colors/font_color = Color(0.8, 0.85, 0.95, 1)
+MenuBarPanel/base_type = &"PanelContainer"
+MenuBarPanel/styles/panel = SubResource("StyleBoxFlat_iqtc0")
+Note/base_type = &"Label"
+Note/colors/font_color = Color(0.8, 0.8, 0.8, 1)
+OptionsTitle/base_type = &"Label"
+OptionsTitle/font_sizes/font_size = 13
+PanelTitle/base_type = &"Label"
+PanelTitle/font_sizes/font_size = 15
+PanelTitleGold/base_type = &"Label"
+PanelTitleGold/colors/font_color = Color(1, 0.9, 0.3, 1)
+PanelTitleGold/font_sizes/font_size = 15
+SmallTitle/base_type = &"Label"
+SmallTitle/font_sizes/font_size = 12
+Status/base_type = &"Label"
+Status/colors/font_color = Color(0.75, 0.85, 1, 1)
+Title/base_type = &"Label"
+Title/font_sizes/font_size = 16
+TunerPanel/base_type = &"PanelContainer"
+TunerPanel/styles/panel = SubResource("StyleBoxFlat_7any1")
+Warning/base_type = &"Label"
+Warning/colors/font_color = Color(1, 0.8, 0.6, 1)

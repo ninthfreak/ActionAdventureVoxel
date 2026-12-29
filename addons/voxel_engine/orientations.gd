@@ -40,6 +40,11 @@ static func block_transform(rot: int, pos: Vector3) -> Transform3D:
 	var center := Vector3(0.0, 0.5, 0.0)
 	return Transform3D(b, pos + center - b * center)
 
+## The cell a point is in. A cell is named by the middle of its bottom, as above: it
+## reaches half a block to each side of it, and a whole one up.
+static func cell_at(point: Vector3) -> Vector3i:
+	return Vector3i(floori(point.x + 0.5), floori(point.y), floori(point.z + 0.5))
+
 static func _ensure() -> void:
 	if not _bases.is_empty():
 		return

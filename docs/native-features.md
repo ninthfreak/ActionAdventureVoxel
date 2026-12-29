@@ -28,8 +28,8 @@ Checked against the version before: three views the same to the pixel (Explore, 
 see-through cutaway, the whole map from above), 4,000 rays with the same hits, the same
 landings, and blocks placed and deleted in Build mode with real clicks.
 
-One thing is lost: **Debug > Visible Collision Shapes no longer shows the blocks**,
-since Godot draws that from collision nodes.
+**Debug > Visible Collision Shapes** draws from collision nodes, so the chunks draw their
+own blocks' lines when it is on, with the same lines and color (`chunk_node.gd`).
 
 **Motion smoothing** (2026-12-29): physics interpolation is on (`project.godot`). The
 player still moves in 60 physics ticks a second, and Godot draws it between two of them.
@@ -47,18 +47,35 @@ What to know when adding things:
 - **What is put somewhere else at once** (a respawn, a teleport) calls
   `reset_physics_interpolation()` after, or it is drawn on the way there.
 
+**The rest of the game's list** (2026-12-29):
+
+| What | Godot's feature | Result |
+|---|---|---|
+| Undo in Build and God mode | `UndoRedo`, `PopupMenu` shortcuts | Edit menu, Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z. One click is one step, Regenerate World too. 500 steps; New and Open start afresh |
+| Maps | `open_compressed`, `store_var` | 1,994 KB to 36 KB; read in 2 ms, was 39. Old maps still open, and change when saved |
+| Block sounds | `AudioStreamPlayer3D` | From where the block is; as loud as before up to 6 m, then fading |
+| Panels, text sizes and colors | A `Theme` (`ui/theme.tres`) | The same to the pixel. Spacing stays in the code, beside each layout |
+| The block shaders' shared half | `#include` (`cel_blocks.gdshaderinc`) | The same to the pixel |
+| The wall tool's lines | `Geometry2D.bresenham_line` | The same cells in 1,681 lines |
+
+What to know when adding things:
+
+- **A change the player makes goes through `VoxelWorld.edit`**, with every block of the
+  step at once; `set_block` is not undone. A God tool gets this from `_put` and `_flush`.
+- **A look is a type in `ui/theme.tres`**: set `theme_type_variation`, not an override.
+  It opens in Godot's theme editor.
+- **A new map file is not JSON.** A game from before this cannot open one.
+
 ## Not done
+
+Nothing in the game itself. What is left is in VoxelCharacterMaker:
 
 | What | Godot's feature | Measured | Difficulty | Confidence |
 |---|---|---|---|---|
-| Maps saved as JSON with base64 | `FileAccess.open_compressed` and `store_var` | 1,994 KB to 35 KB; reading about 80 ms to 1.5 ms | Low. Fits phase 1's save format v3 (the design, 2.3, has JSON) | High |
-| Each character built from scratch, about 170 ms | Finished meshes saved and loaded as resources | The meshes load in under 1 ms; the rest is untested | Medium, in VoxelCharacterMaker | Medium |
-| No undo in Build or God mode | `UndoRedo` | | Medium | High |
-| Block sounds have no place in the world | `AudioStreamPlayer3D` | | Low | High |
-| 8 panel styles and 61 overrides made in code | A `Theme` | | Low | High |
-| The two block shaders hold the same `light()` | A shader include | | Low; phase 1 rewrites them | High |
-| The wall tool's own line drawing | `Geometry2D.bresenham_line` | | Low | High |
-| Characters ignore the sun and shadows | Godot's lights | | A choice of look, in VoxelCharacterMaker | |
+| Each character built from scratch | One kept as a scene file, or built on another thread | 211 to 226 ms, against 1.5 to load one (its notes) | Medium | Medium |
+| Characters ignore the sun and shadows | Godot's lights | | A choice of look | |
+
+Its own list has three smaller ones (its `docs/NOTES.md`, the audit).
 
 ## Looked at and left alone
 

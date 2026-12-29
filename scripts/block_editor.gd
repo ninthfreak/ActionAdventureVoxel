@@ -40,6 +40,7 @@ var _picker_had_capture := false
 var _picker_layer: CanvasLayer
 var _picker_buttons: Array[Button] = []
 var _up_label: Label
+const BLOCK_MIDDLE := Vector3(0.0, 0.5, 0.0)         ## from the middle of its bottom, which its cell is named by
 const HOLD_THRESHOLD := 0.32
 const SPIN_NAMES := ["0°", "90°", "180°", "270°"]
 
@@ -257,8 +258,8 @@ func _place_block() -> void:
 	if result.is_empty():
 		return
 	var pos := _get_place_position(result)
-	_world.set_block(pos.x, pos.y, pos.z, selected_id, cursor_rot)
-	_sfx.play_place()
+	_world.edit("Place Block", {pos: Vector2i(selected_id, cursor_rot)})
+	_sfx.play_place(Vector3(pos) + BLOCK_MIDDLE)
 
 func _delete_block() -> void:
 	var result := _raycast_cursor()
@@ -266,8 +267,8 @@ func _delete_block() -> void:
 		return
 	var pos := _get_remove_position(result)
 	if _world.get_block(pos.x, pos.y, pos.z) != BlockRegistry.AIR:
-		_world.set_block(pos.x, pos.y, pos.z, BlockRegistry.AIR)
-		_sfx.play_break()
+		_world.edit("Delete Block", {pos: Vector2i(BlockRegistry.AIR, 0)})
+		_sfx.play_break(Vector3(pos) + BLOCK_MIDDLE)
 
 func _raycast_cursor() -> Dictionary:
 	if not _camera:
@@ -291,12 +292,11 @@ func _get_remove_position(result: Dictionary) -> Vector3i:
 	var n: Vector3 = result["normal"]
 	var dir: Vector3 = result.get("dir", -n)
 	var inside := hit + dir * 0.02 - n * 0.03
-	var cell := Vector3i(floori(inside.x), floori(inside.y), floori(inside.z))
+	var cell := Orientations.cell_at(inside)
 	if _world.get_block(cell.x, cell.y, cell.z) != BlockRegistry.AIR:
 		return cell
 	# grazing hit fell just outside — fall back to the half-normal step
-	var fb := hit - n * 0.5
-	return Vector3i(floori(fb.x), floori(fb.y), floori(fb.z))
+	return Orientations.cell_at(hit - n * 0.5)
 
 ## Place into the cell face-adjacent to the hit cell along the dominant
 ## normal axis — guaranteed to be a neighbor, immune to float jitter.
@@ -419,8 +419,7 @@ func _close_copy() -> void:
 func _update_copy_labels() -> void:
 	for i in _copy_labels.size():
 		var current := i == _copy_choice
-		_copy_labels[i].add_theme_color_override("font_color",
-			Color(1.0, 0.9, 0.3) if current else Color(0.65, 0.68, 0.72))
+		_copy_labels[i].theme_type_variation = "ChoiceNow" if current else "Choice"
 		_copy_labels[i].text = ("»  %s  «" if current else "%s") % COPY_OPTIONS[i]
 
 func _build_copy_ui() -> void:
@@ -437,11 +436,7 @@ func _build_copy_ui() -> void:
 	panel.offset_right = 150.0
 	panel.offset_top = -90.0
 	panel.offset_bottom = 90.0
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.1, 0.11, 0.13, 0.9)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(12.0)
-	panel.add_theme_stylebox_override("panel", style)
+	panel.theme_type_variation = "HoldMenuPanel"
 	_copy_layer.add_child(panel)
 
 	var vbox := VBoxContainer.new()
@@ -449,7 +444,7 @@ func _build_copy_ui() -> void:
 	panel.add_child(vbox)
 
 	_copy_title = Label.new()
-	_copy_title.add_theme_font_size_override("font_size", 14)
+	_copy_title.theme_type_variation = "GroupTitle"
 	_copy_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(_copy_title)
 
@@ -457,16 +452,15 @@ func _build_copy_ui() -> void:
 
 	for i in COPY_OPTIONS.size():
 		var lbl := Label.new()
-		lbl.add_theme_font_size_override("font_size", 14)
+		lbl.theme_type_variation = "Choice"
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vbox.add_child(lbl)
 		_copy_labels.append(lbl)
 
 	var hint := Label.new()
 	hint.text = "↑/↓ choose — release Tab to apply — RMB cancels"
-	hint.add_theme_font_size_override("font_size", 10)
+	hint.theme_type_variation = "Hint"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_color_override("font_color", Color(0.6, 0.62, 0.66))
 	vbox.add_child(hint)
 
 # --- orientation picker (hold R) --------------------------------------------
@@ -529,11 +523,7 @@ func _build_picker_ui() -> void:
 	panel.offset_right = 190.0
 	panel.offset_top = -150.0
 	panel.offset_bottom = 150.0
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.1, 0.11, 0.13, 0.9)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(12.0)
-	panel.add_theme_stylebox_override("panel", style)
+	panel.theme_type_variation = "HoldMenuPanel"
 	_picker_layer.add_child(panel)
 
 	var vbox := VBoxContainer.new()
@@ -542,20 +532,17 @@ func _build_picker_ui() -> void:
 
 	var title := Label.new()
 	title.text = "ORIENTATION"
-	title.add_theme_font_size_override("font_size", 12)
+	title.theme_type_variation = "SmallTitle"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(title)
 
 	_up_label = Label.new()
-	_up_label.add_theme_font_size_override("font_size", 15)
-	_up_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.3))
+	_up_label.theme_type_variation = "PanelTitleGold"
 	_up_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(_up_label)
 
 	var grid := GridContainer.new()
 	grid.columns = 5
-	grid.add_theme_constant_override("h_separation", 4)
-	grid.add_theme_constant_override("v_separation", 4)
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	vbox.add_child(grid)
 
@@ -564,7 +551,7 @@ func _build_picker_ui() -> void:
 	for s in 4:
 		var head := Label.new()
 		head.text = SPIN_NAMES[s]
-		head.add_theme_font_size_override("font_size", 11)
+		head.theme_type_variation = "GridHeading"
 		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		head.custom_minimum_size.x = 58.0
 		grid.add_child(head)
@@ -573,7 +560,7 @@ func _build_picker_ui() -> void:
 	for u in Orientations.UPS.size():
 		var row_head := Label.new()
 		row_head.text = Orientations.UP_NAMES[u]
-		row_head.add_theme_font_size_override("font_size", 11)
+		row_head.theme_type_variation = "GridHeading"
 		grid.add_child(row_head)
 		for s in 4:
 			var rot := Orientations.make(u, s)
@@ -593,7 +580,6 @@ func _build_picker_ui() -> void:
 
 	var hint := Label.new()
 	hint.text = "hover to preview — click or release R to confirm\narrows also work — RMB cancels"
-	hint.add_theme_font_size_override("font_size", 10)
+	hint.theme_type_variation = "Hint"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_color_override("font_color", Color(0.6, 0.62, 0.66))
 	vbox.add_child(hint)

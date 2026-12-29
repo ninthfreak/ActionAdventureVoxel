@@ -48,7 +48,7 @@ func build_options(container: VBoxContainer) -> void:
 
 	_status = Label.new()
 	_status.text = "Click a start point."
-	_status.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0))
+	_status.theme_type_variation = "Status"
 	container.add_child(_status)
 
 func on_deactivate() -> void:
@@ -61,7 +61,8 @@ func on_primary(hit: Dictionary) -> void:
 	if hit.is_empty():
 		return
 	var c: Vector3 = hit["position"] - hit["normal"] * 0.5
-	var p := Vector2i(floori(c.x), floori(c.z))
+	var cell := Orientations.cell_at(c)
+	var p := Vector2i(cell.x, cell.z)
 	if not _has_start:
 		_start = p
 		_has_start = true
@@ -74,32 +75,9 @@ func on_primary(hit: Dictionary) -> void:
 		_status.text = "Wall built. Click a start point."
 
 func _build_wall(a: Vector2i, b: Vector2i) -> void:
-	for cell: Vector2i in _line(a, b):
+	for cell: Vector2i in Geometry2D.bresenham_line(a, b):
 		var base: int = world.surface_y(cell.x, cell.y)
 		var y0 := 0 if base == world.NO_SURFACE else base + 1
 		for h in _height:
 			_put(cell.x, y0 + h, cell.y, _block_id)
 	_flush()
-
-## Integer grid line between two points (Bresenham on X/Z).
-func _line(a: Vector2i, b: Vector2i) -> Array:
-	var cells := []
-	var dx := absi(b.x - a.x)
-	var dz := absi(b.y - a.y)
-	var sx := 1 if a.x < b.x else -1
-	var sz := 1 if a.y < b.y else -1
-	var err := dx - dz
-	var x := a.x
-	var z := a.y
-	while true:
-		cells.append(Vector2i(x, z))
-		if x == b.x and z == b.y:
-			break
-		var e2 := 2 * err
-		if e2 > -dz:
-			err -= dz
-			x += sx
-		if e2 < dx:
-			err += dx
-			z += sz
-	return cells

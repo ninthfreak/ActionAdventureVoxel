@@ -44,12 +44,9 @@ func build_options(container: VBoxContainer) -> void:
 	container.add_child(gen)
 
 	var note := Label.new()
-	note.text = "Replaces the current world."
-	note.add_theme_color_override("font_color", Color(1.0, 0.8, 0.6))
+	note.text = "Replaces the current world.\nCtrl+Z brings it back."
+	note.theme_type_variation = "Warning"
 	container.add_child(note)
 
 func _generate() -> void:
-	var params: MapGenParams = world._get_params()
-	params.world_seed = _seed
-	world.clear_world()
-	MapGenerator.generate(world, params)
+	world.regenerate(_seed)

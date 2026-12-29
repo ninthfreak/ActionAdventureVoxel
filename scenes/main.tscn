@@ -52,7 +52,7 @@ script = ExtResource("4_vworld")
 gen_params = SubResource("GenParams")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.866025, 0, 0.5, 0.383022, 0.642788, -0.663414, -0.321394, 0.766044, 0.55667, 0, 14, 0)
+transform = Transform3D(0.866025, 0.383022, -0.321394, 0, 0.642788, 0.766044, 0.5, -0.663414, 0.55667, 0, 14, 0)
 light_color = Color(1, 0.95, 0.86, 1)
 light_energy = 1.2
 shadow_enabled = true
@@ -87,6 +87,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 18)
 projection = 1
 current = true
 size = 14.0
+far = 60.0
 
 [node name="GodCamera" type="Camera3D" parent="."]
 physics_interpolation_mode = 2
