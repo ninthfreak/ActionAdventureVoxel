@@ -276,20 +276,19 @@ func _update_cutaway(delta: float) -> void:
 		if not first_person:
 			var py := floori(global_position.y) + 2
 			for y in range(py, py + 14):
-				var id: int = _voxel_world.get_block(px, y, pz)
-				if id != BlockRegistry.AIR and BlockRegistry.has_collision(id):
+				if Blocks.is_solid(_voxel_world.get_block(px, y, pz)):
 					target = 1.0
 					break
 		# water turns see-through when submerged in every mode
-		var water_id := BlockRegistry.get_id("water.cube")
-		if _voxel_world.get_block(px, floori(global_position.y + 0.3), pz) == water_id \
-			or _voxel_world.get_block(px, floori(global_position.y + 1.2), pz) == water_id:
+		var water := Blocks.of("cube", "water")
+		if _voxel_world.get_block(px, floori(global_position.y + 0.3), pz) == water \
+			or _voxel_world.get_block(px, floori(global_position.y + 1.2), pz) == water:
 			water_target = 1.0
 	_cutaway = move_toward(_cutaway, target, delta * 4.0)
 	_water_reveal = move_toward(_water_reveal, water_target, delta * 4.0)
 	# transparent pipeline costs real frame time — only pay it while an
 	# effect is actually visible
-	BlockRegistry.set_translucent_pipeline(_cutaway > 0.001 or _water_reveal > 0.001)
+	MaterialRegistry.set_translucent_pipeline(_cutaway > 0.001)
 	RenderingServer.global_shader_parameter_set("voxel_cutaway", _cutaway)
 	RenderingServer.global_shader_parameter_set("voxel_water_reveal", _water_reveal)
 	# slice plane: keep the wall row at chest height, hide everything above.

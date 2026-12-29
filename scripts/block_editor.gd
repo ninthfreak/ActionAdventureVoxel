@@ -19,7 +19,7 @@ var active := false
 ## Aim from the screen center (first person) instead of the mouse cursor.
 var aim_from_center := false
 var tool: int = Tool.PLACE
-var selected_id := 0
+var selected := Blocks.AIR
 var cursor_rot := 0
 
 var _world: Node
@@ -27,8 +27,7 @@ var _camera: Camera3D
 var _mode_manager: Node
 var _sfx: BlockSfx
 
-var _ghost: MeshInstance3D
-var _ghost_meshes: Dictionary = {}
+var _ghost: MultiMeshInstance3D                      ## of one block, as a block's material rides on a MultiMesh
 var _outline: MeshInstance3D
 
 # hold-R orientation picker (all 24 orientations)
@@ -52,12 +51,12 @@ var _copy_layer: CanvasLayer
 var _copy_title: Label
 var _copy_labels: Array[Label] = []
 var _copy_choice := 2
-var _copy_id := 0
+var _copy_block := Blocks.AIR
 var _copy_rot := 0
 const COPY_OPTIONS := ["Copy Block", "Copy Orientation", "Copy Block + Orientation"]
 
 signal editor_toggled(is_active: bool)
-signal block_selected(block_id: int, block_name: String)
+signal block_selected(block: Vector2i)
 signal tool_changed(tool: int)
 signal selector_requested
 
@@ -65,14 +64,17 @@ func _ready() -> void:
 	_world = get_node(voxel_world_path)
 	_camera = get_node_or_null(camera_path)
 	_mode_manager = get_node_or_null(mode_manager_path)
-	var ids := BlockRegistry.get_placeable_ids()
-	selected_id = BlockRegistry.get_id("grass.cube")
-	if selected_id == BlockRegistry.AIR and not ids.is_empty():
-		selected_id = ids[0]
+	selected = Blocks.of("cube", "grass")
 	_sfx = BlockSfx.new()
 	add_child(_sfx)
 
-	_ghost = MeshInstance3D.new()
+	_ghost = MultiMeshInstance3D.new()
+	_ghost.multimesh = MultiMesh.new()
+	_ghost.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	_ghost.multimesh.use_custom_data = true
+	_ghost.multimesh.instance_count = 1
+	_ghost.multimesh.set_instance_transform(0, Transform3D.IDENTITY)
+	_ghost.material_override = MaterialRegistry.make("ghost")
 	_ghost.visible = false
 	_ghost.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # jumps from cell to cell
 	_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -105,23 +107,17 @@ func set_active(v: bool) -> void:
 func set_camera(cam: Camera3D) -> void:
 	_camera = cam
 
-func select_block(id: int) -> void:
-	selected_id = id
+func select_block(block: Vector2i) -> void:
+	selected = block
 	set_tool(Tool.PLACE)
 	_refresh_ghost_mesh()
-	block_selected.emit(id, BlockRegistry.get_name_from_id(id))
+	block_selected.emit(block)
 
 func set_tool(t: int) -> void:
 	if tool == t:
 		return
 	tool = t
 	tool_changed.emit(tool)
-
-func get_selected_block_name() -> String:
-	return BlockRegistry.get_name_from_id(selected_id)
-
-func get_selected_block_id() -> int:
-	return selected_id
 
 # --- input ---------------------------------------------------------------
 
@@ -245,7 +241,7 @@ func _process(delta: float) -> void:
 			_outline.visible = false
 			return
 		var pos := _get_remove_position(result)
-		if _world.get_block(pos.x, pos.y, pos.z) == BlockRegistry.AIR:
+		if _world.get_block(pos.x, pos.y, pos.z) == Blocks.AIR:
 			_outline.visible = false
 			return
 		_outline.position = Vector3(pos)
@@ -258,7 +254,7 @@ func _place_block() -> void:
 	if result.is_empty():
 		return
 	var pos := _get_place_position(result)
-	_world.edit("Place Block", {pos: Vector2i(selected_id, cursor_rot)})
+	_world.edit("Place Block", {pos: Vector3i(selected.x, selected.y, cursor_rot)})
 	_sfx.play_place(Vector3(pos) + BLOCK_MIDDLE)
 
 func _delete_block() -> void:
@@ -266,8 +262,8 @@ func _delete_block() -> void:
 	if result.is_empty():
 		return
 	var pos := _get_remove_position(result)
-	if _world.get_block(pos.x, pos.y, pos.z) != BlockRegistry.AIR:
-		_world.edit("Delete Block", {pos: Vector2i(BlockRegistry.AIR, 0)})
+	if _world.get_block(pos.x, pos.y, pos.z) != Blocks.AIR:
+		_world.edit("Delete Block", {pos: Vector3i.ZERO})
 		_sfx.play_break(Vector3(pos) + BLOCK_MIDDLE)
 
 func _raycast_cursor() -> Dictionary:
@@ -293,7 +289,7 @@ func _get_remove_position(result: Dictionary) -> Vector3i:
 	var dir: Vector3 = result.get("dir", -n)
 	var inside := hit + dir * 0.02 - n * 0.03
 	var cell := Orientations.cell_at(inside)
-	if _world.get_block(cell.x, cell.y, cell.z) != BlockRegistry.AIR:
+	if _world.get_block(cell.x, cell.y, cell.z) != Blocks.AIR:
 		return cell
 	# grazing hit fell just outside — fall back to the half-normal step
 	return Orientations.cell_at(hit - n * 0.5)
@@ -316,38 +312,13 @@ func _get_place_position(result: Dictionary) -> Vector3i:
 
 # --- ghost preview -------------------------------------------------------
 
-## Ghost = the real block mesh with its textures/colors, re-materialed with
-## the unshaded translucent ghost shader.
+## Ghost = the real shape in its real material, drawn with the see-through ghost shader.
 func _refresh_ghost_mesh() -> void:
-	if not _ghost:
-		return
-	if _ghost_meshes.has(selected_id):
-		_ghost.mesh = _ghost_meshes[selected_id]
-		return
-	var src := BlockRegistry.get_mesh(selected_id)
-	if not src:
-		return
-	var ghost_shader := load("res://shaders/ghost.gdshader") as Shader
-	var mesh := src.duplicate() as ArrayMesh
-	for s in mesh.get_surface_count():
-		var src_mat := src.surface_get_material(s) as ShaderMaterial
-		var gm := ShaderMaterial.new()
-		gm.shader = ghost_shader
-		if src_mat:
-			gm.set_shader_parameter("use_texture", src_mat.get_shader_parameter("use_texture"))
-			gm.set_shader_parameter("albedo_tex", src_mat.get_shader_parameter("albedo_tex"))
-			gm.set_shader_parameter("use_vertex_color", src_mat.get_shader_parameter("use_vertex_color"))
-		mesh.surface_set_material(s, gm)
-	_ghost_meshes[selected_id] = mesh
-	_ghost.mesh = mesh
+	_ghost.multimesh.mesh = ShapeRegistry.get_mesh(selected.x)
+	_ghost.multimesh.set_instance_custom_data(0, Color(selected.y, 0.0, 0.0, 0.0))
 
 func _set_ghost_alpha(a: float) -> void:
-	if not _ghost or not _ghost.mesh:
-		return
-	for s in _ghost.mesh.get_surface_count():
-		var m := _ghost.mesh.surface_get_material(s) as ShaderMaterial
-		if m:
-			m.set_shader_parameter("alpha", a)
+	(_ghost.material_override as ShaderMaterial).set_shader_parameter("alpha", a)
 
 ## Bright edge box marking the block DELETE will remove.
 func _build_outline_mesh() -> ArrayMesh:
@@ -385,14 +356,14 @@ func _try_open_copy() -> void:
 	if result.is_empty():
 		return
 	var pos := _get_remove_position(result)
-	var id: int = _world.get_block(pos.x, pos.y, pos.z)
-	if id == BlockRegistry.AIR:
+	var block: Vector2i = _world.get_block(pos.x, pos.y, pos.z)
+	if block == Blocks.AIR:
 		return
-	_copy_id = id
+	_copy_block = block
 	_copy_rot = _world.get_rot(pos.x, pos.y, pos.z)
 	_copy_choice = 2  # block + orientation is the common case
 	_copy_open = true
-	_copy_title.text = BlockRegistry.get_name_from_id(id).replace(".", "  ").capitalize()
+	_copy_title.text = Blocks.label(block)
 	_update_copy_labels()
 	_copy_layer.visible = true
 	if _mode_manager:
@@ -401,11 +372,11 @@ func _try_open_copy() -> void:
 func _apply_copy() -> void:
 	match _copy_choice:
 		0:
-			select_block(_copy_id)
+			select_block(_copy_block)
 		1:
 			_set_rot(_copy_rot)
 		2:
-			select_block(_copy_id)
+			select_block(_copy_block)
 			_set_rot(_copy_rot)
 
 func _close_copy() -> void:

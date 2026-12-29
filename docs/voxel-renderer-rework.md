@@ -68,6 +68,7 @@ Instruction for Claude Code working in `ActionAdventureVoxel`.
 > - **The shader is built (2026-12-29)** and differs from the examples in section 6
 >   in five places; `docs/INTEGRATION.md`, phase 1, "Step 1", lists them. Follow the
 >   shader, not the examples.
+> - **The data model is built (2026-12-29)**: "Step 2" there.
 
 > Still open, for the owner:
 >

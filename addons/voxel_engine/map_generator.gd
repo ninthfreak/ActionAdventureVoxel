@@ -1,7 +1,7 @@
 class_name MapGenerator
 extends RefCounted
-## Procedurally builds a world from a MapGenParams using the old v1
-## block library in blocks/ ("material.shape" GLBs): rolling terrain with snow caps and
+## Procedurally builds a world from a MapGenParams naming blocks as the
+## v1 library did ("material.shape", see OldBlocks): rolling terrain with snow caps and
 ## muddy banks, a lake and river, a road-grid town with varied masonry
 ## buildings (real gable roofs, south-facing doors), a plaza with a fountain,
 ## proper multi-block trees, and scattered ore boulders.
@@ -42,7 +42,7 @@ var half: int
 var road_lines: Array[int] = []
 
 var _heights: PackedInt32Array
-var _tops: PackedInt32Array
+var _tops: Array[Vector2i] = []                      ## the ground's block, by column
 var _occupied: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 var _detail := FastNoiseLite.new()
@@ -68,8 +68,9 @@ func _run(world: Node) -> void:
 	_emit_trees(world)
 	world.rebuild_all()
 
-func _id(block_name: String) -> int:
-	return BlockRegistry.get_id(block_name)
+## A block by its old name: until step 5 of the block rework (OldBlocks).
+func _id(block_name: String) -> Vector2i:
+	return OldBlocks.of(block_name)
 
 func _compute_road_lines() -> void:
 	road_lines.clear()
@@ -99,7 +100,6 @@ func _build_height_map() -> void:
 	var size := half * 2
 	_heights = PackedInt32Array()
 	_heights.resize(size * size)
-	_tops = PackedInt32Array()
 	_tops.resize(size * size)
 
 	for z in range(-half, half):
@@ -448,7 +448,7 @@ func _emit_lamps(world: Node) -> void:
 ## Rare mineral-flecked boulders on the open hills.
 func _emit_boulders(world: Node) -> void:
 	var grass := _id("grass.cube")
-	var ores: Array[int] = [
+	var ores: Array[Vector2i] = [
 		_id("stone-flecked-coal.cube"), _id("stone-flecked-iron.cube"),
 		_id("stone-flecked-copper.cube"), _id("stone-flecked-gold.cube"),
 	]
@@ -522,8 +522,8 @@ func _place_birch(world: Node, x: int, z: int, h: int) -> void:
 	_leaf(world, x, top + 1, z, leaves)
 	_mark_area(x, z, 1)
 
-func _leaf(world: Node, x: int, y: int, z: int, leaves: int) -> void:
-	if world.get_block(x, y, z) == BlockRegistry.AIR:
+func _leaf(world: Node, x: int, y: int, z: int, leaves: Vector2i) -> void:
+	if world.get_block(x, y, z) == Blocks.AIR:
 		world.set_block_no_rebuild(x, y, z, leaves)
 
 func _mark_area(x: int, z: int, radius: int) -> void:

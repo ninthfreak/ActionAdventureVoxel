@@ -5,8 +5,7 @@ extends GodTool
 ## resting on the surface. Click again to start a new wall.
 
 var _height := 3
-var _block_id := 8
-var _placeable: Array[int] = []
+var _block := Blocks.of("cube", "brick")
 var _start := Vector2i.ZERO
 var _has_start := false
 var _status: Label
@@ -18,19 +17,7 @@ func get_help() -> String:
 	return "LMB: set start, then LMB again to build. Right-drag to fly."
 
 func build_options(container: VBoxContainer) -> void:
-	_placeable = BlockRegistry.get_placeable_ids()
-	if _placeable.size() > 0 and _block_id not in _placeable:
-		_block_id = _placeable[0]
-
-	var picker := OptionButton.new()
-	picker.focus_mode = Control.FOCUS_NONE
-	for i in _placeable.size():
-		var nm := BlockRegistry.get_name_from_id(_placeable[i])
-		picker.add_item(nm.replace(".", "  ").replace("_", " "), _placeable[i])
-		if _placeable[i] == _block_id:
-			picker.select(i)
-	picker.item_selected.connect(func(idx): _block_id = _placeable[idx])
-	container.add_child(picker)
+	_add_block_picker(container, _block, func(block: Vector2i) -> void: _block = block)
 
 	var hlabel := Label.new()
 	hlabel.text = "Height: %d" % _height
@@ -79,5 +66,5 @@ func _build_wall(a: Vector2i, b: Vector2i) -> void:
 		var base: int = world.surface_y(cell.x, cell.y)
 		var y0 := 0 if base == world.NO_SURFACE else base + 1
 		for h in _height:
-			_put(cell.x, y0 + h, cell.y, _block_id)
+			_put(cell.x, y0 + h, cell.y, _block)
 	_flush()

@@ -61,8 +61,8 @@ func display_name() -> String:
 func new_map(half_extent: int = 24) -> void:
 	history.clear_history()
 	clear_world()
-	var grass := BlockRegistry.get_id("grass.cube")
-	var dirt := BlockRegistry.get_id("dirt.cube")
+	var grass := Blocks.of("cube", "grass")
+	var dirt := Blocks.of("cube", "dirt")
 	for z in range(-half_extent, half_extent):
 		for x in range(-half_extent, half_extent):
 			# grass surface plus 4 layers of sub-floor (floor -1 fully solid)
@@ -114,12 +114,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # --- Edits that Undo takes back -----------------------------------------------
 
-## Change blocks as one step of the history. `cells`: Vector3i -> Vector2i(id, rot).
+## Change blocks as one step of the history. `cells`: where -> what, a
+## Vector3i(shape, material, rot).
 func edit(step_name: String, cells: Dictionary) -> void:
 	var before := {}
 	var after := {}
 	for at: Vector3i in cells:
-		var was := Vector2i(get_block(at.x, at.y, at.z), get_rot(at.x, at.y, at.z))
+		var block := get_block(at.x, at.y, at.z)
+		var was := Vector3i(block.x, block.y, get_rot(at.x, at.y, at.z))
 		if was != cells[at]:
 			before[at] = was
 			after[at] = cells[at]
@@ -133,8 +135,8 @@ func edit(step_name: String, cells: Dictionary) -> void:
 func _put_cells(cells: Dictionary) -> void:
 	var touched := {}
 	for at: Vector3i in cells:
-		var block: Vector2i = cells[at]
-		set_block_no_rebuild(at.x, at.y, at.z, block.x, block.y)
+		var put: Vector3i = cells[at]
+		set_block_no_rebuild(at.x, at.y, at.z, Vector2i(put.x, put.y), put.z)
 		touched[_world_to_chunk_key(at.x, at.y, at.z)] = true
 	rebuild_keys(touched.keys())
 
@@ -177,16 +179,15 @@ func rebuild_keys(keys: Array) -> void:
 const NO_SURFACE := -2147483648
 func surface_y(wx: int, wz: int, y_top: int = 40, y_bottom: int = -20) -> int:
 	for y in range(y_top, y_bottom - 1, -1):
-		var id := get_block(wx, y, wz)
-		if id != BlockRegistry.AIR and BlockRegistry.has_collision(id):
+		if Blocks.is_solid(get_block(wx, y, wz)):
 			return y
 	return NO_SURFACE
 
-func get_block(wx: int, wy: int, wz: int) -> int:
+func get_block(wx: int, wy: int, wz: int) -> Vector2i:
 	var ck := _world_to_chunk_key(wx, wy, wz)
 	var chunk := _chunks.get(ck) as ChunkData
 	if not chunk:
-		return BlockRegistry.AIR
+		return Blocks.AIR
 	var local := _world_to_local(wx, wy, wz)
 	return chunk.get_block(local.x, local.y, local.z)
 
@@ -198,28 +199,28 @@ func get_rot(wx: int, wy: int, wz: int) -> int:
 	var local := _world_to_local(wx, wy, wz)
 	return chunk.get_rot(local.x, local.y, local.z)
 
-func set_block(wx: int, wy: int, wz: int, id: int, rot: int = 0) -> void:
+func set_block(wx: int, wy: int, wz: int, block: Vector2i, rot: int = 0) -> void:
 	var ck := _world_to_chunk_key(wx, wy, wz)
 	var chunk := _chunks.get(ck) as ChunkData
 	if not chunk:
-		if id == BlockRegistry.AIR:
+		if block == Blocks.AIR:
 			return
 		chunk = ChunkData.new()
 		_chunks[ck] = chunk
 	var local := _world_to_local(wx, wy, wz)
-	chunk.set_block(local.x, local.y, local.z, id, rot)
+	chunk.set_block(local.x, local.y, local.z, block, rot)
 	_rebuild_chunk(ck)
 
-func set_block_no_rebuild(wx: int, wy: int, wz: int, id: int, rot: int = 0) -> void:
+func set_block_no_rebuild(wx: int, wy: int, wz: int, block: Vector2i, rot: int = 0) -> void:
 	var ck := _world_to_chunk_key(wx, wy, wz)
 	var chunk := _chunks.get(ck) as ChunkData
 	if not chunk:
-		if id == BlockRegistry.AIR:
+		if block == Blocks.AIR:
 			return
 		chunk = ChunkData.new()
 		_chunks[ck] = chunk
 	var local := _world_to_local(wx, wy, wz)
-	chunk.set_block(local.x, local.y, local.z, id, rot)
+	chunk.set_block(local.x, local.y, local.z, block, rot)
 
 func rebuild_all() -> void:
 	# snapshot: _rebuild_chunk erases empty chunks from _chunks as it goes

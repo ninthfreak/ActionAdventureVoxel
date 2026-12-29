@@ -11,7 +11,7 @@ part of this (owner, 2026-12-28). This is the phased plan for adopting them, and
 | Phase | What it does | Status |
 |---|---|---|
 | 0 | Get ready: Godot 4.7, ownership written down | **Done** |
-| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Step 1 done** (the shader test, 2026-12-29); waiting for the owner's look at it before step 2. Its content is in: `shapes/` and `materials/`, exported from the editor |
+| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Steps 1 and 2 done** (2026-12-29): the game draws `shapes/` and `materials/`. Step 3 is next. Its content is in: `shapes/` and `materials/`, exported from the editor |
 | 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `0c648f2`) |
 | 3 | New animation clips | **Done, in VoxelCharacterMaker** (`c5617c7`) |
 | 4 | Cleanup | **Optional, not started** |
@@ -77,8 +77,7 @@ character comes from the same file), written by the editor's own export code
 - `materials/`: 28 textures, every one 512 x 512, drawn at real-world scale (512
   pixels over 4 m: `world_size` 4 for all); `leaves` is cutout and `water`
   transparent and not solid. Their names are `materials.json`'s.
-- **The game does not draw them yet.** It still draws `blocks/`; drawing from
-  `shapes/` and `materials/` is phase 1's work. To bring in a newer set: in the
+- **The game draws them** since step 2 (2026-12-29). To bring in a newer set: in the
   editor, File > Export blocks and objects, and choose this repo's folder.
 - `assets/materials/` (the editor's starter PNGs, copied by the sync tool) is what a
   new game file's materials are made from, so the game's starter game file has them
@@ -116,6 +115,7 @@ are steps of phase 1.)
    see "Step 1" below.
 2. **Data model.** `ChunkData` as three arrays (shape, material, rotation), the
    new MultiMesh group key, save format v3, a loader for today's v2 saves.
+   **Done 2026-12-29**, see "Step 2" below.
 3. **Full shape set.** Every shape in `shapes/`. Collision
    from the shape alone; re-check that stairs and ramps are walkable. Delete
    `blocks/` and the v1 workarounds.
@@ -129,8 +129,7 @@ are steps of phase 1.)
 ### Step 1: the shader test (2026-12-29)
 
 `shaders/voxel_blocks_opaque.gdshader` and `voxel_blocks.gdshaderinc`, checked by
-`tools/block_shader_test.gd` (its header has the command; it needs a screen). The
-game does not use them yet.
+`tools/block_shader_test.gd` (its header has the command; it needs a screen).
 
 It works. All six sides of 512 cubes in one MultiMesh, drawn straight on, are the PNG
 to within 1 of 255, repeated 2 x 2, with every block turned another way too. So
@@ -154,8 +153,37 @@ Where the shader differs from the design's example, and why:
 - **45 degree faces have a rule** (up wins, then x). They are a tie, which rounding
   could settle differently for each turn of a ramp.
 
-Not built yet: the see-through twin for the cutaway and the water, and the cutout
-pass. They come with the render passes.
+### Step 2: the data model (2026-12-29)
+
+A block is a shape, a material and a turn, a byte each (`chunk_data.gd`). In code it is
+`Vector2i(shape, material)`, with the turn beside it (`blocks.gd`). The new group key
+draws by shape, so the game changed over to `shapes/` and `materials/` with this step,
+and `ShapeRegistry` and `MaterialRegistry` replace `BlockRegistry`, which only the
+shader test's "before" pictures still use. Collision comes from the shape alone already.
+
+| Same map, same views | Before | After |
+|---|---|---|
+| Triangles, the start view | 1,508,000 | 241,000 |
+| Draw calls, the start view / the town | 251 / 1,304 | 147 / 663 |
+| Rebuild the whole map (186 chunks) | about 155 ms | about 177 ms |
+
+- **Maps are saved as version 3**, and version 2 maps open, JSON ones too
+  (`tools/map_file_test.gd`, headless). The generator's own map, saved by the version
+  before: all 132,357 blocks come back under their names but the 366 whose name
+  changed, and the generator makes the same map cell for cell.
+- **An old map is kept** when it is saved over, as `<name> (old blocks).vxel` beside it,
+  since loading swaps its retired shapes (`old_blocks.gd`).
+- `GEN_VERSION` is not raised: that would make `world.vxel` anew at the start, and
+  the owner's edits in it with it.
+- **Water is see-through** now, as its material says. It is drawn twice, depth and then
+  color, so the faces between water blocks do not show. What is see-through behind a
+  water surface (Build mode's ghost, glasses) is hidden by it.
+- **Leaves have holes**, and no longer hide the blocks behind them.
+- **The see-through pipeline** is used for the soft cutaway only; water has its own
+  shader, so going under water no longer switches every block over.
+- **The pickers** offer every shape in every material. The God tools have a list for
+  each; the Build list shows the material's picture for every shape until step 4.
+- **Tree trunks are `wood`**: the editor's set has no `oak` or `birch`.
 
 ### Decided
 
@@ -169,8 +197,10 @@ pass. They come with the render passes.
 
 ### Still open, for the owner
 
-At the top of the design: what a v2 save's retired-shape blocks become on load,
-and the texture resolution (512 is only the design's example).
+- **What stands in for the retired shapes** in old maps and in the generator. For now
+  (`old_blocks.gd`): `stairs-2` is `stairs-4`, and `opening` is an empty cell, so
+  windows are holes. One line each to change.
+- The texture resolution (512 is only the design's example).
 
 ### Checked on 2026-12-04
 
@@ -201,7 +231,7 @@ and the texture resolution (512 is only the design's example).
   `PhysicsServer3D` body per chunk with no collision nodes.
 - **The cutaway stays.** Blocks run an opaque shader and switch to a translucent
   twin while the indoor cutaway or underwater reveal shows (`player.gd` calls
-  `BlockRegistry.set_translucent_pipeline()`). The design's render passes do not
+  `MaterialRegistry.set_translucent_pipeline()`). The design's render passes do not
   replace that; each pass still needs it (design, sections 4 and 6).
 - `project.godot` declares the shader globals the block shader reads
   (`voxel_cutaway`, `voxel_player_pos`, `voxel_cut_height`, `voxel_cut_radius`,

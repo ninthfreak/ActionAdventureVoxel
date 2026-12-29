@@ -1,7 +1,6 @@
 extends CanvasLayer
 ## Tab block selector for Build mode. Left column lists materials (plus the
-## Delete tool); the grid shows every shape available for the chosen
-## material. Picking a block selects it and switches to the Place tool.
+## Delete tool); the grid shows every shape in the chosen material. Picking a block selects it and switches to the Place tool.
 
 @export var editor_path: NodePath
 @export var mode_manager_path: NodePath
@@ -14,26 +13,14 @@ var _grid: GridContainer
 var _grid_title: Label
 var _open := false
 
-## material name -> Array of {id, shape}
-var _by_material: Dictionary = {}
-var _current_material := ""
+var _current_material := -1
 
 func _ready() -> void:
 	_editor = get_node(editor_path)
 	_mode_manager = get_node_or_null(mode_manager_path)
 	_editor.selector_requested.connect(_toggle)
-	_collect_blocks()
 	_build_ui()
 	visible = false
-
-func _collect_blocks() -> void:
-	for id in BlockRegistry.get_placeable_ids():
-		var block_name := BlockRegistry.get_name_from_id(id)
-		var mat := block_name.get_slice(".", 0)
-		var shape := block_name.get_slice(".", 1)
-		if not _by_material.has(mat):
-			_by_material[mat] = []
-		_by_material[mat].append({"id": id, "shape": shape})
 
 ## Tap-Tab opening is driven by the editor's selector_requested signal (the
 ## editor owns Tab so holding it can open the copy menu instead). While open,
@@ -56,36 +43,31 @@ func _toggle() -> void:
 		_mode_manager.set_frozen(_open)
 	if _open:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		if _current_material.is_empty() and not _by_material.is_empty():
-			var mats := _by_material.keys()
-			mats.sort()
-			_show_material(mats[0])
+		if _current_material < 0:
+			_show_material(_editor.selected.y)
 	else:
 		# back to the captured first-person cursor if we're still in Build
 		if _mode_manager and _mode_manager.mode == 1:  # Mode.BUILD
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-func _show_material(mat: String) -> void:
+func _show_material(mat: int) -> void:
 	_current_material = mat
-	_grid_title.text = mat.capitalize()
+	_grid_title.text = MaterialRegistry.get_name_of(mat).capitalize()
 	for c in _grid.get_children():
 		_grid.remove_child(c)
 		c.queue_free()
-	var entries: Array = _by_material[mat]
-	entries.sort_custom(func(a, b): return a["shape"] < b["shape"])
-	for e: Dictionary in entries:
+	for shape in range(1, ShapeRegistry.count()):     # 0 is air
 		var btn := Button.new()
-		btn.text = str(e["shape"])
-		btn.icon = BlockRegistry.get_icon(e["id"])
+		btn.text = ShapeRegistry.get_name_of(shape)
+		btn.icon = MaterialRegistry.get_icon(mat)
 		btn.expand_icon = true
 		btn.custom_minimum_size = Vector2(96, 88)
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		btn.theme_type_variation = "BlockButton"
 		btn.focus_mode = Control.FOCUS_NONE
-		var id: int = e["id"]
 		btn.pressed.connect(func():
-			_editor.select_block(id)
+			_editor.select_block(Vector2i(shape, mat))
 			_toggle())
 		_grid.add_child(btn)
 
@@ -137,14 +119,12 @@ func _build_ui() -> void:
 	_material_list.add_theme_constant_override("separation", 2)
 	mat_scroll.add_child(_material_list)
 
-	var mats := _by_material.keys()
-	mats.sort()
-	for m: String in mats:
+	for mat in MaterialRegistry.count():
 		var btn := Button.new()
-		btn.text = m.capitalize()
+		btn.text = MaterialRegistry.get_name_of(mat).capitalize()
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		btn.focus_mode = Control.FOCUS_NONE
-		btn.pressed.connect(_show_material.bind(m))
+		btn.pressed.connect(_show_material.bind(mat))
 		_material_list.add_child(btn)
 
 	# right: shape grid for the chosen material

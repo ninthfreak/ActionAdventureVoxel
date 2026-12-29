@@ -4,7 +4,12 @@
 // one texture array, and each block in a MultiMesh carries its material's number.
 //
 // The light, the cutaway globals and the dither come from cel_blocks.gdshaderinc,
-// unchanged.
+// unchanged. What includes this:
+//   voxel_blocks_opaque       solid and cutout blocks, as a rule
+//   voxel_blocks_soft         the same while the soft cutaway shows
+//   voxel_blocks_depth, voxel_blocks_see_through   water, drawn twice
+//   ghost                     Build mode's preview
+// MaterialRegistry makes their materials.
 
 #include "res://shaders/cel_blocks.gdshaderinc"
 
@@ -14,6 +19,8 @@ uniform sampler2DArray mat_albedo : source_color, filter_linear_mipmap, repeat_e
 uniform float mat_uv_scale[MAX_MATERIALS];    // 1 / world_size
 uniform float mat_uv_object[MAX_MATERIALS];   // 0 = laid across blocks, 1 = on the block, turning with it
 uniform float mat_variation[MAX_MATERIALS];   // how much each block's shade differs, 0 to 1
+
+uniform bool cutout = false;                  // leaves: holes where the picture has them
 
 varying vec3 v_world_pos;
 varying vec3 v_object_pos;
@@ -72,4 +79,19 @@ vec4 block_color() {
 // need none of it: their colors are never decoded from sRGB, which squaring nearly is.)
 vec3 for_light(vec3 color) {
 	return sqrt(color);
+}
+
+// How much the cutaway leaves of a block here: 1 all of it, 0 nothing. The soft one, in
+// play, thins walls and all but clears ceilings and roofs; the hard one, the editor's
+// floor slice, removes, with a dither at the edge of its reach.
+float cutaway_left(vec2 pixel) {
+	if (voxel_cutaway < 0.001 || v_world_pos.y <= voxel_cut_height + 0.01) {
+		return 1.0;
+	}
+	float dist = distance(v_world_pos.xz - TO_CORNER.xz, voxel_player_pos.xz);
+	float factor = (1.0 - smoothstep(voxel_cut_radius, voxel_cut_radius + 4.0, dist)) * voxel_cutaway;
+	if (voxel_cut_soft > 0.5) {
+		return mix(1.0, abs(v_world_normal.y) > 0.5 ? 0.06 : 0.35, factor);
+	}
+	return factor > 0.999 || ign(pixel) < factor ? 0.0 : 1.0;
 }
