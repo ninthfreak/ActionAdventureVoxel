@@ -19,7 +19,7 @@ extends Resource
 ## At the run speed; none at the walk speed, and part of it in between. How far the body
 ## leans forward (degrees), and how much of the way the feet slide over the ground instead of
 ## stepping (percent), which keeps the legs from going round too fast.
-@export var run_lean := 7.0
+@export var run_lean := 14.0
 @export var run_slide := 15.0
 
 ## Upward speed at takeoff that reaches jump_height.
