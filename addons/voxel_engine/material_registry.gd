@@ -105,6 +105,10 @@ static func get_name_of(id: int) -> String:
 	_ready_up()
 	return _names[id]
 
+## For people: "Stone Block".
+static func label(id: int) -> String:
+	return get_name_of(id).capitalize()
+
 static func get_pass(id: int) -> Pass:
 	_ready_up()
 	return _settings[id]["pass"]

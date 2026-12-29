@@ -11,7 +11,7 @@ part of this (owner, 2026-12-28). This is the phased plan for adopting them, and
 | Phase | What it does | Status |
 |---|---|---|
 | 0 | Get ready: Godot 4.7, ownership written down | **Done** |
-| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Steps 1 to 3 done** (2026-12-29): the game draws `shapes/` and `materials/`, and the old blocks are gone. Step 4 is next. Its content is in: `shapes/` and `materials/`, exported from the editor |
+| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Steps 1 to 4 done** (2026-12-29): the game draws `shapes/` and `materials/`, the old blocks are gone, and shape and material are picked apart. Step 5 is next. Its content is in: `shapes/` and `materials/`, exported from the editor |
 | 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `0c648f2`) |
 | 3 | New animation clips | **Done, in VoxelCharacterMaker** (`c5617c7`) |
 | 4 | Cleanup | **Optional, not started** |
@@ -121,6 +121,7 @@ are steps of phase 1.)
    `blocks/` and the v1 workarounds. **Done 2026-12-29**, see "Step 3" below.
 4. **Editor.** Two independent pickers (shape, material), texture swatches,
    paint modes (both, material only, shape only), a text label on every entry.
+   **Done 2026-12-29**, see "Step 4" below.
 5. **Map generator.** The `legacy()` shim first, an identical map, then explicit
    constants.
 6. **Repetition breaking and tuning.** Per-block hash jitter; tune each
@@ -181,7 +182,7 @@ and `ShapeRegistry` and `MaterialRegistry` replace `BlockRegistry`. Collision co
 - **The see-through pipeline** is used for the soft cutaway only; water has its own
   shader, so going under water no longer switches every block over.
 - **The pickers** offer every shape in every material. The God tools have a list for
-  each; the Build list shows the material's picture for every shape until step 4.
+  each (one picker for all of them since step 4).
 - **Tree trunks are `wood`**: the editor's set has no `oak` or `birch`.
 
 ### Step 3: the old blocks are gone (2026-12-29)
@@ -200,6 +201,21 @@ and `ShapeRegistry` and `MaterialRegistry` replace `BlockRegistry`. Collision co
   `_try_step_up` lifted it a step every tick. It now lifts only at a wall
   (`is_on_wall()`). 4 m up takes 1.27 s walking and 0.63 s running, about half the
   speed on the level; `walk_test.gd` checks it.
+
+### Step 4: the editor (2026-12-29)
+
+- **One picker** (`scripts/block_picker.gd`, a `PopupPanel`) for Build mode's Tab and the
+  God tools Surface Paint and Wall: shapes on the left, materials on the right, each
+  with a picture and a name, the chosen ones in a yellow frame. It stays open after a
+  click, so both can be picked; a click outside, Esc or Tab closes it. That closing
+  click does nothing else (Godot passes it on, so a shade takes it).
+- **Shape pictures** are drawn from the shapes themselves, once, by one `SubViewport`
+  (`ShapeRegistry.get_icon()`), so a new shape gets its own.
+- **Surface Paint changes Both, only the Material, or only the Shape.** What it leaves
+  alone is grayed out. With one of the two, each block keeps its turn as well.
+- **Surface Paint paints walls**: a click on a block's side paints the face of that
+  wall. Before, it only ever reached the top block of each column. Checked by
+  `tools/paint_test.gd` (headless).
 
 ### Decided
 

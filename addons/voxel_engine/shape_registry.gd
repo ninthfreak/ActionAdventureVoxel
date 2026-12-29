@@ -11,6 +11,7 @@ const CELL := AABB(Vector3(-0.5, 0.0, -0.5), Vector3.ONE)   ## what a shape has 
 static var _names: Array[String] = []                ## by id; "air" first
 static var _ids := {}
 static var _meshes: Array[Mesh] = []                 ## by id; null for air
+static var _icons: Array[Texture2D] = []             ## by id; null for air
 static var _collisions := {}                         ## id -> Shape3D, made when first asked for
 
 static func _ready_up() -> void:
@@ -72,12 +73,65 @@ static func get_name_of(id: int) -> String:
 	_ready_up()
 	return _names[id]
 
+## For people: "Slab Half".
+static func label(id: int) -> String:
+	return get_name_of(id).capitalize()
+
 static func get_mesh(id: int) -> Mesh:
 	_ready_up()
 	return _meshes[id]
 
 static func is_full_cube(id: int) -> bool:
 	return get_name_of(id) == "cube"
+
+## Its picture, for a button: gray, seen from above its low side, so that steps show.
+static func get_icon(id: int) -> Texture2D:
+	if _icons.is_empty():
+		_draw_icons()
+	return _icons[id]
+
+const ICON := 128                                    ## pixels
+const ICON_ROOM := 1.75                              ## meters across an icon: a cube, corner to corner
+
+## Every shape in one row before one camera, drawn once; an icon is its part of that.
+static func _draw_icons() -> void:
+	var view := SubViewport.new()
+	view.name = "ShapeIcons"
+	view.size = Vector2i(ICON * count(), ICON)
+	view.own_world_3d = true
+	view.transparent_bg = true
+	view.msaa_3d = Viewport.MSAA_4X
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = ICON_ROOM
+	camera.basis = Basis.looking_at(Vector3(1.0, -1.0, -1.6))
+	camera.position = camera.basis.z * 20.0
+	camera.environment = Environment.new()
+	camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	camera.environment.ambient_light_color = Color.WHITE
+	camera.environment.ambient_light_energy = 0.35
+	camera.far = 40.0
+	view.add_child(camera)
+	var sun := DirectionalLight3D.new()
+	sun.basis = Basis.looking_at(Vector3(0.35, -1.0, -0.6))
+	view.add_child(sun)
+	var gray := StandardMaterial3D.new()
+	gray.albedo_color = Color(0.8, 0.8, 0.8)
+
+	_icons = [null]
+	for id in range(1, count()):
+		var one := MeshInstance3D.new()
+		one.mesh = get_mesh(id)
+		one.material_override = gray
+		one.position = camera.basis.x * ICON_ROOM * (id - (count() - 1) * 0.5) - Vector3(0.0, 0.5, 0.0)
+		view.add_child(one)
+		var icon := AtlasTexture.new()
+		icon.atlas = view.get_texture()
+		icon.region = Rect2(ICON * id, 0, ICON, ICON)
+		_icons.append(icon)
+	(Engine.get_main_loop() as SceneTree).root.add_child.call_deferred(view)
 
 ## A box for the cube, a ramp for stairs (their risers have lips a capsule cannot climb;
 ## it rises toward +X as they do), and the shape's convex hull for the others.
