@@ -20,7 +20,11 @@ extends RefCounted
 ##   {"format": 1, "label": "Walking", "from": "walking.dae", "loop": true, "travels": true, "turned": 0, "rate": 30,
 ##    "parts": ["pelvis", ...],
 ##    "turns": [[x, y, z, w,  x, y, z, w, ...], ...],      one row for each key, four numbers for each part
-##    "ground": [[share, foot, lift], ...]}                one for each key (LowpolyPose, "on the ground")
+##    "ground": [[share, foot, lift], ...],                one for each key (LowpolyPose, "on the ground")
+##    "moves": "left arm",                                 if not the upper body: what it moves when it is played
+##                                                        over another clip (RigAnimator.MOVES)
+##    "moments": [[0.4, "hit"], ...]}                      if it has any: seconds in, and the name the game hears
+##                                                        (RigAnimator.moment; footsteps are worked out, not listed)
 ## A turn is a part's own, under its parent, in Godot space: what Basis.from_euler gives for a pose's angles. A part
 ## the file does not name is not turned. "turned" is how far the whole clip has been turned about the upright from
 ## how its motion file had it (degrees, + to the figure's left; turned()).
@@ -154,6 +158,20 @@ static func from_data(data: Dictionary) -> Dictionary:
 	var out := make(String(data.get("label", "")), parts, turns, ground, loop, bool(data.get("travels", false)), rate,
 		String(data.get("from", "")))
 	out["turned"] = float(data.get("turned", 0.0))
+	if data.has("moves"):
+		if not RigAnimator.MOVES.has(data["moves"]):
+			_last_error = "'%s' is not something a clip moves over another" % str(data["moves"])
+			return {}
+		if data["moves"] != RigAnimator.UPPER:
+			out["moves"] = String(data["moves"])
+	var moments: Array = []
+	for m in data.get("moments", []):
+		if not (m is Array and m.size() == 2 and (m[0] is float or m[0] is int) and m[1] is String and not m[1].is_empty()):
+			_last_error = "a moment is not a time and a name"
+			return {}
+		moments.append([float(m[0]), String(m[1])])
+	if not moments.is_empty():
+		out["moments"] = moments
 	return out
 
 
@@ -227,9 +245,32 @@ static func to_text(c: Dictionary) -> String:
 		" \"ground\": [",
 		",\n".join(stands),
 		" ]",
-		"}",
 	]
+	if c.get("moves", RigAnimator.UPPER) != RigAnimator.UPPER:
+		lines[-1] += ","
+		lines.append(" \"moves\": %s" % JSON.stringify(String(c["moves"])))
+	var moments: PackedStringArray = []
+	for m: Array in c.get("moments", []):
+		moments.append("[%s, %s]" % [_number(float(m[0]), 3), JSON.stringify(String(m[1]))])
+	if not moments.is_empty():
+		lines[-1] += ","
+		lines.append(" \"moments\": [%s]" % ", ".join(moments))
+	lines.append("}")
 	return "\n".join(lines) + "\n"
+
+
+## What a person sets of a clip (the Animations tab), and a clip with it set so again: what undo goes by.
+static func settings(c: Dictionary) -> Dictionary:
+	return {"label": String(c["label"]), "loop": bool(c["loop"]), "turned": float(c.get("turned", 0.0)),
+		"moves": String(c.get("moves", RigAnimator.UPPER)), "moments": (c.get("moments", []) as Array).duplicate(true)}
+
+
+static func with_settings(c: Dictionary, s: Dictionary) -> Dictionary:
+	var by := float(s.get("turned", c.get("turned", 0.0))) - float(c.get("turned", 0.0))
+	var out := c.duplicate() if absf(by) < 0.002 else turned(c, by)      # (0.001: turned by nothing, but chosen)
+	out.merge(s, true)
+	out["length"] = length_of((c["turns"] as Array).size(), bool(out["loop"]), float(c["rate"]))
+	return out
 
 
 ## Which way the clip's hips face, on average over its keys (degrees: 0 is ahead, + is round to the figure's left).

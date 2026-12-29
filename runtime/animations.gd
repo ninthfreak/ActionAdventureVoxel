@@ -44,6 +44,10 @@ const JUMP := "jump"
 const FALL := "fall"
 const LAND := "land"
 const KEYED: Array[String] = [IDLE, WALK, RUN, JUMP, FALL, LAND]
+## A gun going off: for RigAnimator.play_over only, over whatever the figure does. It does not take the chest and the
+## head to a pose but adds a kick to the one they have ("adds"), and the arms ride on the chest, so that both hands stay
+## on what they hold. Not among names(): alone it is nothing to play.
+const RECOIL := "recoil"
 ## not a part: how a key stands on the ground (see above)
 const GROUND := LowpolyPose.GROUND
 ## moments in one cycle that cycle_distance looks at (lowpoly/pose.py TRAVEL_STEPS)
@@ -59,7 +63,7 @@ static func names() -> Array[String]:
 
 ## The clips kept as files (MotionClips), by id.
 static func file_names() -> Array[String]:
-	var keyed := names()
+	var keyed := names() + [RECOIL]
 	var out: Array[String] = []
 	for id in MotionClips.names():
 		if not (id in keyed):                        # a keyed clip's name is taken
@@ -85,7 +89,7 @@ static func travels(name: String) -> bool:
 ## A clip by name ({} if there is none): a keyed one, else a file's (a file cannot take a keyed clip's name).
 ## The keyed ones are made once, and are not to be changed (read only).
 static func clip(name: String) -> Dictionary:
-	if not (name in KEYED):
+	if not (name in KEYED or name == RECOIL):
 		return MotionClips.clip(name)
 	if not _keyed.has(name):
 		var made := _keyed_clip(name)
@@ -251,6 +255,15 @@ static func _keyed_clip(name: String) -> Dictionary:
 					"upper_arm_R": Vector3(0, 0, 4), "forearm_R": Vector3(8, 0, 0),
 					"chest": Vector3(-3, 0, 0), "head": Vector3(2, 0, 0),
 				}),
+			]}
+		RECOIL:
+			return {"label": "Recoil", "length": 0.3, "loop": false, "travels": false, "adds": true, "keys": [
+				on_ground({}),
+				on_ground({"chest": Vector3(6, 0, 0), "head": Vector3(-3, 0, 0)}),
+				on_ground({"chest": Vector3(4, 0, 0), "head": Vector3(-2.5, 0, 0)}),
+				on_ground({"chest": Vector3(2, 0, 0), "head": Vector3(-1.5, 0, 0)}),
+				on_ground({"chest": Vector3(0.6, 0, 0), "head": Vector3(-0.5, 0, 0)}),
+				on_ground({}),
 			]}
 	return {}
 

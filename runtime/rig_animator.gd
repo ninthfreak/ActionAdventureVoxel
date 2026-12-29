@@ -2,40 +2,80 @@
 class_name RigAnimator
 extends Node
 
-## Plays animation clips (Animations) on a LowpolyRig with Godot's own AnimationPlayer (owner, 2026-12: "we need to use
+## Plays animation clips (Animations) on a LowpolyRig with Godot's own AnimationTree (owner, 2026-12: "we need to use
 ## the native animation system"). ClipBaker works a clip out as a Godot Animation the first time this figure plays it;
 ## after that no script runs while the character moves: this has no _process, and must not get one
 ## (tests/test_native.gd).
 ##
 ## Changing clips blends from the clip or the pose the figure had to the new clip over `crossfade` seconds (Godot's
-## blending: every bone turns the short way), so a walk starts from wherever an idle was. A clip that does not loop holds its last pose
-## and says so (finished); its crossfade is never longer than it is. `speed` is how fast the clip plays (1: its own
+## blending), so a walk starts from wherever an idle was. A clip that does not loop holds its last pose and says so
+## (finished); its crossfade is never longer than it is. `speed` is how fast the clip plays (1: its own
 ## pace); the game sets it for a clip that travels (Animations.cycle_distance) so that the feet keep pace with the
 ## node. Set in the same frame as play, it leaves the crossfade its own seconds.
 ##
-## The player is `player`, a child of the rig: its library holds the clips this figure has played, so a game that wants
-## more of Godot's animation system (an AnimationTree, layers, events) has them there (animation()).
+## Over that clip, or over a pose with no clip, another can play on some of the body only (play_over: the upper body or
+## one arm): a wave or a reload while the legs walk on. It blends in, plays at its own pace and blends out again. One
+## at a time: a second takes over from the first.
+##
+## The tree is `tree`, a child of the rig: its library holds the clips this figure has played (animation()). In it: two
+## slots a clip can be in, the one playing and the one it blends from, behind a Transition; the speed (TimeScale); then
+## two layers for what plays over it (OneShot, filtered to some of the bones), so that one over-clip can blend into
+## another. An AnimationPlayer alone plays the slots for a seventh less, but cannot keep a clip to some of the bones
+## (docs/NOTES.md has the numbers).
 
 signal finished(clip_name: String)
+## A clip played over the other came to its end (not sent for one that was stopped, or that another took over from).
+signal over_finished(clip_name: String)
+## A moment in a clip that plays: a foot coming down ("foot_L", "foot_R": worked out from the feet, ClipBaker), or one the
+## clip has by name ("hit"). Godot calls it as it plays past it; sent at the frame's end, so that whoever hears it can
+## play another clip. Through a crossfade the footsteps are those of the clip that shows most, and only its own.
+signal moment(what: String, clip_name: String)
 
-## The name, in the player's library, of the pose a crossfade starts from. Not a clip's: an id has no such letters.
+## The name, in the tree's library, of the pose a crossfade starts from, and what the names of the clips played over
+## others start with. Not a clip's: an id has no such letters.
 const FROM := "~from"
+const OVER := "~over "
+
+## What a clip played over another can move, and the parts that is. The hips and the legs are always the other's.
+const UPPER := "upper body"
+const LEFT_ARM := "left arm"
+const RIGHT_ARM := "right arm"
+const MOVES := {
+	UPPER: ["chest", "head", "clavicle_L", "upper_arm_L", "forearm_L", "hand_L",
+		"clavicle_R", "upper_arm_R", "forearm_R", "hand_R"],
+	LEFT_ARM: ["clavicle_L", "upper_arm_L", "forearm_L", "hand_L"],
+	RIGHT_ARM: ["clavicle_R", "upper_arm_R", "forearm_R", "hand_R"],
+}
 
 var rig: LowpolyRig = null
-var player: AnimationPlayer = null
+var tree: AnimationTree = null
 var clip_name := ""
 var speed := 1.0: set = set_speed
 ## seconds into the clip (in its own time, within its length)
 var time: float: get = get_time, set = set_time
 var playing: bool: get = is_playing
+## the clip playing over it ("" for none), and the parts it moves
+var over := ""
+var over_parts: Array = []
+## seconds into it (0 with none)
+var over_time: float: get = get_over_time
 
 var _fade := 0.0
-## play() was called and Godot's player has not been told yet (_begin): at the frame's end, or when somebody looks
+## play() was called and Godot has not been told yet (_begin): at the frame's end, or when somebody looks
 var _waiting := false
 var _start := 0.0
-## what the library was made for (LowpolyRig.clip_key) and each clip in it: id -> the clip it was made from
+## the clip is under way (a clip that is over, or stopped, is not)
+var _on := false
+## the pose under an over-clip when no clip plays: the figure's own, without what the over-clip does to it
+var _under: Dictionary = {}
+var _slot := "a"
+var _layer := "a"
+## what the library was made for (LowpolyRig.clip_key) and each clip in it: its name there -> the clip it was made from
 var _made_for: Array = []
 var _made := {}
+## moments played past and not sent yet; and none are heard while the clip is moved to a place in it (_seek)
+var _heard: Array = []
+var _deaf := false
 
 
 static func make(p_rig: LowpolyRig) -> RigAnimator:
@@ -43,12 +83,42 @@ static func make(p_rig: LowpolyRig) -> RigAnimator:
 	a.name = "Animator"
 	a.rig = p_rig
 	p_rig.rebuilt.connect(a._on_rebuilt)
-	a.player = AnimationPlayer.new()
-	a.player.name = "Player"
-	a.player.add_animation_library("", AnimationLibrary.new())
-	a.player.animation_finished.connect(a._on_finished)
-	p_rig.add_child(a.player)
+	a.tree = AnimationTree.new()
+	a.tree.name = "Clips"
+	a.tree.active = false
+	a.tree.add_animation_library("", AnimationLibrary.new())
+	a.tree.tree_root = _layout()
+	a.tree.callback_mode_method = AnimationMixer.ANIMATION_CALLBACK_MODE_METHOD_IMMEDIATE
+	a.tree.animation_finished.connect(func(_which: StringName) -> void: a._look_for_ends())
+	p_rig.add_child(a.tree)
 	return a
+
+
+static func _layout() -> AnimationNodeBlendTree:
+	var t := AnimationNodeBlendTree.new()
+	for slot in ["a", "b", "over_a", "over_b"]:
+		t.add_node(slot, AnimationNodeAnimation.new())
+		t.add_node("seek_" + slot, AnimationNodeTimeSeek.new())
+		t.connect_node("seek_" + slot, 0, slot)
+	var now := AnimationNodeTransition.new()
+	now.input_count = 2
+	t.add_node("now", now)
+	for i in 2:
+		now.set_input_name(i, ["a", "b"][i])
+		t.connect_node("now", i, ["seek_a", "seek_b"][i])
+	t.add_node("speed", AnimationNodeTimeScale.new())
+	t.connect_node("speed", 0, "now")
+	var under := "speed"
+	for layer in ["a", "b"]:
+		var shot := AnimationNodeOneShot.new()
+		shot.filter_enabled = true
+		shot.set_filter_path(ClipBaker.HEARS_OVER, true)     # its own moments are heard, and the other's still are
+		t.add_node("shot_" + layer, shot)
+		t.connect_node("shot_" + layer, 0, under)
+		t.connect_node("shot_" + layer, 1, "seek_over_" + layer)
+		under = "shot_" + layer
+	t.connect_node("output", 0, under)
+	return t
 
 
 ## Play a clip from its start, blending in from the pose the figure has now.
@@ -65,71 +135,143 @@ func play(p_clip: String, crossfade: float = 0.2) -> void:
 	_begin_if_waiting.call_deferred()
 
 
-## Stop where it is: the figure keeps the pose it has.
-func stop() -> void:
-	if not playing:
-		return
+## Play a clip on some of the body (`moves`: UPPER, LEFT_ARM or RIGHT_ARM; "" the clip's own, else UPPER) over whatever
+## the figure is doing, blending in and out over `crossfade` seconds. Its own hips' turn goes to the chest, so the upper
+## body faces as the clip has it. What is held in both hands stays in its main hand; an arm the clip moves lets go of
+## it meanwhile. A clip that loops goes on until stop_over. False, and nothing done, with no such clip or no figure yet.
+func play_over(p_clip: String, moves: String = "", crossfade: float = 0.15) -> bool:
+	var c := Animations.clip(p_clip)
+	if c.is_empty():
+		push_error("no animation '%s'" % p_clip)
+		return false
+	if rig == null or rig.body_figure() == null:
+		return false
+	var parts: Array = MOVES.get(moves if not moves.is_empty() else String(c.get("moves", UPPER)), [])
+	if parts.is_empty():
+		push_error("'%s': a clip plays over another on the %s" % [moves, ", ".join(MOVES.keys())])
+		return false
 	_begin_if_waiting()
-	player.pause()
-	_let_go()
+	_play_over(p_clip, parts, crossfade, 0.0)
+	return true
 
 
-## Move the clip on by `delta` seconds at once (Godot's player moves it by itself in the tree).
+## End what plays over the clip, blending back.
+func stop_over(crossfade: float = 0.15) -> void:
+	if over.is_empty():
+		return
+	over = ""
+	_shot(_layer).fadeout_time = maxf(crossfade, 0.0)
+	tree.set("parameters/shot_%s/request" % _layer, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+	if rig.is_inside_tree():                         # Godot does not say when it has blended out
+		rig.get_tree().create_timer(crossfade + 0.05).timeout.connect(_look_for_ends)
+
+
+## Stop where it is, what plays over it too: the figure keeps the pose it has.
+func stop() -> void:
+	_begin_if_waiting()
+	if not _on and not _over_shows():
+		return
+	_start = time
+	_on = false
+	over = ""
+	over_parts = []
+	_rest()
+	for layer in ["a", "b"]:
+		tree.set("parameters/shot_%s/request" % layer, AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
+
+
+## Move the clip on by `delta` seconds at once (Godot moves it by itself in the scene).
 func advance(delta: float) -> void:
 	_begin_if_waiting()
-	if is_playing():
-		player.advance(delta)
+	if tree.active:
+		var blending := float(tree.get("parameters/now/prev_xfading")) > 0.0
+		tree.advance(delta)
+		if blending and float(tree.get("parameters/now/prev_xfading")) <= 0.0:
+			_end_blend()
+		_tell()
+		_look_for_ends()
+
+
+## Godot draws the last of a blend a frame after its time is up. In the scene nobody sees that; but a figure that comes to
+## rest then would stay in it, and one large step would show it.
+func _end_blend() -> void:
+	for i in 2:
+		tree.advance(1e-5)
 
 
 ## A clip as Godot's Animation for this figure, worked out if it has not played yet; null if there is none, or no figure.
 func animation(p_clip: String) -> Animation:
+	return _animation(p_clip, p_clip)
+
+
+func _animation(called: String, p_clip: String) -> Animation:
 	var c := Animations.clip(p_clip)
 	if c.is_empty() or rig == null or rig.body_figure() == null:
 		return null
 	_keep_for(rig.clip_key())
-	var library := player.get_animation_library("")
-	if not _made.has(p_clip) or not is_same(_made[p_clip], c):
-		if library.has_animation(p_clip):
-			library.remove_animation(p_clip)
-		library.add_animation(p_clip, ClipBaker.bake(rig, p_clip))
-		_made[p_clip] = c
-	return library.get_animation(p_clip)
+	if not _made.has(called) or not is_same(_made[called], c):
+		_put(called, ClipBaker.bake(rig, p_clip) if called == p_clip else ClipBaker.bake_over(rig, p_clip))
+		_made[called] = c
+	return tree.get_animation_library("").get_animation(called)
+
+
+func _put(called: String, what: Animation) -> void:
+	var library := tree.get_animation_library("")
+	if library.has_animation(called):
+		library.remove_animation(called)
+	library.add_animation(called, what)
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_PREDELETE and is_instance_valid(player):
-		player.stop(true)                            # with nobody to play it, the figure keeps the pose it has
-		player.queue_free()
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(tree):
+		tree.active = false                          # with nobody to play it, the figure keeps the pose it has
+		tree.queue_free()
 
 
 func is_playing() -> bool:
-	return _waiting or (is_instance_valid(player) and player.is_playing())
+	return _waiting or _on
 
 
 func set_speed(value: float) -> void:
+	if value == speed:
+		return
 	speed = value
-	if is_instance_valid(player) and not _waiting and player.speed_scale != value:
-		player.speed_scale = value
+	if is_instance_valid(tree) and not _waiting:
+		tree.set("parameters/speed/scale", value)
 
 
 func get_time() -> float:
-	if _waiting or not is_instance_valid(player):
+	if _waiting or not _on:
 		return _start
-	return player.current_animation_position if player.is_playing() else _start
+	return float(tree.get("parameters/%s/current_position" % _slot))
+
+
+func get_over_time() -> float:
+	return float(tree.get("parameters/over_%s/current_position" % _layer)) if not over.is_empty() else 0.0
 
 
 func set_time(value: float) -> void:
 	_start = value
-	if not _waiting and is_playing():
-		player.seek(_within(value), true)
+	if not _waiting and _on:
+		_seek(_slot, _within(value))
 
 
-## The pose the clip itself gives now (no crossfade, nothing held): what the bones cannot say, how it stands.
+## The pose the clip itself gives now (no crossfade, nothing held, nothing over it): what the bones cannot say.
 func sampled() -> Dictionary:
-	return Animations.sample(clip_name, time)
+	return _under if not _under.is_empty() else Animations.sample(clip_name, time)
 
 
-## Tell Godot's player what play() asked for, if it has not been told.
+## Where the bones are read back at (LowpolyRig._read): the same twice, and nothing has moved between.
+func place() -> Array:
+	var out := [clip_name, time, tree.get("parameters/now/prev_xfading")]
+	for layer in ["a", "b"]:
+		if _shows(layer):
+			out.append_array([layer, tree.get("parameters/over_%s/current_position" % layer),
+				tree.get("parameters/shot_%s/fade_out_remaining" % layer)])
+	return out
+
+
+## Tell Godot what play() asked for, if it has not been told.
 func _begin_if_waiting() -> void:
 	if _waiting and is_instance_valid(rig) and rig.body_figure() != null:
 		_begin()
@@ -140,28 +282,116 @@ func _begin() -> void:
 	var a := animation(clip_name)
 	if a == null:                                    # its clip is gone (another game file's clips are in use)
 		return
-	var fade := _fade * speed                        # Godot counts a crossfade in the clip's time
+	var fade := _fade * speed                        # the blend is counted in the clip's time, as the speed has it
 	if a.loop_mode == Animation.LOOP_NONE:
 		fade = minf(fade, a.length)                  # it ends with the clip
 	rig.highlight([])                                # it was drawn where the figure stood
-	player.speed_scale = speed
-	# from another clip Godot blends by itself, both moving. From a pose, or from the same clip again, it needs
-	# the pose as something to blend from
-	if fade <= 0.0 or not player.is_playing() or player.current_animation == clip_name:
-		player.stop(true)
-	if fade > 0.0 and not player.is_playing():
-		var library := player.get_animation_library("")
-		if library.has_animation(FROM):
-			library.remove_animation(FROM)
-		library.add_animation(FROM, ClipBaker.still(rig.skeleton))
-		player.play(FROM)
-		player.advance(0.0)
-	player.play(clip_name, fade if fade > 0.0 else -1.0)
+	# from a clip under way Godot blends by itself, both moving; from a pose, or part way through a blend, it needs the
+	# pose as something to blend from
+	var from := _node(_slot)
+	var stands := not _on and _over_shows()          # the pose is in the slot already: what is over it is not to be
+	if not tree.get_animation_library("").has_animation(from.animation) \
+			or (fade > 0.0 and not stands and (not _on or float(tree.get("parameters/now/prev_xfading")) > 0.0)):
+		_put(FROM, ClipBaker.still(rig.skeleton))
+		from.animation = FROM
+	if not tree.active:                              # Godot blends only from what it has played, if for no time at all
+		tree.active = true
+		tree.advance(0.0)
+	_slot = "b" if _slot == "a" else "a"
+	_node(_slot).animation = clip_name
+	((tree.tree_root as AnimationNodeBlendTree).get_node("now") as AnimationNodeTransition).xfade_time = maxf(fade, 0.0)
+	tree.set("parameters/now/transition_request", _slot)
+	tree.set("parameters/speed/scale", speed)
+	_on = true
+	_under = {}
+	_deaf = _start != 0.0                            # it goes on from there: its start is not played
+	tree.advance(0.0)
+	_deaf = false
 	rig.drive(self)
 	if _start != 0.0:
-		player.seek(_within(_start), true)
-	elif fade <= 0.0:
-		player.advance(0.0)
+		_seek(_slot, _within(_start))
+
+
+func _play_over(p_clip: String, parts: Array, crossfade: float, from: float) -> void:
+	var called := OVER + p_clip
+	var a := _animation(called, p_clip)
+	if a == null:
+		return
+	if not _on and not _over_shows():                # over a pose: that is what is played under it
+		_under = rig._raw_pose
+		rig.highlight([])
+		_put(FROM, ClipBaker.still(rig.skeleton))
+		_node(_slot).animation = FROM
+	var adds := bool(Animations.clip(p_clip).get("adds", false))
+	var fade := 0.0 if adds else clampf(crossfade, 0.0, a.length * 0.5)
+	if _shows(_layer):
+		_shot(_layer).fadeout_time = maxf(fade, 0.05)
+		tree.set("parameters/shot_%s/request" % _layer, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+	_layer = "b" if _layer == "a" else "a"
+	var shot := _shot(_layer)
+	shot.mix_mode = AnimationNodeOneShot.MIX_MODE_ADD if adds else AnimationNodeOneShot.MIX_MODE_BLEND
+	shot.fadein_time = fade
+	shot.fadeout_time = fade
+	for part: String in MOVES[UPPER]:
+		shot.set_filter_path(NodePath("%s:%s" % [ClipBaker.SKELETON, part]), part in parts)
+	_node("over_" + _layer).animation = called
+	tree.set("parameters/shot_%s/request" % _layer, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	over = p_clip
+	over_parts = parts
+	tree.active = true
+	_deaf = from > 0.0
+	tree.advance(0.0)
+	_deaf = false
+	rig.drive(self)
+	if from > 0.0:
+		_seek("over_" + _layer, from)
+
+
+func _node(slot: String) -> AnimationNodeAnimation:
+	return (tree.tree_root as AnimationNodeBlendTree).get_node(slot)
+
+
+func _shot(layer: String) -> AnimationNodeOneShot:
+	return (tree.tree_root as AnimationNodeBlendTree).get_node("shot_" + layer)
+
+
+func _shows(layer: String) -> bool:
+	return bool(tree.get("parameters/shot_%s/active" % layer))
+
+
+func _over_shows() -> bool:
+	return tree.active and (_shows("a") or _shows("b"))
+
+
+func _seek(slot: String, seconds: float) -> void:
+	tree.set("parameters/seek_%s/seek_request" % slot, seconds)
+	_deaf = true
+	tree.advance(0.0)
+	_deaf = false
+
+
+## Godot plays past a clip's moment (LowpolyRig.on_moment).
+func on_moment(what: String, clip: String) -> void:
+	if _deaf:
+		return
+	if clip != over:
+		var shows := clip_name
+		if what in ClipBaker.FOOTSTEPS.values():
+			var fade: AnimationNodeTransition = (tree.tree_root as AnimationNodeBlendTree).get_node("now")
+			if float(tree.get("parameters/now/prev_xfading")) > 0.5 * fade.xfade_time and fade.xfade_time > 0.0:
+				shows = _node("b" if _slot == "a" else "a").animation
+		if clip != shows:
+			return
+	if _heard.is_empty():
+		_tell.call_deferred()
+	_heard.append([what, clip])
+
+
+func _tell() -> void:
+	var heard := _heard
+	_heard = []
+	for m: Array in heard:
+		moment.emit(m[0], m[1])
 
 
 func _within(seconds: float) -> float:
@@ -177,34 +407,69 @@ func _keep_for(key: Array) -> void:
 		return
 	_made_for = key
 	_made = {}
-	var library := player.get_animation_library("")
+	var library := tree.get_animation_library("")
 	for id in library.get_animation_list():
 		library.remove_animation(id)
 
 
-## The figure was built again. The same legs, soles and hold (a blink): the player goes on as it was. Otherwise the clip
-## goes on from where it was, on the new ones.
+## The figure was built again. The same legs, soles and hold (a blink): everything goes on as it was. Otherwise the clip,
+## and what plays over it, go on from where they were, on the new ones.
 func _on_rebuilt() -> void:
-	if rig.body_figure() == null or _waiting or not player.is_playing():
+	if _waiting:                                     # asked to play before there was a figure
+		_begin_if_waiting.call_deferred()
+		return
+	if rig.body_figure() == null or not (_on or _over_shows()):
 		return
 	if rig.clip_key() == _made_for:
-		player.advance(0.0)
+		tree.advance(0.0)
 		return
-	_start = time
-	_fade = 0.0
-	_begin()
+	var was_over := over
+	var at := float(tree.get("parameters/over_%s/current_position" % _layer))
+	for layer in ["a", "b"]:
+		tree.set("parameters/shot_%s/request" % layer, AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
+	if _on:
+		_start = time
+		_fade = 0.0
+		_begin()
+	else:                                            # over a pose, which the rig has put back
+		_keep_for(rig.clip_key())
+		_put(FROM, ClipBaker.still(rig.skeleton))
+		_node(_slot).animation = FROM
+		tree.advance(0.0)
+	over = ""
+	if not was_over.is_empty():
+		_play_over(was_over, over_parts, 0.0, at)
+	else:
+		_look_for_ends()
 
 
-func _let_go() -> void:
-	_start = time
+## Has a clip come to its end? Godot says so a moment after; this can be asked at any time.
+func _look_for_ends() -> void:
+	var ended := false
+	var over_ended := ""
+	if not over.is_empty() and not _shows(_layer):
+		over_ended = over
+		over = ""
+		over_parts = []
+	if _on and not _waiting:
+		var length := float(Animations.clip(clip_name).get("length", 0.0))
+		if _node(_slot).animation == clip_name and not bool(Animations.clip(clip_name).get("loop", false)) \
+				and time >= length - 1e-5:
+			_start = length
+			_on = false
+			ended = true
+	if tree.active and not _on and not _over_shows():
+		_end_blend()
+		_rest()
+	if not over_ended.is_empty():
+		over_finished.emit(over_ended)
+	if ended:
+		finished.emit(clip_name)
+
+
+## Nothing moves any more: the figure keeps the pose it has, and Godot has nothing to do.
+func _rest() -> void:
 	if rig.driver == self:
 		rig.settle()
-
-
-func _on_finished(which: StringName) -> void:
-	if String(which) != clip_name:
-		return
-	_start = float(Animations.clip(clip_name).get("length", 0.0))
-	if rig.driver == self:
-		rig.settle()
-	finished.emit(clip_name)
+	_under = {}
+	tree.active = false

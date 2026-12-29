@@ -12,7 +12,7 @@ part of this (owner, 2026-12-28). This is the phased plan for adopting them, and
 |---|---|---|
 | 0 | Get ready: Godot 4.7, ownership written down | **Done** |
 | 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Steps 1 to 5 done** (2026-12-29): the game draws `shapes/` and `materials/`, the old blocks are gone, shape and material are picked apart, and the map generator names them so. Step 6 needs no change: the textures are drawn to scale. Its content is in: `shapes/` and `materials/`, exported from the editor |
-| 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `0c648f2`) |
+| 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `07f976b`) |
 | 3 | New animation clips | **Done, in VoxelCharacterMaker** (`c5617c7`) |
 | 4 | Cleanup | **Optional, not started** |
 
@@ -295,10 +295,28 @@ The old names are left only in `old_blocks.gd`, for opening maps saved before th
 
 VoxelCharacterMaker's `core/`, `runtime/`, `assets/lowpoly/`, `assets/sweep/` and
 `assets/materials/` are copied into this repo **at the same paths**, and the
-player's body is one of its `GameCharacter`s. The copy is of commit `0c648f2`
+player's body is one of its `GameCharacter`s. The copy is of commit `07f976b`
 (VoxelCharacterMaker's main, 2026-12-29); `CHARACTER_SYSTEM_VERSION` always has the
 commit. Earlier copies: `c5617c7` (the first), `994be22` (the ankle joint),
-`51cd476` (the game file), `12ed8b4` (the starter textures).
+`51cd476` (the game file), `12ed8b4` (the starter textures), `0c648f2` (Godot plays
+the clips).
+
+What came in with `07f976b`, since `0c648f2`:
+
+- **Characters take the world's light:** sun, shade, cast shadows and lamps
+  (`GameCharacter.world_light`, on by itself). In the shade of a building the player
+  now goes cool and dim as the blocks do. In the sun it is a little brighter than
+  the blocks beside it, as they leave out the sun's strength (1.2).
+- **Godot's `AnimationTree` plays the clips**, where it was an `AnimationPlayer`.
+  Checked by driving the player through every state in the old copy and the new: the
+  same path, the same states, no bone more than a few mm off once a shift of one or
+  two frames is allowed for (the new one is ahead). 30 characters running cost
+  0.58 ms a frame, 0.54 before, the same day.
+- **There, but not used by the game yet:** a clip over another (`play_over`), moments
+  in a clip such as a footstep (`moment`), characters built on another thread
+  (`setup_later`), and held items that hang on the hand (`hold`, `hold_later`).
+
+No change to `player.gd` was needed.
 
 What came in with `0c648f2`, since `12ed8b4`:
 
@@ -399,8 +417,8 @@ After a copy, let Godot see new classes: open the editor once, or
   over `GameCharacter.cycle_distance()`.
 - **First person** hides the character, as it hid the old body.
 - **Shading** is the character system's own shader, as it is. `cel.gdshader` is not
-  applied to it (and is kept, though nothing uses it now). The character does not
-  react to the world's light yet; shading is to be decided later.
+  applied to it (and is kept, though nothing uses it now). It takes the
+  world's light since `07f976b`.
 
 Kept as it was: movement and acceleration, `floor_max_angle`/`floor_snap_length`,
 the `_try_step_up` ledge climb, first/third-person switching, the cutaway and

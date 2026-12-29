@@ -618,6 +618,7 @@ static func _figure(tree: SceneTree, game: GameFile, who: Dictionary, values: Di
 	v.add_child(fill)
 	fill.look_at_from_position(Vector3(-2.0 * light_x, 1.0, -2.0), Vector3(0, 1, 0), Vector3.UP)
 	var c := GameCharacter.new()
+	c.world_light = false                            # the painting has a light of its own
 	c.blinks = false
 	v.add_child(c)
 	var built := c.setup(game, String(who["character"])) if who.has("character") \
