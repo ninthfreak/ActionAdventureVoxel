@@ -32,7 +32,9 @@ or a tiling PNG with how the game lays it on. Its File > Export blocks and objec
 writes the shapes into `shapes/` and the materials into `materials/`
 (`materials.json` and a PNG each). This came after the block rework design
 (`docs/voxel-renderer-rework.md`), which still has PrismCraft making shapes and this
-repo authoring the materials; phase 1 follows the new owners.
+repo authoring the materials; phase 1 follows the new owners. The textures are drawn at
+real-world scale, 128 pixels to a meter on blocks of 1 m (its `docs/TEXTURES.md`): never
+resize them to taste here.
 
 The export format is VoxelCharacterMaker's too (its SPEC.md 7.9; written by
 `core/block_glb.gd`): **shapes only, no UVs, no textures**. Nothing in this repo
@@ -93,6 +95,8 @@ If it changes there, re-copy it here rather than editing this copy.
 - They are red/green color blind, dyslexic and have ADHD: no red-vs-green-only signals in UI or debug views, short
   clear labels, readable text, summaries before detail.
 - Show visual results (screenshots/renders) for anything that changes how characters look.
+- **Pull requests are the owner's** (owner, 2026-12: "I never have you do the PRs"). Commit and push to the branch, say it
+  is pushed, and do not offer to open one.
 - **American spelling, everywhere**: color, gray, armor, center, and so on, in the editor's text, the docs, code,
   comments and commit messages. The owner is American and says so plainly ("I also very much support Webster's
   improvements like dropping extra u's"). The British spellings this project was full of ("colour", "armour",

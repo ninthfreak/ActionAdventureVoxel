@@ -11,7 +11,7 @@ part of this (owner, 2026-12-28). This is the phased plan for adopting them, and
 | Phase | What it does | Status |
 |---|---|---|
 | 0 | Get ready: Godot 4.7, ownership written down | **Done** |
-| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Steps 1 to 5 done** (2026-12-29): the game draws `shapes/` and `materials/`, the old blocks are gone, shape and material are picked apart, and the map generator names them so. Step 6, the last, waits for the owner's pick of sizes. Its content is in: `shapes/` and `materials/`, exported from the editor |
+| 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Steps 1 to 5 done** (2026-12-29): the game draws `shapes/` and `materials/`, the old blocks are gone, shape and material are picked apart, and the map generator names them so. Step 6 needs no change: the textures are drawn to scale. Its content is in: `shapes/` and `materials/`, exported from the editor |
 | 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `0c648f2`) |
 | 3 | New animation clips | **Done, in VoxelCharacterMaker** (`c5617c7`) |
 | 4 | Cleanup | **Optional, not started** |
@@ -225,24 +225,18 @@ The maps are the same, block for block and turn for turn: ten seeds, which betwe
 have every building style, both kinds of roof and both trees. So `GEN_VERSION` stays.
 The old names are left only in `old_blocks.gd`, for opening maps saved before the rework.
 
-### Step 6: tuning the materials (started 2026-12-29)
+### Step 6: tuning the materials (2026-12-29)
 
-The shade that differs from block to block is built (step 1). What is left is each
-material's `world_size` and `variation`, by eye. Every material was drawn at 2, 4, 8
-and 16 m a repeat with the game's camera and sun, and the town with a set of them.
-At 4 m, what all are exported at, most patterns are too fine to read from the game's
-camera. **Suggested, not decided** (the owner picks):
-
-| Meters a repeat | Materials |
-|---|---|
-| 16 | asphalt, dirt, mud, sand, water |
-| 4, as now | concrete, steel (their slabs fit the blocks); the four stone-flecked ores (as single blocks, a bigger repeat could show no flecks) |
-| 8 | all the others |
-
-- Grass at 16 m is busy: its blades compete with the character. 8 m is calmer.
-- `variation` stays at 0.15: even 1.0 is hardly seen but on concrete, which it checkers.
-- The values are set **in VoxelCharacterMaker's editor** and exported again; changed
-  in `materials/materials.json` here, the next export would undo them.
+- **The size of a texture is not tuned.** Every texture is drawn at real-world scale,
+  128 pixels to a meter: 512 pixels over 4 m, on blocks of 1 m (owner, 2026-12:
+  "Things like bricks should be drawn to real brick scale"; VoxelCharacterMaker's
+  `docs/TEXTURES.md`). So `world_size` is 4, which all 28 materials have, and a brick
+  comes out 22 cm long. A different `world_size` makes the picture the wrong size for
+  the world. Bigger sizes were suggested here by eye, before that was read, and were
+  wrong. The design's "tune `world_size` by eye" is out of date for the same reason.
+- **The shade that differs from block to block** is built (step 1). `variation` stays
+  as exported (0.15; none on sand, snow and water): even 1.0 is hardly seen but on
+  concrete, which it checkers.
 
 ### Decided
 

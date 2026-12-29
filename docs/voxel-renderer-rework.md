@@ -68,6 +68,8 @@ Instruction for Claude Code working in `ActionAdventureVoxel`.
 > - **The shader is built (2026-12-29)** and differs from the examples in section 6
 >   in five places; `docs/INTEGRATION.md`, phase 1, "Step 1", lists them. Follow the
 >   shader, not the examples.
+> - **`world_size` is not tuned by eye (sections 6 and 10).** The textures are drawn to
+>   real-world scale, 512 pixels over 4 m: "Step 6" there.
 > - **The generator (section 8) is moved over (2026-12-29)**: "Step 5" there.
 > - **The editor (section 7) is built (2026-12-29)**: "Step 4" there.
 > - **The data model is built and `blocks/` is deleted (2026-12-29)**: "Step 2" and
