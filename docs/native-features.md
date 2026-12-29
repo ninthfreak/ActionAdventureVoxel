@@ -27,11 +27,26 @@ landings, and blocks placed and deleted in Build mode with real clicks.
 One thing is lost: **Debug > Visible Collision Shapes no longer shows the blocks**,
 since Godot draws that from collision nodes.
 
+**Motion smoothing** (2026-12-29): physics interpolation is on (`project.godot`). The
+player still moves in 60 physics ticks a second, and Godot draws it between two of them.
+At 144 frames a second the player used to stand still in 84 of 144 frames; now it, the
+follow camera and the first-person camera move the same 4.2 cm in every one. It is drawn
+up to one tick (17 ms) behind; mouse look is not.
+
+What to know when adding things:
+
+- **What moves every frame has it off:** the camera rig, the first-person and God cameras,
+  Build mode's ghost and outline. The world has it off too, since it does not move.
+- **What follows the player every frame** asks for `get_global_transform_interpolated()`,
+  not `global_position`, or it shakes against the player (1.7 pixels in a test at 640 x 360,
+  against 0.04).
+- **What is put somewhere else at once** (a respawn, a teleport) calls
+  `reset_physics_interpolation()` after, or it is drawn on the way there.
+
 ## Not done
 
 | What | Godot's feature | Measured | Difficulty | Confidence |
 |---|---|---|---|---|
-| The player moves 60 times a second, whatever the screen does | Physics interpolation (off) | At 144 frames a second it stood still in 84 of 144; with it on, 0 | Low to medium: the follow camera, first-person look and respawn each need a change | High |
 | Maps saved as JSON with base64 | `FileAccess.open_compressed` and `store_var` | 1,994 KB to 35 KB; reading about 80 ms to 1.5 ms | Low. Fits phase 1's save format v3 (the design, 2.3, has JSON) | High |
 | Each character built from scratch, about 170 ms | Finished meshes saved and loaded as resources | The meshes load in under 1 ms; the rest is untested | Medium, in VoxelCharacterMaker | Medium |
 | No undo in Build or God mode | `UndoRedo` | | Medium | High |

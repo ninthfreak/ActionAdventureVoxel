@@ -88,6 +88,10 @@ fly_down={
 
 enabled=PackedStringArray("res://addons/voxel_engine/plugin.cfg")
 
+[physics]
+
+common/physics_interpolation=true
+
 [rendering]
 
 renderer/rendering_method="forward_plus"

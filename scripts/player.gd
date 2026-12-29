@@ -70,6 +70,8 @@ var _water_reveal := 0.0
 var _voxel_world: Node
 var _fps_cam: Camera3D
 var _fps_pitch := 0.0
+## Where the eyes are, from this node: the first-person camera's place in the scene.
+var _eyes := Vector3.ZERO
 
 func _ready() -> void:
 	# 45-degree ramp and stair hulls must count as floor, and snapping keeps
@@ -80,6 +82,10 @@ func _ready() -> void:
 	_floor_y = global_position.y
 	if not fps_camera_path.is_empty():
 		_fps_cam = get_node_or_null(fps_camera_path) as Camera3D
+	if _fps_cam:
+		_eyes = _fps_cam.position
+		_fps_cam.top_level = true                    # placed every frame (_place_eyes)
+		_place_eyes()
 	_spawn_character()
 
 ## The body is a GameCharacter from the character system, built from the
@@ -132,8 +138,23 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		rotation.y -= event.relative.x * mouse_sensitivity
 		_fps_pitch = clampf(_fps_pitch - event.relative.y * mouse_sensitivity, -1.4, 1.4)
-		if _fps_cam:
-			_fps_cam.rotation.x = _fps_pitch
+
+## This node moves in physics ticks, 60 a second, and Godot draws it between two of
+## them (physics interpolation, project.godot). What follows it every frame goes by
+## where it is drawn, not by global_position, or it would shake against it.
+func _process(_delta: float) -> void:
+	_place_eyes()
+	if control_enabled:
+		RenderingServer.global_shader_parameter_set("voxel_player_pos",
+			get_global_transform_interpolated().origin + Vector3(0.0, 1.0, 0.0))
+
+## The first-person camera: it goes with the body as drawn, but turns with the mouse
+## at once, not a tick late.
+func _place_eyes() -> void:
+	if _fps_cam:
+		var turn := Basis(Vector3.UP, rotation.y)
+		_fps_cam.global_transform = Transform3D(turn * Basis(Vector3.RIGHT, _fps_pitch),
+			get_global_transform_interpolated().origin + turn * _eyes)
 
 func set_body_visible(v: bool) -> void:
 	if _character:
@@ -199,6 +220,7 @@ func _physics_process(delta: float) -> void:
 	if global_position.y < -30.0:
 		global_position = Vector3(0.5, 3.0, 0.5)
 		velocity = Vector3.ZERO
+		reset_physics_interpolation()                # there at once, not drawn on the way
 
 	# in first person the mouse controls facing; only auto-turn in third person.
 	# The character faces -Z, so turn this node's -Z toward the movement.
@@ -259,7 +281,6 @@ func _update_cutaway(delta: float) -> void:
 	BlockRegistry.set_translucent_pipeline(_cutaway > 0.001 or _water_reveal > 0.001)
 	RenderingServer.global_shader_parameter_set("voxel_cutaway", _cutaway)
 	RenderingServer.global_shader_parameter_set("voxel_water_reveal", _water_reveal)
-	RenderingServer.global_shader_parameter_set("voxel_player_pos", global_position + Vector3(0.0, 1.0, 0.0))
 	# slice plane: keep the wall row at chest height, hide everything above.
 	# Snapped to the block grid so the cut lands exactly on block tops.
 	RenderingServer.global_shader_parameter_set("voxel_cut_height", floorf(global_position.y + 0.1) + 1.0)
