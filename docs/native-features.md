@@ -7,6 +7,10 @@ with a real computer.
 
 ## Done
 
+**Character animation** (2026-12-29, in VoxelCharacterMaker, `0c648f2`). Godot's
+`AnimationPlayer` plays the clips. 30 characters running cost 0.4 ms a frame, where they
+cost 16.3. The details are in `INTEGRATION.md`, phase 2.
+
 **World building** (2026-12-29, `addons/voxel_engine/chunk_node.gd`). Each block's
 collision was a node of its own. Now each chunk has one body on Godot's physics server
 (`PhysicsServer3D`), each MultiMesh is filled in one piece (`MultiMesh.buffer`), and the
