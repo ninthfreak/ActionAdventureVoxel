@@ -395,7 +395,7 @@ After a copy, let Godot see new classes: open the editor once, or
 - **Six states:** idle, walk, run, jump, fall, land. Jump plays at takeoff, fall in
   the air (after 0.12 s, so a frame off a slope or a step down shows nothing), land
   on touching down, then a 0.2 s blend into idle, walk or run. Which of those is
-  chosen by velocity, with the old thresholds (above 0.7 × `run_speed` runs, above
+  chosen by velocity (above halfway from the walk's speed to the run's it runs, above
   0.5 m/s walks).
 - **The clips are the motion-file ones** (owner, 2026-12-28, after a side-by-side
   video against the keyed clips): `idle_2`, `walking`, `running`, `jumping_up` and
@@ -420,7 +420,9 @@ After a copy, let Godot see new classes: open the editor once, or
 
 Kept as it was: movement and acceleration, `floor_max_angle`/`floor_snap_length`,
 the `_try_step_up` ledge climb, first/third-person switching, the cutaway and
-water-reveal globals, and `walk_speed`/`run_speed`.
+water-reveal globals, and `walk_speed`/`run_speed`. (Speeds, turning and the jump are in
+`scenes/player_movement.tres` since 2026-12-29: the owner sets them with the Movement
+panel, M in the running game, whose Save writes that file.)
 
 Removed: `bodies/` (the Mixamo body and its 22 clips), the hand-built skinning and
 its 27 bone names and inverse bind matrices, the `.dae` clip loading, and applying

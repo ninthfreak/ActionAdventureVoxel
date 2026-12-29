@@ -79,7 +79,7 @@ func _check_climb(shape: String, running: bool) -> void:
 	var how := "%s %s" % [shape, "running" if running else "walking"]
 	_expect(up.is_empty(), "up %s, all four ways %s" % [how, "; ".join(up)])
 	# 4 m along the ground at full speed is the fastest it can honestly be
-	var flat: float = 4.0 / (_player.run_speed if running else _player.walk_speed)
+	var flat: float = 4.0 / (_player.movement.run_speed if running else _player.movement.walk_speed)
 	_expect(least / 60.0 > flat * 0.9 and most / 60.0 < flat * 2.5,
 		"4 m up %s takes %.2f to %.2f s; 4 m on the level takes %.2f" % [how, least / 60.0, most / 60.0, flat])
 	_expect(down.is_empty(), "down %s, all four ways %s" % [how, "; ".join(down)])
@@ -111,7 +111,7 @@ func _check_beside_wall(shape: String, running: bool) -> void:
 	Input.action_press("move_up")
 	var went := await _walk(Vector3(-2, 0, 0), "move_right", running, 120 if running else 200)
 	Input.action_release("move_up")
-	var flat: float = 4.0 / (_player.run_speed if running else _player.walk_speed)
+	var flat: float = 4.0 / (_player.movement.run_speed if running else _player.movement.walk_speed)
 	_expect(absf(went["end"].y - 4.0) < 0.1 and went["climb"] / 60.0 > flat * 0.9,
 		"up %s %s, pushing into a wall alongside: ended %.2f m up, took %.2f s" % [shape,
 		"running" if running else "walking", went["end"].y, went["climb"] / 60.0])
@@ -164,6 +164,9 @@ func _ticks(count: int) -> void:
 ## "air": the most ticks in a row it was off the ground, "climb": the ticks it took from
 ## 0.1 to 3.9 m up}
 func _walk(from: Vector3, action: String, running: bool, ticks: int) -> Dictionary:
+	# `ticks` are for a walk of 6 m/s and a run of 12: as far at the speeds set now
+	var movement: MovementSettings = _player.movement
+	ticks = ceili(ticks * (12.0 / movement.run_speed if running else 6.0 / movement.walk_speed))
 	var middle := Vector3(FAR, 0.0, FAR)
 	_player.velocity = Vector3.ZERO
 	_player.global_position = from + middle - Vector3(0.0, _feet - 0.02, 0.0)

@@ -31,6 +31,7 @@ Switch with the keys, or in the **Mode** menu.
 | Jump | Space | Bottom button (A) |
 | Turn the camera (Explore) | | Right stick |
 | Camera Tuner: angle, zoom, sun | L | |
+| Movement sliders: speed, turning, jump | M | |
 
 **Build**
 
