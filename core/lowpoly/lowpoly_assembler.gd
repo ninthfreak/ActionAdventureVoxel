@@ -131,6 +131,22 @@ static func face_on(library: LowpolyLibrary, dressed: Array, req: CharacterReque
 	return f
 
 
+## The face alone, as face_on draws it (the eyes, lids, brows and mouth; no age lines, which no expression changes): a
+## figure with nothing else in it. What the game changes in play is this much of a figure (GameCharacter.set_expression).
+static func face_alone(library: LowpolyLibrary, dressed: Array, req: CharacterRequest) -> LowpolyFigure:
+	var f := LowpolyFigure.new()
+	_draw_face(f, library.head(req.head_shape, req.ears), library.body(req.body_id).head_raise, req,
+		GameColors.skin_tones(req.skin_tone)[1], dressed[1], LowpolyAge.NONE)
+	MirrorCuts.figure(f)
+	return f
+
+
+## What a face hangs on beside its expression (the lids, the mouth, the look) and the dressing.
+static func face_key(req: CharacterRequest) -> Array:
+	return [req.eye_set_id, req.eye_palette, req.eye_color, req.skin_tone, CharacterRequest.brow_color_of(req),
+		req.eye_size, req.long_lashes]
+
+
 ## Held items, each at the palm of its hand and riding that hand (HeldItemShape), the hand closed round it into a
 ## fist (HeldItemShape.close_hand); then carried items, each hanging at its spot on the body (HeldItemShape.add_carried).
 ## An item with a second grip is held in both hands (HeldItemShape.both_hands): both close, and the arms take the held

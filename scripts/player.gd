@@ -105,6 +105,7 @@ func _spawn_character() -> void:
 		return
 	_character.animator.finished.connect(_on_clip_finished)
 	_take_clips()
+	_prepare()
 	_play(_clips.idle, 0.0)
 
 ## Each state's clip, as set above; one the game file in use does not have
@@ -124,6 +125,15 @@ func _take_clips() -> void:
 		else:
 			push_warning("player: no clip '%s' for %s in the game file; playing '%s'" % [wanted, state, asked[state][1]])
 			_clips[state] = asked[state][1]
+
+## Everything the character works out the first time it is needed, worked out while the
+## game loads: each clip as a Godot Animation for this body, how far its steps go, and
+## the shut eyes of a blink. Left for later, the first walk or landing would hitch.
+func _prepare() -> void:
+	for clip: String in _clips.values():
+		_character.animator.animation(clip)
+		_character.cycle_distance(clip)
+	_character.prepare_faces([GameCharacter.SHUT])
 
 ## Where the feet go: the bottom of the collision capsule, in this node's space.
 func _feet_height() -> float:

@@ -618,6 +618,7 @@ static func _figure(tree: SceneTree, game: GameFile, who: Dictionary, values: Di
 	v.add_child(fill)
 	fill.look_at_from_position(Vector3(-2.0 * light_x, 1.0, -2.0), Vector3(0, 1, 0), Vector3.UP)
 	var c := GameCharacter.new()
+	c.blinks = false
 	v.add_child(c)
 	var built := c.setup(game, String(who["character"])) if who.has("character") \
 		else c.setup_rolled(game, String(who["archetype"]), int(who.get("number", 0)))

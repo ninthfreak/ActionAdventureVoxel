@@ -12,7 +12,7 @@ part of this (owner, 2026-12-28). This is the phased plan for adopting them, and
 |---|---|---|
 | 0 | Get ready: Godot 4.7, ownership written down | **Done** |
 | 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Not started** — its own session. Its content is in: `shapes/` and `materials/`, exported from the editor |
-| 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `12ed8b4`) |
+| 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `0c648f2`) |
 | 3 | New animation clips | **Done, in VoxelCharacterMaker** (`c5617c7`) |
 | 4 | Cleanup | **Optional, not started** |
 
@@ -179,10 +179,19 @@ and the texture resolution (512 is only the design's example).
 
 VoxelCharacterMaker's `core/`, `runtime/`, `assets/lowpoly/`, `assets/sweep/` and
 `assets/materials/` are copied into this repo **at the same paths**, and the
-player's body is one of its `GameCharacter`s. The copy is of commit `12ed8b4`
-(VoxelCharacterMaker's main, 2026-12-28); `CHARACTER_SYSTEM_VERSION` always has the
+player's body is one of its `GameCharacter`s. The copy is of commit `0c648f2`
+(VoxelCharacterMaker's main, 2026-12-29); `CHARACTER_SYSTEM_VERSION` always has the
 commit. Earlier copies: `c5617c7` (the first), `994be22` (the ankle joint),
-`51cd476` (the game file).
+`51cd476` (the game file), `12ed8b4` (the starter textures).
+
+What came in with `0c648f2`, since `12ed8b4`:
+
+- **Godot plays the clips** (`AnimationPlayer`), from animations worked out ahead by
+  `runtime/clip_baker.gd`. No script runs each frame while a character moves.
+- **A new face is one small mesh swapped for another**, not the whole figure built
+  again (0.006 ms, was 20 to 23, by its own notes).
+- **Characters blink by themselves**, every 2 to 6 seconds; `blinks = false` turns it
+  off for one.
 
 What came in with `12ed8b4`, since `51cd476`: the 28 starter textures
 (`assets/materials/`, a folder new to the sync), which a new game file's materials
@@ -330,26 +339,25 @@ at `994be22`.
 - **What a character costs** (on this container's processor, which is slower than
   the owner's): building one takes about 260 ms, once; it is then two skinned meshes
   (the traveler: 1,974 triangles) on 30 bones, and is never built again while it
-  plays. Each frame the animator turns the bones, about 0.7–0.8 ms of script a
-  character, and the graphics card bends the mesh. A change of expression took
-  27 ms; other clothes rebuild the figure (about 270 ms).
+  plays. Since `0c648f2` Godot turns the bones, about 0.013 ms a character a frame
+  (it was 0.5 to 0.8 of script), the graphics card bends the mesh, and the face is a
+  third small mesh. Other clothes rebuild the figure (about 270 ms).
 
 ### To watch
 
-- **Many characters at once.** At about 0.8 ms of script a character a frame, 30 on
-  screen would take about 24 ms a frame before anything else. Raise it in
-  VoxelCharacterMaker before the game has crowds (its NOTES 4zzzzs lists it too).
-  **Godot's own animation is 65 to 75 times cheaper** (measured 2026-12-28, at
-  `12ed8b4`, in this container, two runs; `tools/bench_native_animation.gd`): the `running` clip baked into a Godot `Animation`
-  (every bone's pose at 30 frames a second, as the character system computes it)
-  and played by an `AnimationPlayer` on 30 characters took 0.21 ms a frame,
-  against 16.0 ms for the character system's animator (0.007 against 0.54 ms a
-  character). The baked clip took 22 ms to make, is about 30 KB, and is within
-  0.21 degrees of the character system's pose between keys. **The owner: "We need
-  to convert"** (2026-12-28); VoxelCharacterMaker is looking into it. Baking belongs in
-  VoxelCharacterMaker; what it costs besides speed (held items, aiming, sitting,
-  the ground rule during a crossfade, a clip baked for each body) is still to
-  work out there. Skinning and the hair's spring are already Godot's own.
+- **Many characters at once** is no longer held back by the clips: Godot plays them
+  since `0c648f2` (2026-12-29; `tools/bench_native_animation.gd`). 30 characters
+  running cost 0.4 ms a frame here, against 16.3 before (0.013 against 0.54 ms each).
+  What is left is building each one (about 0.2 s) and drawing it.
+- **A clip is worked out the first time it plays**, up to 78 ms in one frame here for
+  the player's first walk. `player.gd` does its seven, and the shut eyes of a blink,
+  while the game loads (`_prepare`): no frame above 1.4 ms after that, for about 0.4 s
+  more at the start. Anybody else who joins the world needs the same
+  (`GameCharacter.prepare_clips`, `prepare_faces`).
+- **Idle to walk blends faster than it did:** in about 0.07 s, not 0.2. A blend is
+  counted in the clip's own time, and the walk starts slow and speeds up to 8 times its
+  own pace. No bone turns faster in it than in a stride. If it ever shows, the fix is
+  in VoxelCharacterMaker (`RigAnimator`).
 - **The motion-file clips** ("running", "jumping_up", "hard_landing", "run_to_stop",
   the turns and the idles) are in the starter game file and play by name. The
   player uses five of them, and the keyed `land` (owner, 2026-12-28).

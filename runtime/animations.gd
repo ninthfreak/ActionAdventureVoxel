@@ -43,15 +43,18 @@ const RUN := "run"
 const JUMP := "jump"
 const FALL := "fall"
 const LAND := "land"
+const KEYED: Array[String] = [IDLE, WALK, RUN, JUMP, FALL, LAND]
 ## not a part: how a key stands on the ground (see above)
 const GROUND := LowpolyPose.GROUND
 ## moments in one cycle that cycle_distance looks at (lowpoly/pose.py TRAVEL_STEPS)
 const TRAVEL_STEPS := 120
 
+static var _keyed := {}
+
 
 ## The clips keyed in code (lowpoly/ samples these; tests/lowpoly_expected.json holds them).
 static func names() -> Array[String]:
-	return [IDLE, WALK, RUN, JUMP, FALL, LAND]
+	return KEYED.duplicate()
 
 
 ## The clips kept as files (MotionClips), by id.
@@ -80,7 +83,18 @@ static func travels(name: String) -> bool:
 
 
 ## A clip by name ({} if there is none): a keyed one, else a file's (a file cannot take a keyed clip's name).
+## The keyed ones are made once, and are not to be changed (read only).
 static func clip(name: String) -> Dictionary:
+	if not (name in KEYED):
+		return MotionClips.clip(name)
+	if not _keyed.has(name):
+		var made := _keyed_clip(name)
+		made.make_read_only()
+		_keyed[name] = made
+	return _keyed[name]
+
+
+static func _keyed_clip(name: String) -> Dictionary:
 	match name:
 		IDLE:
 			# Standing, breathing: the chest leans back a little and settles, the arms ease out and in.
@@ -238,7 +252,7 @@ static func clip(name: String) -> Dictionary:
 					"chest": Vector3(-3, 0, 0), "head": Vector3(2, 0, 0),
 				}),
 			]}
-	return MotionClips.clip(name)
+	return {}
 
 
 ## A key on the ground: the pose with how it stands (GROUND). foot: -1 the left, 1 the right, 0 whichever is lower;

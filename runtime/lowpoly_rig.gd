@@ -77,13 +77,29 @@ void fragment() {
 const PICTURE_UNIFORM := "uniform sampler2D picture : filter_nearest_mipmap, repeat_disable;"
 const PICTURE_COLOR := "(COLOR.rgb * (1.0 - texture(picture, UV).a) + texture(picture, UV).rgb)"
 
-var figure: LowpolyFigure = null
+## The figure shown. After a change of face alone (show_face) it is made again only when somebody asks for it: a blink
+## in play needs only the face's mesh.
+var figure: LowpolyFigure = null:
+	get:
+		if _face_later.is_valid():
+			var make := _face_later
+			_face_later = Callable()
+			_figure = make.call()
+		return _figure
+	set(value):
+		_face_later = Callable()
+		_figure = value
+## the figure as it was last made: all but its face is as it is now (body_figure)
+var _figure: LowpolyFigure = null
+var _face_later := Callable()
 var skeleton: Skeleton3D = null
 var mesh_instance: MeshInstance3D = null
 ## the hanging cloth (null when the figure has none): skinned like the body
 var cloth_instance: MeshInstance3D = null
 ## see-through polygons (clear or tinted lenses; null when the figure has none): skinned like the body, drawn after it
 var glass_instance: MeshInstance3D = null
+## The eyes, lids, brows and mouth, as a mesh of their own: another face is another mesh here (show_face). Null with none.
+var face_instance: MeshInstance3D = null
 ## the polygons a picture is drawn on (a painted full-face mask's front; null when the figure has none): skinned like
 ## the body, in a material of its own that holds the picture
 var picture_instance: MeshInstance3D = null
@@ -91,6 +107,7 @@ var picture_instance: MeshInstance3D = null
 ## precision when asked (picking, checks), not for drawing
 var laid_cloth: Array:
 	get:
+		_read()
 		if _laid_stale:
 			_laid = []
 			if figure != null:
@@ -121,11 +138,24 @@ const HANG_GRAVITY := 0.4
 var _material: ShaderMaterial = null
 ## the same, drawn from both sides: for hanging cloth, whose inside shows (lowpoly/picture.py draws it so too)
 var _cloth_material: ShaderMaterial = null
-var _pose: Dictionary = {}
+## What moves the bones now, while a clip plays (RigAnimator): the pose is then read back from them, only when somebody
+## asks. Null: the pose is what apply_pose_values was given.
+var driver: RigAnimator = null
+var _read_at: Array = []            ## the clip and the moment the bones were last read back at (_read)
+var _pose: Dictionary = {}:
+	get:
+		_read()
+		return _pose
 ## the pose as it was given, before with_held: what a rebuild starts from (a grip let go does not stay on the arms)
-var _raw_pose: Dictionary = {}
+var _raw_pose: Dictionary = {}:
+	get:
+		_read()
+		return _raw_pose
 ## how far the current pose lowers the figure, in the asset files' units (LowpolyPose.drop)
-var _drop := 0.0
+var _drop := 0.0:
+	get:
+		_read()
+		return _drop
 ## the bare feet at rest (LowpolyPose.feet), for standing on the ground
 var _feet: Dictionary = {}
 var _bone: Dictionary = {}          ## part or cloth bone -> bone index
@@ -262,6 +292,8 @@ func set_flat_shading(on: bool) -> void:
 			cloth_instance.mesh = _make_cloth_mesh()
 		if picture_instance != null:
 			picture_instance.mesh = _make_mesh(PICTURED)
+		if face_instance != null:
+			face_instance.mesh = _make_mesh(FACE)
 
 
 func material() -> ShaderMaterial:
@@ -271,20 +303,27 @@ func material() -> ShaderMaterial:
 ## Replace the whole figure, in this pose (part -> degrees), or in the pose it had. A figure whose bones stand where
 ## the last one's did (a new face, a blink, something else in a hand, other clothes on the same body) keeps the
 ## skeleton: what the game hung on a bone stays on it, the hair swings on, and only the meshes are made again.
+## While a clip plays, `pose` is left aside: the clip goes on (RigAnimator).
 func build(p_figure: LowpolyFigure, pose: Variant = null) -> void:
-	if pose != null:
+	if driver != null:
+		_read()                                      # where the old figure is, before it is gone
+	elif pose != null:
 		_raw_pose = (pose as Dictionary).duplicate()
+	var stood := [_figure.held_pose, _feet] if _figure != null else []
 	figure = p_figure
 	var key := _skeleton_key()
-	if skeleton != null and figure != null and key == _key:
+	if skeleton != null and _figure != null and key == _key:
 		_reskin()
+		if pose != null or stood != [_figure.held_pose, _feet]:
+			_pose_again()
+		rebuilt.emit()
 		return
 	_clear()
 	_key = key
-	scale = Vector3.ONE * (figure.scale if figure != null else 1.0)
-	if figure == null:
+	scale = Vector3.ONE * (_figure.scale if _figure != null else 1.0)
+	if _figure == null:
 		return
-	_feet = LowpolyPose.feet(figure)
+	_feet = LowpolyPose.feet(_figure)
 	skeleton = Skeleton3D.new()
 	skeleton.name = "Skeleton"
 	add_child(skeleton)
@@ -308,8 +347,8 @@ func build(p_figure: LowpolyFigure, pose: Variant = null) -> void:
 	add_child(mesh_instance)
 	mesh_instance.skin = skin
 	mesh_instance.skeleton = NodePath("../Skeleton")
-	if not figure.cloths.is_empty():
-		LowpolyCloth.bind_all(figure)
+	if not _figure.cloths.is_empty():
+		LowpolyCloth.bind_all(_figure)
 		cloth_instance = MeshInstance3D.new()
 		cloth_instance.name = "Cloth"
 		cloth_instance.mesh = _make_cloth_mesh()
@@ -318,11 +357,11 @@ func build(p_figure: LowpolyFigure, pose: Variant = null) -> void:
 		cloth_instance.skin = skin
 		cloth_instance.skeleton = NodePath("../Skeleton")
 	var pictured := _make_mesh(PICTURED)
-	if pictured.get_surface_count() > 0 and not figure.mask_picture.is_empty():
+	if pictured.get_surface_count() > 0 and not _figure.mask_picture.is_empty():
 		picture_instance = MeshInstance3D.new()
 		picture_instance.name = "Picture"
 		picture_instance.mesh = pictured
-		picture_instance.material_override = _picture_material(figure.mask_picture)
+		picture_instance.material_override = _picture_material(_figure.mask_picture)
 		add_child(picture_instance)
 		picture_instance.skin = skin
 		picture_instance.skeleton = NodePath("../Skeleton")
@@ -335,16 +374,56 @@ func build(p_figure: LowpolyFigure, pose: Variant = null) -> void:
 		add_child(glass_instance)
 		glass_instance.skin = skin
 		glass_instance.skeleton = NodePath("../Skeleton")
-	apply_pose_values(_raw_pose)
+	_put_face(_make_mesh(FACE))
+	_pose_again()
 	rebuilt.emit()
+
+
+## Another face on the figure there is: its mesh (face_mesh), and what makes the whole figure with that face, called
+## when somebody asks for `figure`. Nothing else is touched: not the bones, the clip or the other meshes. With no `later`
+## (a passing blink) `figure` stays the one with the face it had.
+func show_face(mesh: ArrayMesh, later: Callable = Callable()) -> void:
+	_put_face(mesh)
+	if not later.is_valid():
+		return
+	_face_later = later
+	_posed = PackedVector3Array()                    # its corners are not the last face's
+
+
+## The mesh of a face alone (LowpolyAssembler.face_alone), to show on this rig. To be kept and shown again.
+func face_mesh(face: LowpolyFigure) -> ArrayMesh:
+	return _make_mesh(FACE, face)
+
+
+func _put_face(mesh: ArrayMesh) -> void:
+	face_instance = _swap(face_instance, "Face", mesh if mesh.get_surface_count() > 0 else null, _material,
+		mesh_instance.skin)
+	if face_instance != null:                        # it lies on the head, whose shadow is the same
+		face_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## The figure for everything but its face: its parts, cloth, corners at rest and what it holds. Costs nothing after a
+## blink, where `figure` makes the whole figure again.
+func body_figure() -> LowpolyFigure:
+	return _figure
+
+
+## The figure in the pose it had, on a new skeleton or with something else in its hands or on its feet. (Where a clip
+## plays, the clip then turns the bones again: RigAnimator, on `rebuilt`.)
+func _pose_again() -> void:
+	var by := driver
+	driver = null
+	apply_pose_values(_raw_pose)
+	driver = by
+	_read_at = []
 
 
 ## What the skeleton is made from: each bone's parent and rest, the figure's scale and its head's, and the hair's
 ## chains. The same for two figures, the skeleton of one serves the other.
 func _skeleton_key() -> Array:
-	if figure == null:
+	if _figure == null:
 		return []
-	var out: Array = [figure.scale, figure.head_scale, swing, figure.tail, figure.hang]
+	var out: Array = [_figure.scale, _figure.head_scale, swing, _figure.tail, _figure.hang]
 	for part in _bones():
 		out.append([part, _parent(part), _rest_local(part)])
 	return out
@@ -361,23 +440,22 @@ func _reskin() -> void:
 	_posed = PackedVector3Array()
 	_laid = []
 	_laid_stale = true
-	_feet = LowpolyPose.feet(figure)
+	_feet = LowpolyPose.feet(_figure)
 	var skin := mesh_instance.skin
 	mesh_instance.mesh = _make_mesh()
 	var cloth: ArrayMesh = null
-	if not figure.cloths.is_empty():
-		LowpolyCloth.bind_all(figure)
+	if not _figure.cloths.is_empty():
+		LowpolyCloth.bind_all(_figure)
 		cloth = _make_cloth_mesh()
 	cloth_instance = _swap(cloth_instance, "Cloth", cloth, _cloth_material, skin)
 	var pictured := _make_mesh(PICTURED)
-	var with_picture := pictured.get_surface_count() > 0 and not figure.mask_picture.is_empty()
+	var with_picture := pictured.get_surface_count() > 0 and not _figure.mask_picture.is_empty()
 	picture_instance = _swap(picture_instance, "Picture", pictured if with_picture else null,
-		_picture_material(figure.mask_picture) if with_picture else null, skin)
+		_picture_material(_figure.mask_picture) if with_picture else null, skin)
 	var glass := _make_mesh(GLASS)
 	glass_instance = _swap(glass_instance, "Glass", glass if glass.get_surface_count() > 0 else null,
 		_glass_material(), skin)
-	apply_pose_values(_raw_pose)
-	rebuilt.emit()
+	_put_face(_make_mesh(FACE))
 
 
 ## A mesh node on the skeleton showing `mesh` (made if there is none), or none (freed) if `mesh` is null.
@@ -416,10 +494,10 @@ func _add_spring() -> void:
 	if not swing:
 		return
 	var chains: Array = []                         # [bones, points, stiffness, drag, gravity]
-	if figure.tail.size() >= 9:
-		chains.append([LowpolyDrawn.TAIL_BONES, figure.tail, TAIL_STIFFNESS, TAIL_DRAG, TAIL_GRAVITY])
-	if figure.hang.size() >= 9:
-		chains.append([LowpolyHair.HANG_BONES, figure.hang, HANG_STIFFNESS, HANG_DRAG, HANG_GRAVITY])
+	if _figure.tail.size() >= 9:
+		chains.append([LowpolyDrawn.TAIL_BONES, _figure.tail, TAIL_STIFFNESS, TAIL_DRAG, TAIL_GRAVITY])
+	if _figure.hang.size() >= 9:
+		chains.append([LowpolyHair.HANG_BONES, _figure.hang, HANG_STIFFNESS, HANG_DRAG, HANG_GRAVITY])
 	if chains.is_empty():
 		return
 	hair_spring = SpringBoneSimulator3D.new()
@@ -446,10 +524,14 @@ func _point(points: PackedFloat64Array, i: int) -> Vector3:
 
 func _clear() -> void:
 	for child in get_children():
+		if child is AnimationPlayer:                 # a clip's player stays (RigAnimator): the new bones have the same names
+			(child as AnimationPlayer).clear_caches()
+			continue
 		remove_child(child)
 		child.free()
 	skeleton = null
 	mesh_instance = null
+	face_instance = null
 	cloth_instance = null
 	glass_instance = null
 	picture_instance = null
@@ -481,7 +563,7 @@ func apply_pose_values(pose: Dictionary) -> void:
 		highlight([])                                # it was drawn where the figure stood
 	if skeleton == null:
 		return
-	var t := LowpolyPose.transforms(_pose, figure.parts, figure.head_scale)
+	var t := LowpolyPose.transforms(_pose, _figure.parts, _figure.head_scale)
 	_drop = LowpolyPose.drop(t, _pose, _feet)
 	for part in LowpolyLibrary.PARTS:
 		var i: int = _bone[part]
@@ -500,6 +582,67 @@ func apply_pose_values(pose: Dictionary) -> void:
 		skeleton.set_bone_pose_scale(i, Vector3.ONE * _size(bone))
 
 
+## While a clip plays: the pose the bones have now (as posed: with what is held, and through a crossfade), read back when
+## somebody asks for it. Nothing is read, and no script runs, otherwise.
+func _read() -> void:
+	if driver == null or skeleton == null or _figure == null:
+		return
+	driver._begin_if_waiting()
+	var at := [driver.clip_name, driver.time]
+	if at == _read_at:
+		return
+	_read_at = at
+	var sampled := driver.sampled()
+	var pose := {}
+	for part in LowpolyLibrary.PARTS:
+		if not part.begins_with("clavicle_"):        # a clavicle goes with its arm
+			pose[part] = MotionClips.angles(skeleton.get_bone_pose_rotation(_bone[part]))
+	# how it stands is the clip's; part way through a crossfade it is neither clip's: then just where the hips are
+	_drop = (rest_origin("pelvis").y - skeleton.get_bone_pose_position(_bone["pelvis"]).y) / FigureAxes.UNIT
+	pose[LowpolyPose.GROUND] = sampled.get(LowpolyPose.GROUND, Vector3.ZERO)
+	if absf(LowpolyPose.drop(LowpolyPose.transforms(pose, _figure.parts, _figure.head_scale), pose, _feet) - _drop) > 0.1:
+		pose[LowpolyPose.GROUND] = Vector3(0.0, 0.0, -_drop)
+	var raw := pose.duplicate()
+	for part in _figure.held_pose:
+		raw[part] = sampled.get(part, Vector3.ZERO)
+	_pose = pose
+	_raw_pose = raw
+	_laid_stale = true
+	_posed = PackedVector3Array()
+
+
+## A clip plays from now (RigAnimator).
+func drive(by: RigAnimator) -> void:
+	driver = by
+	_read_at = []
+
+
+## A clip stopped or ended: the figure keeps the pose it has, as one it was given.
+func settle() -> void:
+	_read()
+	driver = null
+	_read_at = []
+
+
+## What a clip worked out for this figure hangs on (ClipBaker): its skeleton, its soles and what it holds.
+func clip_key() -> Array:
+	return [_key, _feet, _figure.held_pose if _figure != null else {}]
+
+
+## A part's joint from its parent's, at rest, in Godot space (the pelvis's: from the rig's origin).
+func rest_origin(part: String) -> Vector3:
+	return _rest_local(part).origin
+
+
+## The corners of a foot at rest, in Godot space (LowpolyPose.feet).
+func sole_corners(foot: String) -> PackedVector3Array:
+	var flat: PackedFloat64Array = _feet.get(foot, PackedFloat64Array())
+	var out := PackedVector3Array()
+	for i in flat.size() / 3:
+		out.push_back(FigureAxes.point_to_godot(Vec64.to_vector3(Vec64.at(flat, i))))
+	return out
+
+
 ## A turn in the asset files' axes (x across, y depth, z up) as Godot's: M r M^T, M taking (x, y, z) to (-x, z, y).
 static func godot_basis(r: PackedFloat64Array) -> Basis:
 	var cols: Array[Vector3] = []
@@ -514,7 +657,7 @@ static func godot_basis(r: PackedFloat64Array) -> Basis:
 ## pieces of soft cloth meet.
 func _make_cloth_mesh() -> ArrayMesh:
 	var pieces: Array = []               # [corners (flat, standing), shares per corner, color]
-	for c in figure.cloths:
+	for c in _figure.cloths:
 		var cloth: LowpolyCloth = c
 		var points: PackedFloat64Array = cloth.bound["points"]
 		var shares: Array = cloth.bound["shares"]
@@ -584,9 +727,9 @@ func raw_pose() -> Dictionary:
 ## keep holding it, whatever the pose does with them.
 func with_held(pose: Dictionary) -> Dictionary:
 	var out := pose.duplicate()
-	if figure != null:
-		for part in figure.held_pose:
-			out[part] = figure.held_pose[part]
+	if _figure != null:
+		for part in _figure.held_pose:
+			out[part] = _figure.held_pose[part]
 	return out
 
 
@@ -607,7 +750,7 @@ func skinning(pose: Dictionary = _pose) -> Dictionary:
 	pose = with_held(pose)
 	var global := {}
 	var out := {}
-	var d := _drop if pose == _pose else LowpolyPose.drop(LowpolyPose.transforms(pose, figure.parts, figure.head_scale), pose, _feet)
+	var d := _drop if pose == _pose else LowpolyPose.drop(LowpolyPose.transforms(pose, _figure.parts, _figure.head_scale), pose, _feet)
 	for part in LowpolyLibrary.PARTS:
 		var local := Transform3D(_turn(part, pose).scaled(Vector3.ONE * _size(part)),
 			_rest_local(part).origin + _lowered(part, d) + _shift(part, pose))
@@ -616,7 +759,7 @@ func skinning(pose: Dictionary = _pose) -> Dictionary:
 		out[part] = (global[part] as Transform3D) * _rest_global(part).affine_inverse()
 	for bone in LowpolyDrawn.TAIL_BONES:             # hair as it hangs, not as it swings
 		out[bone] = out["head"]
-	var s := figure.head_scale                       # long hair at the head's size, about the head's pivot
+	var s := _figure.head_scale                       # long hair at the head's size, about the head's pivot
 	var hp := FigureAxes.pivot_to_godot(_pivot("head"))
 	for bone in LowpolyHair.HANG_BONES:
 		out[bone] = (out["chest"] as Transform3D) * Transform3D(Basis.from_scale(Vector3.ONE * s), hp * (1.0 - s))
@@ -673,6 +816,7 @@ func pick(origin: Vector3, direction: Vector3) -> int:
 
 ## Every corner of the figure in its pose, in Godot space (kept until the figure or the pose changes).
 func posed_godot() -> PackedVector3Array:
+	_read()
 	if _posed.is_empty() and figure != null:
 		for v in posed_points():
 			_posed.push_back(FigureAxes.point_to_godot(v))
@@ -686,7 +830,9 @@ func highlight(regions: Array, color: Color = GameColors.UI_YELLOW) -> void:
 	highlight_polygons = 0
 	if _highlight != null:
 		_highlight.mesh = null
-	if regions.is_empty() or figure == null:
+	if driver != null:                               # a figure on the move: it would be left where it was drawn
+		highlighted = []
+	if regions.is_empty() or figure == null or driver != null:
 		return
 	var at := posed_godot()
 	var fill := PackedVector3Array()
@@ -782,21 +928,21 @@ func _parent(part: String) -> String:
 		return "head" if part == "tail_top" else "tail_top"
 	if part in LowpolyHair.HANG_BONES:
 		return "chest" if part == "hang_top" else "hang_top"
-	return String((figure.parts[part] as Dictionary)["parent"])
+	return String((_figure.parts[part] as Dictionary)["parent"])
 
 
 func _pivot(part: String) -> Vector3:
 	if part in LowpolyPose.CLOTH_BONES:
-		return Vec64.to_vector3(LowpolyPose.cloth_pivot(figure.parts, part))
+		return Vec64.to_vector3(LowpolyPose.cloth_pivot(_figure.parts, part))
 	if part in LowpolyDrawn.TAIL_BONES:              # with no ponytail, at the head's own pivot
-		if figure.tail.size() < 9:
-			return (figure.parts["head"] as Dictionary)["pivot"]
-		return _point(figure.tail, 0 if part == "tail_top" else 1)
+		if _figure.tail.size() < 9:
+			return (_figure.parts["head"] as Dictionary)["pivot"]
+		return _point(_figure.tail, 0 if part == "tail_top" else 1)
 	if part in LowpolyHair.HANG_BONES:               # with no long hair, at the chest's own pivot
-		if figure.hang.size() < 9:
-			return (figure.parts["chest"] as Dictionary)["pivot"]
-		return _point(figure.hang, 0 if part == "hang_top" else 1)
-	return (figure.parts[part] as Dictionary)["pivot"]
+		if _figure.hang.size() < 9:
+			return (_figure.parts["chest"] as Dictionary)["pivot"]
+		return _point(_figure.hang, 0 if part == "hang_top" else 1)
+	return (_figure.parts[part] as Dictionary)["pivot"]
 
 
 ## A bone's rest, relative to its parent's: no turn, just the step from the parent's pivot to its own. A root's
@@ -812,17 +958,17 @@ func _rest_local(part: String) -> Transform3D:
 ## How big a bone draws what follows it, under its parent: the head and long hair's first bone at the figure's
 ## head_scale (0.9; the child's 0.81), all else 1. A ponytail's bones and long hair's second follow theirs.
 func _size(bone: String) -> float:
-	return figure.head_scale if bone == "head" or bone == "hang_top" else 1.0
+	return _figure.head_scale if bone == "head" or bone == "hang_top" else 1.0
 
 
 ## Where a hair bone sits under its parent in every pose (with no turn of its own: the spring swings it). Long hair's
 ## first bone is under the chest but drawn at the head's size about the head's pivot: its step from the chest's
 ## pivot is the head's pivot's, plus its own from there at the head's size.
 func _hair_origin(bone: String) -> Vector3:
-	if bone != "hang_top" or figure.head_scale == 1.0:
+	if bone != "hang_top" or _figure.head_scale == 1.0:
 		return _rest_local(bone).origin
 	var hp := FigureAxes.pivot_to_godot(_pivot("head"))
-	return hp + (FigureAxes.pivot_to_godot(_pivot(bone)) - hp) * figure.head_scale - FigureAxes.pivot_to_godot(_pivot("chest"))
+	return hp + (FigureAxes.pivot_to_godot(_pivot(bone)) - hp) * _figure.head_scale - FigureAxes.pivot_to_godot(_pivot("chest"))
 
 
 func _rest_global(part: String) -> Transform3D:
@@ -845,7 +991,7 @@ func _shift(part: String, pose: Dictionary) -> Vector3:
 	if not part.begins_with("upper_arm_"):
 		return Vector3.ZERO
 	var up := LowpolyPose.limb_turn(part, pose.get(part, Vector3.ZERO))
-	return FigureAxes.direction_to_godot(Vec64.to_vector3(LowpolyPose.shrug_offset(up, part.right(1), figure.parts)))
+	return FigureAxes.direction_to_godot(Vec64.to_vector3(LowpolyPose.shrug_offset(up, part.right(1), _figure.parts)))
 
 
 ## One skinned surface. Each polygon has its own corners, so it keeps its own color and, for flat shading, its own
@@ -854,34 +1000,44 @@ func _shift(part: String, pose: Dictionary) -> Vector3:
 ## What a hard item made (hard: true) has its own normals in either: it is drawn flat on the smooth figure, and it
 ## is left out of its neighbors' sums, so its crisp shades do not spread onto them (lowpoly/picture.py likewise).
 ## `kind`: GLASS only the see-through polygons (a lens), their color's alpha how much of it shows; PICTURED only those
-## a picture is drawn on (`uv`: where in it each corner is), when the figure has the picture; else all the others.
+## a picture is drawn on (`uv`: where in it each corner is), when the figure has the picture; FACE only the face's; else
+## all the others.
 ## (With none of them, a mesh with no surface.)
 const SOLID := 0
 const GLASS := 1
 const PICTURED := 2
+const FACE := 3
 
 
-func _make_mesh(kind: int = SOLID) -> ArrayMesh:
+## Whether a polygon is in the face's mesh: the eyes, lids, brows and mouth, which share no corner with anything else.
+## The age lines are the head's: an expression does not change them.
+static func _is_face(p: Dictionary) -> bool:
+	return String(p.get("piece", "")) == LowpolyAssembler.FACE_PIECE and String(p.get("role", "")) != LowpolyAge.ROLE
+
+
+func _make_mesh(kind: int = SOLID, of: LowpolyFigure = null) -> ArrayMesh:
+	if of == null:
+		of = _figure
 	var see_through := kind == GLASS
-	var with_picture := figure != null and not figure.mask_picture.is_empty()
+	var with_picture := not of.mask_picture.is_empty()
 	var drawn: Array[int] = []                       # the polygons this mesh draws, found first: often none (glass)
-	for i in figure.polygons.size():
-		var p: Dictionary = figure.polygons[i]
+	for i in of.polygons.size():
+		var p: Dictionary = of.polygons[i]
 		if not bool(p["hidden"]) and p.has("see_through") == see_through \
-				and (with_picture and p.has("uv")) == (kind == PICTURED):
+				and (with_picture and p.has("uv")) == (kind == PICTURED) and _is_face(p) == (kind == FACE):
 			drawn.append(i)
 	if drawn.is_empty():
 		return ArrayMesh.new()
 	var newell := PackedVector3Array()              # each polygon's, worked out once for both uses
-	newell.resize(figure.polygons.size())
+	newell.resize(of.polygons.size())
 	var sums := PackedVector3Array()
-	sums.resize(figure.points.size())
-	for i in figure.polygons.size():
-		var p: Dictionary = figure.polygons[i]
+	sums.resize(of.points.size())
+	for i in (drawn if kind == FACE else range(of.polygons.size())):
+		var p: Dictionary = of.polygons[i]
 		if bool(p["hidden"]):
 			continue
 		var corners: PackedInt32Array = p["corners"]
-		var n := _newell(corners)
+		var n := _newell(of, corners)
 		newell[i] = n
 		if p.has("see_through") or bool(p.get("hard", false)):
 			continue
@@ -895,7 +1051,7 @@ func _make_mesh(kind: int = SOLID) -> ArrayMesh:
 	var weights := PackedFloat32Array()
 	var indices := PackedInt32Array()
 	for i in drawn:
-		var p: Dictionary = figure.polygons[i]
+		var p: Dictionary = of.polygons[i]
 		var corners: PackedInt32Array = p["corners"]
 		var base := verts.size()
 		var own := FigureAxes.direction_to_godot(newell[i]).normalized()
@@ -903,10 +1059,10 @@ func _make_mesh(kind: int = SOLID) -> ArrayMesh:
 		var color: Color = p["color"]
 		color.a = float(p["see_through"]) if see_through else (0.0 if bool(p.get("unlit", false)) else 1.0)
 		for k in corners:
-			verts.push_back(FigureAxes.point_to_godot(figure.points[k]))
+			verts.push_back(FigureAxes.point_to_godot(of.points[k]))
 			normals.push_back(own if flat else FigureAxes.direction_to_godot(sums[k]).normalized())
 			colors.push_back(color)
-			_push_weights(bones, weights, figure.weights[k])
+			_push_weights(bones, weights, of.weights[k])
 		if kind == PICTURED:
 			uvs.append_array(p["uv"])
 		# A fan from the first corner, each triangle reversed: Godot's front faces are clockwise.
@@ -928,10 +1084,10 @@ func _make_mesh(kind: int = SOLID) -> ArrayMesh:
 
 
 ## A polygon's normal, as long as twice its area (asset space): the sum of the cross products round it.
-func _newell(corners: PackedInt32Array) -> Vector3:
+func _newell(of: LowpolyFigure, corners: PackedInt32Array) -> Vector3:
 	var n := Vector3.ZERO
 	for i in corners.size():
-		n += figure.points[corners[i]].cross(figure.points[corners[(i + 1) % corners.size()]])
+		n += of.points[corners[i]].cross(of.points[corners[(i + 1) % corners.size()]])
 	return n
 
 
@@ -960,8 +1116,8 @@ func _push_weights(bones: PackedInt32Array, weights: PackedFloat32Array, w: Dict
 ## How many pieces of hanging cloth the figure has.
 func cloth_piece_count() -> int:
 	var n := 0
-	if figure != null:
-		for c in figure.cloths:
+	if _figure != null:
+		for c in _figure.cloths:
 			n += ((c as LowpolyCloth).bound.get("polys", []) as Array).size()
 	return n
 
