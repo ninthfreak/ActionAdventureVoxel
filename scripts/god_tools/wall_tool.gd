@@ -61,7 +61,8 @@ func on_primary(hit: Dictionary) -> void:
 	if hit.is_empty():
 		return
 	var c: Vector3 = hit["position"] - hit["normal"] * 0.5
-	var p := Vector2i(floori(c.x), floori(c.z))
+	var cell := Orientations.cell_at(c)
+	var p := Vector2i(cell.x, cell.z)
 	if not _has_start:
 		_start = p
 		_has_start = true

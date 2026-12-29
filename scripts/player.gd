@@ -268,8 +268,9 @@ func _update_cutaway(delta: float) -> void:
 	var target := 0.0
 	var water_target := 0.0
 	if _voxel_world:
-		var px := floori(global_position.x)
-		var pz := floori(global_position.z)
+		var here := Orientations.cell_at(global_position)
+		var px := here.x
+		var pz := here.z
 		# wall/ceiling cutaway is third-person only — in first person the
 		# camera is already inside the room
 		if not first_person:

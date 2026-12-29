@@ -292,12 +292,11 @@ func _get_remove_position(result: Dictionary) -> Vector3i:
 	var n: Vector3 = result["normal"]
 	var dir: Vector3 = result.get("dir", -n)
 	var inside := hit + dir * 0.02 - n * 0.03
-	var cell := Vector3i(floori(inside.x), floori(inside.y), floori(inside.z))
+	var cell := Orientations.cell_at(inside)
 	if _world.get_block(cell.x, cell.y, cell.z) != BlockRegistry.AIR:
 		return cell
 	# grazing hit fell just outside — fall back to the half-normal step
-	var fb := hit - n * 0.5
-	return Vector3i(floori(fb.x), floori(fb.y), floori(fb.z))
+	return Orientations.cell_at(hit - n * 0.5)
 
 ## Place into the cell face-adjacent to the hit cell along the dominant
 ## normal axis — guaranteed to be a neighbor, immune to float jitter.
