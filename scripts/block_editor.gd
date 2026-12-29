@@ -73,11 +73,13 @@ func _ready() -> void:
 
 	_ghost = MeshInstance3D.new()
 	_ghost.visible = false
+	_ghost.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # jumps from cell to cell
 	_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	get_tree().root.add_child.call_deferred(_ghost)
 
 	_outline = MeshInstance3D.new()
 	_outline.visible = false
+	_outline.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_outline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_outline.mesh = _build_outline_mesh()
 	get_tree().root.add_child.call_deferred(_outline)

@@ -47,6 +47,7 @@ fog_sky_affect = 0.2
 environment = SubResource("Env_main")
 
 [node name="VoxelWorld" type="Node3D" parent="."]
+physics_interpolation_mode = 2
 script = ExtResource("4_vworld")
 gen_params = SubResource("GenParams")
 
@@ -67,11 +68,13 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
 shape = SubResource("Shape_player")
 
 [node name="FPSCamera" type="Camera3D" parent="Player"]
+physics_interpolation_mode = 2
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
 current = false
 fov = 75.0
 
 [node name="CameraRig" type="Node3D" parent="."]
+physics_interpolation_mode = 2
 script = ExtResource("2_camrig")
 camera_pitch_degrees = 35.0
 camera_rotate_degrees = 1.0
@@ -86,6 +89,7 @@ current = true
 size = 14.0
 
 [node name="GodCamera" type="Camera3D" parent="."]
+physics_interpolation_mode = 2
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 32, 36)
 current = false
 script = ExtResource("8_freecam")

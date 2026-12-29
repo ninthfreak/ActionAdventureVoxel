@@ -62,4 +62,6 @@ func _process(delta: float) -> void:
 		return
 	var t := get_node_or_null(target_path) as Node3D
 	if t:
-		global_position = t.global_position
+		# where the target is drawn this frame, between two physics ticks (physics
+		# interpolation); the rig itself moves every frame, so it has that off
+		global_position = t.get_global_transform_interpolated().origin
