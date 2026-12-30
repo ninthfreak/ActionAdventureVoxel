@@ -71,7 +71,7 @@ func _check_today() -> void:
 	_expect(VoxelSave.last_meta == {"gen_version": 7, "params_hash": 1234567890123, "marks": {}}, "with which generator made it")
 	var mark := {"at": Vector3i(1, 2, 3), "name": "Well", "by": ""}
 	VoxelSave.save_world(from, path, {"marks": {4: mark, 5: {"at": "here"}, "x": mark}})
-	VoxelSave.load_world(Shelf.new(), path)
+	VoxelSave.load_world(to, path)
 	_expect(VoxelSave.last_meta["marks"] == {4: mark}, "and its marks, but not a broken one")
 	VoxelSave.save_world(from, path)
 	_expect(DirAccess.get_files_at(FOLDER).size() == 1, "saving again leaves nothing beside it")
