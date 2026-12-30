@@ -95,6 +95,14 @@ const LEGS_SWING := deg_to_rad(12.0)
 const WALL_NEAR := 0.6
 const WALL_SOON := 0.12
 const PALM := 0.12
+## Flying, in Build mode: the jump button pressed twice within this long (seconds) starts and
+## ends it. Meters a second, with run held, up and down, and gained or lost each second.
+const DOUBLE_TAP := 0.3
+const FLY_SPEED := 7.0
+const FLY_FAST := 16.0
+const FLY_CLIMB := 6.0
+const FLY_CHANGE := 60.0
+const FLOOR_SNAP := 0.6
 ## Slower than this (m/s), a skid is over and a run has not begun.
 const BARELY_MOVING := 1.0
 ## A push off that gets nowhere (a wall) is over after this long.
@@ -116,6 +124,9 @@ var _jump_let_go := false
 var _since_press := INF
 var _since_floor := INF
 var _air_time := 0.0
+## In the air by itself (Build mode), and since the last tap that may be the first of two.
+var _flying := false
+var _since_tap := INF
 ## The edge the player hangs from (null: none), how long it has, or has climbed, and since
 ## it last let one go.
 var _ledge: Ledge
@@ -166,7 +177,7 @@ func _ready() -> void:
 	# 45-degree ramp and stair hulls must count as floor, and snapping keeps
 	# the capsule glued to slopes when walking downhill
 	floor_max_angle = deg_to_rad(50.0)
-	floor_snap_length = 0.6
+	floor_snap_length = FLOOR_SNAP
 	_voxel_world = get_node_or_null("../VoxelWorld")
 	_floor_y = global_position.y
 	if not fps_camera_path.is_empty():
@@ -289,6 +300,9 @@ func _physics_process(delta: float) -> void:
 		_on_ledge(input_dir, delta)
 		_update_cutaway(delta)
 		return
+	if _update_flying(input_dir, delta):
+		_update_cutaway(delta)
+		return
 	var running := Input.is_action_pressed("run")
 	var speed := movement.run_speed if running else movement.walk_speed
 	_wants_run = running and not input_dir.is_zero_approx()
@@ -342,11 +356,7 @@ func _physics_process(delta: float) -> void:
 	var moved_xz := Vector2(global_position.x, global_position.z).distance_to(pre_xz)
 	_ground_speed = lerpf(_ground_speed, moved_xz / delta, clampf(delta * 10.0, 0.0, 1.0))
 
-	# fell off the map — respawn at town center
-	if global_position.y < Floors.LOWEST_Y - 20.0:
-		global_position = Vector3(0.5, 3.0, 0.5)
-		velocity = Vector3.ZERO
-		reset_physics_interpolation()                # there at once, not drawn on the way
+	_come_back()
 
 	# in first person the mouse controls facing; only auto-turn in third person.
 	# The character faces -Z, so turn this node's -Z toward the movement.
@@ -360,6 +370,51 @@ func _physics_process(delta: float) -> void:
 		return
 	_update_animation(delta, jumped, not input_dir.is_zero_approx())
 	_update_cutaway(delta)
+
+## Fell off the map: back in the middle of the town.
+func _come_back() -> void:
+	if global_position.y < Floors.LOWEST_Y - 20.0:
+		global_position = Vector3(0.5, 3.0, 0.5)
+		velocity = Vector3.ZERO
+		reset_physics_interpolation()                # there at once, not drawn on the way
+
+## Flying in Build mode: level the way it is steered, up with jump and down with crouch, and
+## not through blocks. It ends with a double tap too, on coming down on the ground, and with
+## the mode. Whether it flies.
+func _update_flying(input_dir: Vector3, delta: float) -> bool:
+	_since_tap += delta
+	if not first_person:
+		_since_tap = INF
+		_fly(false)
+		return false
+	if Input.is_action_just_pressed("jump"):
+		if _since_tap <= DOUBLE_TAP:
+			_fly(not _flying)
+			_since_tap = INF
+		else:
+			_since_tap = 0.0
+	if not _flying:
+		return false
+	var fast := Input.is_action_pressed("run")
+	var target := input_dir * (FLY_FAST if fast else FLY_SPEED)
+	target.y = Input.get_axis("crouch", "jump") * FLY_CLIMB * (FLY_FAST / FLY_SPEED if fast else 1.0)
+	velocity = velocity.move_toward(target, FLY_CHANGE * delta)
+	move_and_slide()
+	_come_back()
+	if is_on_floor() and target.y < 0.0:
+		_fly(false)
+	return true
+
+func _fly(on: bool) -> void:
+	if _flying == on:
+		return
+	_flying = on
+	floor_snap_length = 0.0 if on else FLOOR_SNAP    # or it is held to the ground it starts from
+	_is_jumping = false
+	_since_press = INF                               # the tap is no jump
+	_since_floor = INF
+	_ground_speed = 0.0
+	_floor_y = global_position.y                     # how far it falls counts from here
 
 ## The height the camera keeps to, with the player drawn at a height: the floor it jumped
 ## from until it is below that, and its own on an edge.
@@ -533,6 +588,7 @@ func start_at_middle() -> void:
 		y -= 1
 	_ledge = null
 	_climbing = false
+	_fly(false)
 	velocity = Vector3.ZERO
 	_put_feet(Vector3(0.0, y + 0.02, 0.0))
 	_floor_y = global_position.y

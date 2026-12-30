@@ -45,6 +45,7 @@ func _run() -> void:
 	await _check_ledges()
 	await _check_roll()
 	await _check_camera()
+	await _check_flying(main)
 	for town in TOWNS:
 		await _check_town(town)
 	print("walking: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
@@ -540,6 +541,89 @@ func _run_right() -> void:
 	Input.action_press("move_right")
 	Input.action_press("run")
 	await _ticks(60)
+
+func _tap(button: String, ticks: int) -> void:
+	Input.action_press(button)
+	await _ticks(ticks)
+	Input.action_release(button)
+	await _ticks(4)
+
+## With real key events, so that C and Space are what does it.
+func _key(code: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.pressed = pressed
+	Input.parse_input_event(event)
+
+func _double_tap() -> void:
+	for i in 2:
+		_key(KEY_SPACE, true)
+		await _ticks(3)
+		_key(KEY_SPACE, false)
+		await _ticks(5)
+
+## In Build mode a double tap flies, in Explore it does not.
+func _check_flying(main: Node) -> void:
+	var height := func() -> float: return _player.global_position.y + _feet
+	_ground()
+	for x in range(-2, 3):
+		for z in range(-2, 3):
+			_put(Vector3i(x, 12, z), "cube", 0)       # a ceiling
+	_world.rebuild_all()
+	await _ticks(2)
+	await _stand(0.0)
+	await _double_tap()
+	await _ticks(60)
+	_expect(not _player._flying and _player.is_on_floor(), "no flying in Explore")
+	main.get_node("ModeManager").set_mode(1)
+	await _stand(0.0)
+	await _tap("jump", 3)
+	await _ticks(60)
+	await _tap("jump", 3)
+	await _ticks(60)
+	_expect(not _player._flying and _player.is_on_floor(), "two jumps, one after the other, are jumps")
+	await _double_tap()
+	var from: float = height.call()
+	await _ticks(60)
+	_expect(_player._flying and absf(height.call() - from) < 0.1, "Space twice: in the air, and stays at %.2f m" % height.call())
+	_key(KEY_SPACE, true)
+	await _ticks(30)
+	var up: float = height.call() - from
+	await _ticks(150)
+	_key(KEY_SPACE, false)
+	_expect(up > 2.0 and height.call() < 12.0 and height.call() > 9.5, "Space goes up (%.1f m in half a second), and not through a ceiling (%.1f)" % [up, height.call()])
+	await _ticks(10)
+	_player.rotation.y = 0.0
+	var at: Vector3 = _player.global_position
+	Input.action_press("move_right")
+	await _ticks(60)
+	Input.action_release("move_right")
+	await _ticks(10)
+	var went: Vector3 = _player.global_position - at
+	_expect(went.x > 5.0 and absf(went.y) < 0.05 and _player.velocity.length() < 0.01, "level, %.1f m in a second, and it stops" % went.x)
+	_key(KEY_C, true)
+	await _ticks(20)
+	_key(KEY_C, false)
+	await _ticks(20)
+	var low: float = height.call()
+	await _ticks(20)
+	_expect(_player._flying and low < 10.0 and absf(height.call() - low) < 0.02, "C goes down, and let go it stays")
+	_key(KEY_C, true)
+	await _ticks(150)
+	_key(KEY_C, false)
+	_expect(not _player._flying and _player.is_on_floor(), "down on the ground it walks again")
+	await _double_tap()
+	_key(KEY_SPACE, true)
+	await _ticks(40)
+	_key(KEY_SPACE, false)
+	await _ticks(30)
+	await _double_tap()
+	_expect(not _player._flying, "Space twice again: it falls")
+	await _ticks(90)
+	await _double_tap()
+	main.get_node("ModeManager").set_mode(0)
+	await _ticks(60)
+	_expect(not _player._flying and _player.is_on_floor(), "back in Explore it is on the ground")
 
 ## Each run of stairs in the town, from the cell before its first step.
 func _check_town(town: int) -> void:
