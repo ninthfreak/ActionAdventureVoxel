@@ -84,8 +84,8 @@ func display_name() -> String:
 func generate_map(params: MapGenParams) -> void:
 	history.clear_history()
 	clear_world()
-	MapGenerator.generate(self, params)
 	_take_objects({})
+	_take_objects(MapGenerator.generate(self, params))
 	_take_marks({})
 	current_path = ""
 	map_changed.emit(display_name())

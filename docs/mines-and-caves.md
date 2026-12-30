@@ -1,7 +1,7 @@
 # Mines and caves: the plan
 
-Owner, 2026-12-30: "Plan mines and caves". For File > New (`scripts/new_map_dialog.gd`). A plan:
-nothing here is built, and what is marked *open* is the owner's to choose.
+Owner, 2026-12-30: "Plan mines and caves". For File > New (`scripts/new_map_dialog.gd`). **Step 1
+is built** (`addons/voxel_engine/mine_maker.gd`, checked over 128 maps by `tools/mine_test.gd`); the rest is a plan.
 
 ## In short
 
@@ -16,12 +16,12 @@ With both checked they meet in one place.
 
 | Part | How |
 |---|---|
-| Entrance | Outside the town, 12 m or more from water. Into a hillside if there is one, else down stairs under a small timber shed. A gravel path to the nearest road |
+| Entrance | Outside the town, 12 m or more from water. Down stairs under a timber shed. The generator's hills are too low to go straight into: on them the shed only comes out shorter. A gravel path to a road, or to the middle of a map without a town |
 | Levels | 1 on a small map, 2 on a medium one, 3 on a large one, 12 m apart, joined by stairs |
 | Each level | One main tunnel, 3 wide and 3 high; 3 to 6 side tunnels off it at T intersections; one loop, so that not every way back is the way in |
 | Ends | A dead end, or a dug-out room with ore in its walls: coal and iron high up, copper and gold deep |
 | Timber | A frame every 4 m |
-| Light | *Open*: below |
+| Light | Torches at the doorway, down the stairs and along the first 15 m; dark beyond (owner, 2026-12-30: of near the entrance, all the way or none, "1 is fine") |
 
 ## Caves
 
@@ -37,7 +37,8 @@ With both checked they meet in one place.
 
 - Everything can be walked to and out of again: no step up of more than one block, no hole that
   cannot be climbed out of. Checked over 100 seeds by filling the map from the entrance.
-- Nothing is dug less than 4 m under the town, a lake or the river.
+- Nothing is dug less than 4 m under the town, a lake or the river. (The tunnels of step 1 are at y -12; the
+  stairs keep clear of water and the town.)
 - The same seed is the same mine.
 - The digging is that of Claude's steps `tunnel` and `cave` (`scripts/map_edit.gd`), moved to where the
   generator can use it too. The wandering ways are new.
@@ -60,7 +61,7 @@ Not measured: the frame rate on the owner's graphics card, with torches.
 
 | | What | Difficulty | Confidence |
 |---|---|---|---|
-| 1 | A mine of one level: entrance, main tunnel, side tunnels, light. The checkbox | Medium | High |
+| 1 | **Built.** A mine of one level: entrance, main tunnel, side tunnels, light. The checkbox | Medium | High |
 | 2 | More levels, the loop, rooms and ore | Low to medium | High |
 | 3 | Caves | Medium to high | Medium |
 | 4 | Mine and caves meet | Low | High |
@@ -71,7 +72,6 @@ After step 1 the owner plays it: that is the test of the frame rate and of the v
 
 - **The view in caves.** In Explore everything above the player is taken away. That works in a level
   tunnel. Where a cave's floor goes up and down it may be hard to read. Not tried.
-- **The entrance on a flat map** has no hillside, and may look like a hole with a roof on it.
 - **Villagers** can walk down the stairs of a mine, and may wander in.
 
 ## Left out for now

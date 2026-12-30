@@ -57,7 +57,7 @@ Switch with the keys, or in the **Mode** menu.
 | Hide the floors above | Page Up / Page Down |
 
 **Any mode:** K marks the block you point at, or takes its mark away. Ctrl+S saves the map. The File menu has New, Open and Save As.
-New asks what to generate: hills, a lake, a river, a town, trees, ore boulders. Nothing checked is flat grass.
+New asks what to generate: hills, a lake, a river, a town, trees, ore boulders, a mine. Nothing checked is flat grass.
 Ctrl+Z undoes, and Ctrl+Shift+Z redoes.
 
 ## Editing the map with Claude Desktop

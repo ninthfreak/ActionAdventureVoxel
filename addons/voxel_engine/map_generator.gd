@@ -46,10 +46,15 @@ var _rng := RandomNumberGenerator.new()
 var _detail := FastNoiseLite.new()
 var _wobble := FastNoiseLite.new()                   ## the river's
 
-static func generate(world: Node, params: MapGenParams = null) -> void:
+var mine: MineMaker                                  ## null: there is none
+var _objects := {}
+
+## Gives the objects that stand in it, as VoxelWorld.objects.
+static func generate(world: Node, params: MapGenParams = null) -> Dictionary:
 	var g := MapGenerator.new()
 	g.p = params if params else MapGenParams.new()
 	g._run(world)
+	return g._objects
 
 func _run(world: Node) -> void:
 	half = p.world_size / 2
@@ -64,12 +69,19 @@ func _run(world: Node) -> void:
 	_mark_surfaces()
 	_emit_terrain(world)
 	_emit_road_ramps(world)
+	if p.mine_enabled:
+		mine = MineMaker.new(self)
+		if not mine.choose():
+			push_warning("no place for a mine on this map")
+			mine = null
 	_emit_town(world)
 	_mark_area(0, 0, 1)                              # clear, for who begins there
 	if p.boulders_enabled:
 		_emit_boulders(world)
 	_emit_trees(world)
 	world.fill_under()
+	if mine:
+		_objects = mine.dig(world)
 	world.rebuild_all()
 
 ## The block a building style has for a part; air if it has none.

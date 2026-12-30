@@ -113,6 +113,4 @@ func apply_cut() -> void:
 		if one.get_meta("shown", true) != shown:
 			one.set_meta("shown", shown)
 			for found: Array in ObjectRegistry.meshes(one):
-				if not found[0].has_meta("layers"):
-					found[0].set_meta("layers", found[0].layers)
-				found[0].layers = found[0].get_meta("layers") if shown else 0
+				found[0].visible = shown

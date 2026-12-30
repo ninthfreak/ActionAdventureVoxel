@@ -13,6 +13,7 @@ const FEATURES := [
 	["town", "Town", "roads, houses and a plaza"],
 	["trees", "Trees", "oaks, and groves of birch"],
 	["boulders", "Ore boulders", "on high ground: needs Hills"],
+	["mine", "Mine", "timbered tunnels, lit near the entrance"],
 ]
 const SIZES := [["Small", 96], ["Medium", 160], ["Large", 256]]
 
