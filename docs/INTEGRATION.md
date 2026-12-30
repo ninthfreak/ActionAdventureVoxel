@@ -448,8 +448,8 @@ drops. A full jump reaches the top of a 3-block wall, not of a 4-block one. Thir
 only. There are no clips made for it: Godot's `TwoBoneIK3D` puts the hands on the edge
 (`scripts/ledge_hands.gd`), `scripts/hanging_legs.gd` lets the legs dangle over `idle`,
 and the end of `hard_landing` gets the player up. `hang_clip` and `get_up_clip` on the
-player take clips made for it; with a hanging clip, `hanging_legs.gd` can go. Not built:
-moving along an edge. Left: a head leans into the wall as it falls beside one.
+player take clips made for it; with a hanging clip, `hanging_legs.gd` can go. See below for moving
+along an edge.
 
 **A big fall is rolled out of (2026-12-30).** Landing from more than `hard_fall_height`
 (2.5 m) while steering plays the rolling part of `falling_to_roll` (0.1 to 1.15 s of it) at
@@ -481,6 +481,14 @@ file's "villager" archetype, others each time the game starts. Each goes to a pl
 - `tools/townsfolk_test.gd` follows them for 90 seconds of the game. The people are left out
   of `walk_test.gd`.
 - Not built: talking, homes, a day's routine, opening the way for somebody in a doorway.
+
+**Along an edge, and up beside a wall (2026-12-30).** Hanging, steering along the edge moves
+along it at 0.75 m/s, hand over hand (`LedgeHands.follow`), as far as the edge goes on
+straight and as high with room to stand on it; it does not go around corners. What was steered as the
+edge was caught still means "climb" until it changes, so that running at a wall aslant
+climbs. In the air facing a wall, the player stretches up along it with its hands on it
+(`_stretch_up` in `player.gd`): the hunched jump and fall put its head half a meter into
+the wall. Left: standing pressed against a wall, the face is still up to 14 cm in it.
 
 Kept as it was: movement and acceleration, `floor_max_angle`/`floor_snap_length`,
 the `_try_step_up` ledge climb, first/third-person switching, the cutaway and

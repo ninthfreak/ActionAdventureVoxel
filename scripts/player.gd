@@ -83,6 +83,14 @@ const CLIMB_TIME := 0.6
 ## The share of the climb after which the body is over the edge, and gets up.
 const OVER_EDGE := 0.45
 const DROP_TIME := 0.35
+## Meters a second along an edge, and how far the legs swing behind.
+const ALONG_SPEED := 0.75
+const LEGS_SWING := deg_to_rad(12.0)
+## In the air facing a wall this near, and nearer by this many seconds at its speed, the player
+## stretches up along it; falling hunched, its head would be in the wall.
+const WALL_NEAR := 0.6
+const WALL_SOON := 0.12
+const PALM := 0.12
 ## Slower than this (m/s), a skid is over and a run has not begun.
 const BARELY_MOVING := 1.0
 ## A push off that gets nowhere (a wall) is over after this long.
@@ -113,6 +121,10 @@ var _since_drop := INF
 var _hands: LedgeHands
 var _legs: HangingLegs
 var _hang_from := Vector3.ZERO
+## What was steered as the edge was caught: until it changes it means up, not along.
+var _caught_going := Vector3.ZERO
+## How much the player stretches up along a wall, 0 to 1.
+var _stretch := 0.0
 var _landing := false
 var _hard := false
 var _rolling := false
@@ -361,6 +373,15 @@ func _catch_ledge(input_dir: Vector3) -> bool:
 	velocity = Vector3.ZERO
 	_hang_from = ledge.edge + ledge.out * HANG_OFF
 	_hang_from.y -= hands - _feet().y
+	_caught_going = input_dir
+	_stretch = 0.0
+	_ready_to_hang()
+	_hands.hold(ledge)
+	_play(_clips.hang, 0.15)
+	_character.animator.speed = 1.0
+	return true
+
+func _ready_to_hang() -> void:
 	if not is_instance_valid(_hands):                # none yet, or it went with a skeleton made again
 		_hands = LedgeHands.new()
 		_legs = HangingLegs.new()
@@ -370,12 +391,35 @@ func _catch_ledge(input_dir: Vector3) -> bool:
 	if not is_instance_valid(_lean):
 		_lean = RunLean.new()
 		_put_on_skeleton(_lean, "RunLean")
-	_hands.hold(ledge)
-	_play(_clips.hang, 0.15)
-	_character.animator.speed = 1.0
-	return true
 
-## Hanging: steering at the wall, or a jump, climbs; steering away lets go; otherwise it hangs.
+## In the air facing a wall: upright, the hands on it and the legs hanging, as if for its edge.
+## Whether there is one.
+func _stretch_up(delta: float) -> bool:
+	var wall := {}
+	var ahead := -global_transform.basis.z
+	var near := WALL_NEAR + maxf(Vector2(velocity.x, velocity.z).length() * WALL_SOON, 0.0)
+	if not is_on_floor() and not first_person:
+		var from := _feet() + Vector3.UP * 0.6
+		wall = get_world_3d().direct_space_state.intersect_ray(
+			PhysicsRayQueryParameters3D.create(from, from + ahead * near, 1, [get_rid()]))
+		if wall and (absf(wall.normal.y) > 0.3 or ahead.dot(-wall.normal) < 0.7):
+			wall = {}
+	_stretch = move_toward(_stretch, 1.0 if wall else 0.0, delta * 8.0)
+	if wall:
+		_ready_to_hang()
+		var place := Ledge.new()
+		place.out = Vector3(wall.normal.x, 0.0, wall.normal.z).normalized()
+		var off := Vector2(wall.position.x - global_position.x, wall.position.z - global_position.z).length()
+		place.edge = Vector3(wall.position.x, _feet().y + LedgeHands.reach_up(_character.rig.skeleton, off), wall.position.z)
+		place.edge += place.out * PALM                   # the wrists: the hands reach the wall from there
+		_hands.hold(place)
+	if is_instance_valid(_hands):
+		_hands.influence = _stretch
+		_legs.influence = _stretch
+	return not wall.is_empty()
+
+## Hanging: steering at the wall, or a jump, climbs; steering along it goes along it; steering
+## away lets go; otherwise it hangs.
 func _on_ledge(input_dir: Vector3, delta: float) -> void:
 	_ledge_time += delta
 	var catching := clampf(delta * 20.0, 0.0, 1.0)
@@ -387,13 +431,34 @@ func _on_ledge(input_dir: Vector3, delta: float) -> void:
 	_hands.influence = minf(_hands.influence + delta * 10.0, 1.0)
 	_legs.influence = _hands.influence
 	_put_feet(_feet().lerp(_hang_from, catching))
+	if input_dir.dot(_caught_going) < 0.95:
+		_caught_going = Vector3.ZERO
 	var at_wall := input_dir.dot(-_ledge.out)
+	var sideways := input_dir + _ledge.out * at_wall
+	var going := Vector3.ZERO
+	if not _caught_going and sideways.length() > 0.4 and sideways.length() > absf(at_wall) * 0.95:
+		going = _go_along(sideways.normalized(), delta)
+		at_wall = 0.0
+	_hands.follow(_ledge, going, delta)
+	# the legs are left behind, and come back past the middle as it stops
+	var left := -global_transform.basis.x
+	_legs.swing = lerpf(_legs.swing, -LEGS_SWING * going.dot(left), clampf(delta * 6.0, 0.0, 1.0))
 	if first_person or at_wall < -0.5 or not _ledge.holds(self):
 		_let_go()
 	elif Input.is_action_just_pressed("jump") or at_wall > 0.5 and _ledge_time >= HANG_TIME:
 		_climbing = true
 		_ledge_time = 0.0
 		_hang_from = _feet()
+
+## A step along the edge, as far as it goes on. The way it went, or zero.
+func _go_along(way: Vector3, delta: float) -> Vector3:
+	var step := way * ALONG_SPEED * delta
+	var further := _ledge.along(self, step, _hands.hand_apart())
+	if not further:
+		return Vector3.ZERO
+	_hang_from += further.edge - _ledge.edge
+	_ledge = further
+	return way
 
 ## Up first, then in over the edge, the hands left on it until the body is past them.
 func _climb() -> void:
@@ -409,6 +474,7 @@ func _climb() -> void:
 	_legs.influence = 1.0 - smoothstep(0.1, OVER_EDGE, share)
 	if share >= 1.0:
 		_ledge = null
+		_climbing = false
 		_floor_y = global_position.y
 		_air_time = 0.0
 		velocity = Vector3.DOWN * 0.1                # and onto the floor there
@@ -533,16 +599,20 @@ func _update_cutaway(delta: float) -> void:
 func _update_animation(delta: float, jumped: bool, steers: bool) -> void:
 	if not _character:
 		return
+	var at_wall := _stretch_up(delta)
 	if jumped:
 		_landing = false
 		_rolling = false
 		_skid = Skid.NONE
 		_air_time = 0.0
-		_play(_clips.jump, 0.1)
+		_play(_clips.hang if at_wall else _clips.jump, 0.1)
 	elif not is_on_floor():
 		_air_time += delta
 		_landing = false
-		if _is_jumping and velocity.y > 0.0:
+		if at_wall and (_is_jumping or _air_time >= AIR_GRACE):
+			_rolling = false
+			_play(_clips.hang, 0.12)
+		elif _is_jumping and velocity.y > 0.0:
 			_play(_clips.jump, 0.1)
 		elif _is_jumping or _air_time >= AIR_GRACE:
 			_rolling = false

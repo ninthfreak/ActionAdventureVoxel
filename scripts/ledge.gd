@@ -21,6 +21,12 @@ func stand() -> Vector3:
 ## The edge ahead (`toward`, level) whose top is between two heights, or null.
 static func find(body: CharacterBody3D, feet: Vector3, toward: Vector3, reach: float, lowest: float,
 		highest: float) -> Ledge:
+	var found := edge_at(body, feet, toward, reach, lowest, highest)
+	return found if found and found.holds(body) else null
+
+## The same, whether or not there is room to stand on it.
+static func edge_at(body: CharacterBody3D, feet: Vector3, toward: Vector3, reach: float, lowest: float,
+		highest: float) -> Ledge:
 	var space := body.get_world_3d().direct_space_state
 	var skip: Array[RID] = [body.get_rid()]
 	# the top first, just past where the wall would be
@@ -36,9 +42,18 @@ static func find(body: CharacterBody3D, feet: Vector3, toward: Vector3, reach: f
 	var found := Ledge.new()
 	found.out = Vector3(wall.normal.x, 0.0, wall.normal.z).normalized()
 	found.edge = Vector3(wall.position.x, top.position.y, wall.position.z)
-	if toward.dot(-found.out) < 0.5 or not found.holds(body):
-		return null
-	return found
+	return found if toward.dot(-found.out) >= 0.5 else null
+
+## The same edge further along (`by`, level), if it goes on there as straight and as high, under
+## the hand that goes first too; or null.
+func along(body: CharacterBody3D, by: Vector3, hand: float) -> Ledge:
+	var from := edge + out * 0.3 + by
+	var further := find(body, from, -out, 0.5, edge.y - 0.05, edge.y + 0.05)
+	var held := edge_at(body, from + by.normalized() * hand, -out, 0.5, edge.y - 0.05, edge.y + 0.05)
+	for each: Ledge in [further, held]:
+		if not each or each.out.dot(out) < 0.95:
+			return null
+	return further
 
 ## Whether it is there still, with a top to stand on and room for the body, on it and on the way up.
 func holds(body: CharacterBody3D) -> bool:

@@ -269,6 +269,7 @@ func _check_ledges() -> void:
 	await _ticks(60)
 	Input.action_release("jump")
 	_expect(absf(_player.global_position.y + _feet - 3.0) < 0.05, "a jump climbs too")
+	await _along()
 	await _jump_at(right, 60, 0)
 	Input.action_press("move_left")
 	await _ticks(60)
@@ -360,17 +361,38 @@ func _check_camera() -> void:
 	_expect(most <= rig.camera_view_size * rig.MOST_OFF + 0.6, "never far behind a long fall (%.1f m)" % most)
 	await _ticks(130)
 
+## Along the edge of a wall 5 blocks wide, from its middle to both ends and no further, then up.
+func _along() -> void:
+	_wall(Vector3i(1, 0, 0), 3)
+	await _jump_at(WAYS[0], 60, 0)
+	var ends := {}
+	for way: String in ["move_down", "move_up"]:
+		Input.action_press(way)
+		await _ticks(40)
+		await _hands_on(120)
+		await _ticks(220)
+		ends[way] = _player.global_position.z - FAR
+		Input.action_release(way)
+		_expect(_player._ledge != null and not _player._climbing, "at the end of the edge it still hangs")
+	_expect(ends.move_down > 1.8 and ends.move_down < 2.5 and ends.move_up < -1.8 and ends.move_up > -2.5,
+		"along an edge to both its ends (%.2f and %.2f m)" % [ends.move_down, ends.move_up])
+	Input.action_press("move_right")
+	await _ticks(60)
+	Input.action_release("move_right")
+	_expect(absf(_player.global_position.y + _feet - 3.0) < 0.05, "and up from there")
+
 ## How far the hands are from the edge they hold.
-func _hands_on() -> void:
+func _hands_on(looks: int = 3) -> void:
 	var skeleton: Skeleton3D = _player._character.rig.skeleton
-	var off := [INF]
+	var off := [0.0]
 	var measure := func() -> void:
-		off[0] = 0.0
 		for i in 2:
+			if i == _player._hands._moving:          # in the air, on its way to its next hold
+				continue
 			var hand := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("hand_" + "LR"[i])).origin
 			off[0] = maxf(off[0], hand.distance_to(_player._hands._targets[i].global_position))
 	skeleton.skeleton_updated.connect(measure)
-	for i in 3:
+	for i in looks:
 		await process_frame
 	skeleton.skeleton_updated.disconnect(measure)
 	_expect(off[0] < 0.03, "and its hands are on the edge, within %.3f m" % off[0])
