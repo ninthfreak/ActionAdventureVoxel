@@ -34,6 +34,7 @@ With both checked they meet in one place.
 | Water | A pool, one deep, in the lowest chamber with a level place for it, with a way around |
 | Floor | Stone, with patches of gravel and dirt |
 | Entrance | A way like the others that begins at the surface: where the rock over it gets thin it is open to the sky |
+| Finding it | The mouth is as near the middle of the map or the edge of the town as there is room for a cave, in a ring of boulders up to 3 high (owner, 2026-12-30: "Easier to find") |
 | Light | None |
 
 ### The method: a cave is drawn like a map
@@ -106,7 +107,6 @@ The owner plays the mine before the caves are begun: that is the test of the fra
 
 - **The view in caves.** In Explore everything above the player is taken away. That works in a level
   tunnel. The method above is chosen for it: walked from the mouth to the pool by a script with the keys, and not yet played.
-- **Finding the way in**: a cave's mouth is a hollow in the grass, anywhere on the map, without a path to it.
 - **Villagers** can walk down the stairs of a mine, and may wander in.
 
 ## Left out for now

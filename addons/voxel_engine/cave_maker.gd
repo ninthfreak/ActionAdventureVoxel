@@ -6,7 +6,7 @@ extends RefCounted
 ## be seen in Explore, and nowhere steeper than 1 m in 3, so that all of it can be walked. First
 ## choose(), while the ground is bare and the mine has its place; then dig().
 
-const TRIES := 100                                    ## with a pool, in the first half of them
+const TRIES := 150                                    ## with a pool, in the first half of them
 const MOUTHS := 4000
 const SLOPE := 1.0 / 3.0
 const ROOF := 3                                       ## the least height
@@ -22,6 +22,7 @@ var floors := {}                                      ## column -> the height of
 var roofs := {}                                       ## column -> how high it is
 var ramps := {}                                       ## column -> the way its ramp goes up
 var pool := {}                                        ## columns with water for a floor
+var approach: Array[Vector2i] = []                    ## from the mouth to the middle of the map, on the ground
 var chambers: Array = []                              ## each [middle, radius, height of the floor]
 
 var _g: MapGenerator
@@ -52,12 +53,18 @@ func choose() -> bool:
 	var under := _grid(false)
 	var from_top := _grid(true)
 	var tries := 0
+	var far := _g.half - FROM_EDGE
+	var found := []                                   # near the middle, or the town, first: it is to be found
 	for i in MOUTHS:
-		var far := _g.half - FROM_EDGE
 		var at := Vector2i(_rng.randi_range(-far, far), _rng.randi_range(-far, far))
-		if not _is_mouth(at) or walk.is_point_solid(at) or walk.get_id_path(at, Vector2i.ZERO).is_empty():
+		if _is_mouth(at) and not walk.is_point_solid(at):
+			found.append([Vector2(at).length() + _rng.randf() * 12.0, at])
+	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for one: Array in found:
+		mouth = one[1]
+		approach = walk.get_id_path(mouth, Vector2i.ZERO)
+		if approach.is_empty():
 			continue
-		mouth = at
 		tries += 1
 		if _lay_out(under, from_top) and (pool or tries > TRIES / 2):
 			_keep_clear()
@@ -113,7 +120,7 @@ func _grid(from_top: bool) -> AStarGrid2D:
 	return grid
 
 func _keep_clear() -> void:
-	_g._mark_area(mouth.x, mouth.y, 5)
+	_g._mark_area(mouth.x, mouth.y, 9)
 	for c: Vector2i in floors:
 		if _is_open(c):
 			_g._mark_area(c.x, c.y, 3)
@@ -387,8 +394,32 @@ func _lay_pool() -> void:
 
 # --- Digging ------------------------------------------------------------------
 
+## Boulders around the mouth, up to three high, to know it by from afar: beside the way in and
+## the way to it, never on them.
+func _lay_boulders(world: Node) -> void:
+	var clear := {}
+	for c: Vector2i in floors.keys().filter(_is_open) + approach.slice(0, 14):
+		for x in range(-1, 2):
+			for z in range(-1, 2):
+				clear[c + Vector2i(x, z)] = true
+	var stone := Blocks.of("cube", "stone")
+	var turn := _rng.randf() * TAU
+	for i in 9:
+		var middle := Vector2(mouth) + Vector2.from_angle(turn + i * TAU / 9.0) * _rng.randf_range(4.5, 6.5)
+		var size := Vector3(_rng.randf_range(1.2, 2.0), _rng.randf_range(1.6, 3.2), _rng.randf_range(1.2, 2.0))
+		for x in range(-2, 3):
+			for z in range(-2, 3):
+				var c := Vector2i(middle.round()) + Vector2i(x, z)
+				var h := _g._get_h(c.x, c.y)
+				if clear.has(c) or h < 0 or _kept.has(c) or not _is_wild(c):
+					continue
+				for y in 3:
+					if Vector3(x / size.x, y / size.y, z / size.z).length() < 1.0:
+						world.set_block_no_rebuild(c.x, h + y, c.y, stone)
+
 ## In a world that has its rock.
 func dig(world: Node) -> void:
+	_lay_boulders(world)
 	var soil := FastNoiseLite.new()
 	soil.seed = _g.p.world_seed + 9
 	soil.frequency = 0.09

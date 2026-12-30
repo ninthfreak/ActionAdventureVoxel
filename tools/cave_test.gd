@@ -24,6 +24,7 @@ func _init() -> void:
 		var floor_sum := 0
 		var deepest := 0
 		var took := 0
+		var away := 0.0
 		for number in many:
 			var features: Array[String] = []
 			features.assign(kind[0])
@@ -38,12 +39,13 @@ func _init() -> void:
 				bad.append("seed %d: %s" % [number, wrong])
 			if maker.caves:
 				pools += int(not maker.caves.pool.is_empty())
+				away += Vector2(maker.caves.mouth).length()
 				floor_sum += maker.caves.floors.size()
 				deepest = mini(deepest, maker.caves.floors.values().min())
 			world.free()
 		var ok := bad.is_empty() and pools >= many * 0.8
-		print("  ok      " if ok else "  FAILED  ", "%d caves, %d m, %s: all to be walked; %d with a pool, %d m2 of floor, the deepest %d, %d ms each %s" % [
-			many, kind[1], ", ".join(kind[0]), pools, floor_sum / many, deepest, took / many, bad.slice(0, 4)])
+		print("  ok      " if ok else "  FAILED  ", "%d caves, %d m, %s: all to be walked; %d with a pool, %d m2 of floor, the deepest %d, the mouth %d m from the middle, %d ms each %s" % [
+			many, kind[1], ", ".join(kind[0]), pools, floor_sum / many, deepest, away / many, took / many, bad.slice(0, 4)])
 		_failed += int(not ok)
 	print("caves: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
 	quit(mini(_failed, 1))
@@ -85,6 +87,16 @@ func _look(world: Node, maker: MapGenerator) -> String:
 			over += int(range(caves.floors[c] + 3, 30).any(func(y: int) -> bool: return Blocks.is_solid(world.get_block(c.x, y, c.y))))
 	if over:
 		return "%d columns of the way in have something over them" % over
+	var boulders := 0
+	for x in range(-8, 9):
+		for z in range(-8, 9):
+			var c := caves.mouth + Vector2i(x, z)
+			boulders += int(world.get_block(c.x, maker._get_h(c.x, c.y) + 1, c.y) == Blocks.of("cube", "stone"))
+	if boulders < 6:
+		return "%d high boulders at the mouth" % boulders
+	for c in caves.approach.slice(0, 14):
+		if world.get_block(c.x, maker._get_h(c.x, c.y), c.y) == Blocks.of("cube", "stone"):
+			return "a boulder on the way to the mouth, %s" % c
 	if maker.mine:
 		for one: Array in maker.mine.tunnels:
 			if seen.has(one[1]):
