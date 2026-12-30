@@ -15,6 +15,9 @@ signal map_changed(display_name: String)
 ## the menu bar responds by opening its Save As dialog.
 signal save_as_requested
 
+## Fired for each chunk whose blocks were put, changed or taken away.
+signal blocks_changed
+
 ## What Undo and Redo go through (Godot's UndoRedo): the edits made in Build and God
 ## mode (edit, regenerate). New and Open start it afresh, and it keeps the last 500.
 var history := UndoRedo.new()
@@ -47,6 +50,7 @@ func clear_world() -> void:
 	for ck in _chunk_nodes:
 		_chunk_nodes[ck].queue_free()
 	_chunk_nodes.clear()
+	blocks_changed.emit()
 	_chunks = {}                                     # a new one: the history may hold the old (regenerate)
 
 func display_name() -> String:
@@ -232,7 +236,13 @@ func get_chunk_data(ck: Vector3i) -> ChunkData:
 func set_chunk_data(ck: Vector3i, data: ChunkData) -> void:
 	_chunks[ck] = data
 
+## What can be bumped into, for whoever works on it on another thread: for each chunk
+## [where it is, its groups], a group as in the chunk node's `solids`.
+func solid_blocks() -> Array:
+	return _chunk_nodes.values().map(func(node: Node3D) -> Array: return [node.position, node.solids])
+
 func _rebuild_chunk(ck: Vector3i) -> void:
+	blocks_changed.emit()
 	var chunk := _chunks.get(ck) as ChunkData
 
 	if _chunk_nodes.has(ck):

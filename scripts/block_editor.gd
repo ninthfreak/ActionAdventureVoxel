@@ -274,7 +274,7 @@ func _raycast_cursor() -> Dictionary:
 	var origin := _camera.project_ray_origin(screen)
 	var direction := _camera.project_ray_normal(screen)
 	var space := _camera.get_world_3d().direct_space_state
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 200.0)
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 200.0, 1)   # the blocks, not people
 	var result := space.intersect_ray(query)
 	if not result.is_empty():
 		result["dir"] = direction

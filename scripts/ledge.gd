@@ -1,7 +1,7 @@
 class_name Ledge
 extends RefCounted
 ## Finds an edge the player can hang from and climb onto, with Godot's own ray and shape
-## queries: a wall in front, a level top in reach of the hands, and room to stand on it.
+## queries (of the blocks, not of people): a wall in front, a level top in reach of the hands, and room to stand on it.
 
 ## How far into the top the hands and the feet go, from the edge.
 const HANDS_IN := 0.02
@@ -30,7 +30,7 @@ static func find(body: CharacterBody3D, feet: Vector3, toward: Vector3, reach: f
 	# then the wall under it, and which way it faces
 	var from := Vector3(feet.x, top.position.y - 0.1, feet.z)
 	var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + toward * reach,
-		body.collision_mask, skip))
+		1, skip))
 	if wall.is_empty() or absf(wall.normal.y) > 0.3:
 		return null
 	var found := Ledge.new()
@@ -61,5 +61,5 @@ func holds(body: CharacterBody3D) -> bool:
 static func _down(space: PhysicsDirectSpaceState3D, skip: Array[RID], at: Vector3, lowest: float,
 		highest: float) -> Dictionary:
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x, highest, at.z),
-		Vector3(at.x, lowest, at.z), 0xFFFFFFFF, skip))
+		Vector3(at.x, lowest, at.z), 1, skip))
 	return hit if not hit.is_empty() and hit.normal.y >= LEVEL else {}

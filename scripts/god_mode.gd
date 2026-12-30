@@ -86,7 +86,7 @@ func _raycast() -> Dictionary:
 	var cut := 1e9 if _slice_floor > Floors.MAX_FLOOR else float(Floors.top_of(_slice_floor))
 	var from := origin
 	for _i in 32:
-		var query := PhysicsRayQueryParameters3D.create(from, origin + dir * 500.0)
+		var query := PhysicsRayQueryParameters3D.create(from, origin + dir * 500.0, 1)   # the blocks, not people
 		var hit := space.intersect_ray(query)
 		if hit.is_empty():
 			return hit

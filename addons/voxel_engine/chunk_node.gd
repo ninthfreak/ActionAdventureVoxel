@@ -13,10 +13,15 @@ var data: ChunkData
 ## chunk collides. It is this node's to place, take out of the world and free.
 var _body := RID()
 
+## The blocks with collision, each group [shape id, how it is turned and set in its cell,
+## the cells]. Never changed once made: other threads read it (Walkable).
+var solids := []
+
 func build() -> void:
 	for child in get_children():
 		child.queue_free()
 	_free_body()
+	solids = []
 
 	if not data or data.is_empty():
 		return
@@ -113,14 +118,16 @@ func _collide_blocks(shape_id: int, rot: int, cells: PackedInt32Array) -> void:
 	if solid.is_empty():
 		return
 	var shape := ShapeRegistry.get_collision(shape_id)
+	# a box is centered on its own middle; other shapes share the mesh's origin, so
+	# they take the same cell-centered orientation transform
+	var turned := Transform3D(Basis.IDENTITY, Vector3(0.0, 0.5, 0.0)) if shape is BoxShape3D \
+		else Orientations.block_transform(rot, Vector3.ZERO)
+	solids.append([shape_id, turned, solid])
 	if not _body.is_valid():
 		_body = PhysicsServer3D.body_create()
 		PhysicsServer3D.body_set_mode(_body, PhysicsServer3D.BODY_MODE_STATIC)
 		PhysicsServer3D.body_attach_object_instance_id(_body, get_instance_id())   # what a ray says it hit
-	# a box is centered on its own middle; other shapes share the mesh's origin, so
-	# they take the same cell-centered orientation transform
-	var t := Transform3D(Basis.IDENTITY, Vector3(0.0, 0.5, 0.0)) if shape is BoxShape3D \
-		else Orientations.block_transform(rot, Vector3.ZERO)
+	var t: Transform3D = solids[-1][1]
 	var shape_rid := shape.get_rid()                 # ShapeRegistry keeps the shape for good
 	for i in solid:
 		PhysicsServer3D.body_add_shape(_body, shape_rid,

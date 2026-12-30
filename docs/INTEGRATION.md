@@ -464,6 +464,24 @@ ground it trails by 0.1 s. A player put somewhere else is gone to at once. Three
 the Camera Tuner (L), one a look ahead that is off, save to `scenes/camera_follow.tres`.
 `Camera3D` has no smoothing of Godot's to use (`Camera2D` has), so `camera_rig.gd` does it.
 
+**People walk about town (2026-12-30).** Twelve villagers, rolled from the starter game
+file's "villager" archetype, others each time the game starts. Each goes to a place within
+32 m of the middle of town, stands there 2 to 8 seconds and goes to another, at 0.9 to
+1.5 m/s. How many, which kind and how far are set on `Townsfolk` in `scenes/main.tscn`.
+
+- The way there and keeping clear of each other are Godot's: `scripts/walkable.gd` bakes a
+  navigation mesh from the blocks when the game starts and after they change, off the main
+  thread, and each person has a `NavigationAgent3D` (`scripts/townsperson.gd`).
+- They wait for the player to get out of the way, and cannot be walked through. They are on
+  physics layer 2: what looks for blocks (an edge to grab, the building tools) asks for
+  layer 1 only.
+- Somebody walled in, or on ground that is taken away, is put somewhere else in town.
+- They are built on other threads, and cost about 1 ms a tick for all twelve on the cloud
+  container. Drawing them was not measured: it has no graphics card.
+- `tools/townsfolk_test.gd` follows them for 90 seconds of the game. The people are left out
+  of `walk_test.gd`.
+- Not built: talking, homes, a day's routine, opening the way for somebody in a doorway.
+
 Kept as it was: movement and acceleration, `floor_max_angle`/`floor_snap_length`,
 the `_try_step_up` ledge climb, first/third-person switching, the cutaway and
 water-reveal globals, and `walk_speed`/`run_speed`. (Speeds, turning and the jump are in

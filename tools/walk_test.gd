@@ -23,6 +23,7 @@ func _init() -> void:
 
 func _run() -> void:
 	var main := (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	main.get_node("Townsfolk").count = 0             # nobody in the way (townsfolk_test.gd)
 	root.add_child(main)
 	_world = main.get_node("VoxelWorld")
 	_player = main.get_node("Player")
