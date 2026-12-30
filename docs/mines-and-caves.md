@@ -41,7 +41,7 @@ player's feet is cut away, so a floor that rises 2 m is not seen, and nor is a w
 
 | | Floor that can be walked to, there and back | Looks in Explore |
 |---|---|---|
-| **Random noise** (hollow where 3D noise is high, much like Minecraft's caves) | Hundreds of pieces; the largest was 12% of the floor | Loose pieces in the dark |
+| **Random noise** (hollow where 3D noise is high, much like Minecraft's caves) | Many pieces; in the one looked at closely the largest was 12% of the floor | Loose pieces in the dark |
 | **Wandering diggers** (a ball that digs as it wanders) | 35%, 2% at worst | Ledges and pits: hard to tell what is floor |
 | **Like a map** (one floor and one roof for each column) | 98% or more | The whole chamber, its edge and its ways |
 
@@ -49,7 +49,7 @@ So each cave has **one floor height and one roof height for each column of the m
 itself. In order:
 
 1. Chambers: places at least 6 m apart, their edges bent by noise.
-2. Join each to the nearest that is joined already, 2 to 6 m deeper, and two more for a loop.
+2. Join each to the nearest that is joined already, 2 to 6 m deeper, and one more join for a loop.
 3. The ways between: `AStarGrid2D`, with noise as the cost, so that they wander. Their width changes too.
 4. The floor: the chambers' heights, a little noise, evened out, and then **nowhere steeper than 1 m in 3**.
 5. Only now round it to blocks. Ramps, two wide, where a step is in the way between two places.
