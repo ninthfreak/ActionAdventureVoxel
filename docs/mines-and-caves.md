@@ -28,11 +28,39 @@ With both checked they meet in one place.
 
 | Part | How |
 |---|---|
-| Ways | A hollow 3 to 6 m wide that wanders and goes down, with 2 to 4 branches |
 | Chambers | 3 to 8, up to about 25 m across and 10 high |
+| Ways | 3 to 6 m wide, wandering from chamber to chamber, with one loop |
 | Water | A pool in the lowest chamber |
-| Entrance | A mouth in a hillside, or a hole in the ground with a way down |
+| Entrance | A way like the others that begins at the surface: where the rock over it gets thin it is open to the sky |
 | Light | None |
+
+### The method: a cave is drawn like a map
+
+Tried 2026-12-30, on a map of 96 m, before anything was built. In Explore all that is more than 1 m over the
+player's feet is cut away, so a floor that rises 2 m is not seen, and nor is a way that goes over another.
+
+| | Floor that can be walked to, there and back | Looks in Explore |
+|---|---|---|
+| **Random noise** (hollow where 3D noise is high, much like Minecraft's caves) | Hundreds of pieces; the largest was 12% of the floor | Loose pieces in the dark |
+| **Wandering diggers** (a ball that digs as it wanders) | 35%, 2% at worst | Ledges and pits: hard to tell what is floor |
+| **Like a map** (one floor and one roof for each column) | 98% or more | The whole chamber, its edge and its ways |
+
+So each cave has **one floor height and one roof height for each column of the map**, and never crosses over
+itself. In order:
+
+1. Chambers: places at least 6 m apart, their edges bent by noise.
+2. Join each to the nearest that is joined already, 2 to 6 m deeper, and two more for a loop.
+3. The ways between: `AStarGrid2D`, with noise as the cost, so that they wander. Their width changes too.
+4. The floor: the chambers' heights, a little noise, evened out, and then **nowhere steeper than 1 m in 3**.
+5. Only now round it to blocks. Ramps, two wide, where a step is in the way between two places.
+6. The roof: a dome in a chamber, 3 m or more in a way.
+7. What cannot be walked to is filled in again.
+
+Step 4 is what makes it work. Tried on 100 caves: without the limit up to 89% of a cave needed a jump to get
+to; with it 99.5% or more of every one is walked without a jump. They took about 0.2 s each and went down to
+between y -30 and -38.
+
+Not tried yet: the way in from the surface, pools, and other materials than stone on the floor.
 
 ## Rules for both
 
@@ -72,7 +100,7 @@ The owner plays the mine before the caves are begun: that is the test of the fra
 ## What may go wrong
 
 - **The view in caves.** In Explore everything above the player is taken away. That works in a level
-  tunnel. Where a cave's floor goes up and down it may be hard to read. Not tried.
+  tunnel. The method above is chosen for it: tried in still pictures, with extra light, and not yet played.
 - **Villagers** can walk down the stairs of a mine, and may wander in.
 
 ## Left out for now
