@@ -2,7 +2,7 @@ extends SceneTree
 ## Checks that the player can walk what is made to be walked on: stairs, ramps, gables and
 ## slabs, up and down, each way round, walking and running, no faster than it should,
 ## every staircase in the generated town, and stopping and turning round in a run,
-## and jumps. It drives the game's own player with its
+## jumps, and edges caught and climbed. It drives the game's own player with its
 ## own input. From this project's folder:
 ##
 ##   godot --headless --fixed-fps 60 --path . --script res://tools/walk_test.gd
@@ -41,6 +41,7 @@ func _run() -> void:
 	await _check_wall()
 	await _check_run_ends()
 	await _check_jumps()
+	await _check_ledges()
 	for town in TOWNS:
 		await _check_town(town)
 	print("walking: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
@@ -232,6 +233,93 @@ func _check_jumps() -> void:
 	Input.action_release("move_right")
 	Input.action_release("run")
 	await _ticks(60)
+
+## Edges caught, hung from, climbed and let go, and what is not caught.
+func _check_ledges() -> void:
+	var wrong := PackedStringArray()
+	for way: Array in WAYS:
+		_wall(way[1], 3)
+		var end := await _jump_at(way, 60, 90)
+		if absf(end.y - 3.0) > 0.05:
+			wrong.append("%s: ended %.2f m up" % [way[0], end.y])
+	_expect(wrong.is_empty(), "up a wall of 3 blocks, held on at it, all four ways %s" % "; ".join(wrong))
+	var right: Array = WAYS[0]
+	_wall(right[1], 2)
+	_expect(absf((await _jump_at(right, 2, 90)).y - 2.0) < 0.05, "up a wall of 2 blocks with a tap")
+	_wall(right[1], 4)
+	_expect(absf((await _jump_at(right, 60, 90)).y) < 0.05, "a wall of 4 blocks is too high")
+	_wall(right[1], 3)
+	_put(Vector3i(0, 3, 0), "cube", 0)
+	_put(Vector3i(0, 4, 0), "cube", 0)
+	_put(Vector3i(0, 5, 0), "cube", 0)
+	_world.rebuild_all()
+	_expect(absf((await _jump_at(right, 60, 90)).y) < 0.05, "no edge is caught with a block standing on it")
+
+	_wall(right[1], 3)
+	var hung := await _jump_at(right, 60, 0)
+	await _ticks(60)
+	var still := _player.global_position.y + _feet
+	_expect(_player._ledge != null and not _player._climbing and hung.y > 1.0 and absf(still - hung.y) < 0.1,
+		"let go of the keys, it hangs, its feet %.2f m up" % still)
+	await _hands_on()
+	Input.action_press("jump")
+	await _ticks(60)
+	Input.action_release("jump")
+	_expect(absf(_player.global_position.y + _feet - 3.0) < 0.05, "a jump climbs too")
+	await _jump_at(right, 60, 0)
+	Input.action_press("move_left")
+	await _ticks(60)
+	Input.action_release("move_left")
+	_expect(_player._ledge == null and absf(_player.global_position.y + _feet) < 0.05, "steered away, it drops")
+	await _ticks(20)
+
+## How far the hands are from the edge they hold.
+func _hands_on() -> void:
+	var skeleton: Skeleton3D = _player._character.rig.skeleton
+	var off := [INF]
+	var measure := func() -> void:
+		off[0] = 0.0
+		for i in 2:
+			var hand := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("hand_" + "LR"[i])).origin
+			off[0] = maxf(off[0], hand.distance_to(_player._hands._targets[i].global_position))
+	skeleton.skeleton_updated.connect(measure)
+	for i in 3:
+		await process_frame
+	skeleton.skeleton_updated.disconnect(measure)
+	_expect(off[0] < 0.03, "and its hands are on the edge, within %.3f m" % off[0])
+
+## A wall so many blocks high across the middle, going on that way.
+func _wall(way: Vector3i, high: int) -> void:
+	_ground()
+	for k in 6:
+		for side in range(-2, 3):
+			for y in high:
+				_put(way * k + Vector3i(way.z, 0, way.x) * side + Vector3i(0, y, 0), "cube", 0)
+	_world.rebuild_all()
+
+## Run at the wall from 2 m off and jump. Once it has caught the edge the keys are held for so
+## many ticks more. Where its feet are then.
+func _jump_at(way: Array, jump_ticks: int, on: int) -> Vector3:
+	_player.velocity = Vector3.ZERO
+	_player.global_position = Vector3(FAR, 0.02 - _feet, FAR) + Vector3(way[1]) * -2.0
+	_player.reset_physics_interpolation()
+	await _ticks(20)
+	Input.action_press(way[0])
+	Input.action_press("run")
+	await _ticks(12)
+	Input.action_press("jump")
+	for i in 70:
+		if i == jump_ticks:
+			Input.action_release("jump")
+		await _ticks(1)
+		if _player._ledge:
+			break
+	Input.action_release("jump")
+	await _ticks(on)
+	Input.action_release(way[0])
+	Input.action_release("run")
+	await _ticks(25)
+	return _player.global_position + Vector3(0.0, _feet, 0.0)
 
 ## How high the feet get with the jump button down for so many ticks.
 func _jump(ticks: int) -> float:

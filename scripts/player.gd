@@ -37,6 +37,12 @@ extends CharacterBody3D
 ## (owner, 2026-12-28). 2.5 m: a fall of 3 blocks or more (walking off 3 blocks
 ## measures 2.9 m, as the floor snap holds the first bit), not one of 2.
 @export var hard_land_clip: String = "hard_landing"
+## Hanging from an edge and pulling up by it: the hands are put on the edge whatever the clip
+## (LedgeHands), so a straight body does. Then getting to its feet on top: a clip, and the
+## seconds into it to start from (a hard landing's end, up from hands and feet).
+@export var hang_clip: String = "idle"
+@export var get_up_clip: String = "hard_landing"
+@export var get_up_from: float = 1.25
 @export var hard_fall_height: float = 2.5
 @export_group("")
 
@@ -56,6 +62,17 @@ const JUMP_LATE := 0.1
 ## Steering ends a landing's clip at once, and a hard landing's after this long: the player
 ## moves on all the same, and would slide along in it.
 const HARD_LAND_TIME := 0.4
+## Hanging: how far the body is from the wall, how far past the hands an edge may be and still
+## be caught (a fast fall goes this far in a tick), how long before steering on at the wall
+## climbs, how long the climb takes, and how long after dropping before an edge is caught again.
+const HANG_OFF := 0.26
+const CATCH := 0.25
+const HANG_BACK := deg_to_rad(6.0)             ## how far the body leans back from the wall
+const HANG_TIME := 0.2
+const CLIMB_TIME := 0.6
+## The share of the climb after which the body is over the edge, and gets up.
+const OVER_EDGE := 0.45
+const DROP_TIME := 0.35
 ## Slower than this (m/s), a skid is over and a run has not begun.
 const BARELY_MOVING := 1.0
 ## A push off that gets nowhere (a wall) is over after this long.
@@ -77,6 +94,15 @@ var _jump_let_go := false
 var _since_press := INF
 var _since_floor := INF
 var _air_time := 0.0
+## The edge the player hangs from (null: none), how long it has, or has climbed, and since
+## it last let one go.
+var _ledge: Ledge
+var _climbing := false
+var _ledge_time := 0.0
+var _since_drop := INF
+var _hands: LedgeHands
+var _legs: HangingLegs
+var _hang_from := Vector3.ZERO
 var _landing := false
 var _hard := false
 var _land_time := 0.0
@@ -143,6 +169,7 @@ func _take_clips() -> void:
 		"run": [run_clip, Animations.RUN], "stop": [stop_clip, Animations.IDLE], "jump": [jump_clip, Animations.JUMP],
 		"fall": [fall_clip, Animations.FALL], "land": [land_clip, Animations.LAND],
 		"hard_land": [hard_land_clip, Animations.LAND],
+		"hang": [hang_clip, Animations.IDLE], "get_up": [get_up_clip, Animations.LAND],
 	}
 	for state: String in asked:
 		var wanted: String = asked[state][0]
@@ -216,6 +243,11 @@ func _physics_process(delta: float) -> void:
 	if not control_enabled:
 		return
 	var input_dir := _read_input_direction()
+	_since_drop += delta
+	if _ledge:
+		_on_ledge(input_dir, delta)
+		_update_cutaway(delta)
+		return
 	var running := Input.is_action_pressed("run")
 	var speed := movement.run_speed if running else movement.walk_speed
 	_wants_run = running and not input_dir.is_zero_approx()
@@ -280,8 +312,108 @@ func _physics_process(delta: float) -> void:
 		var quick := 2.0 if _skid == Skid.PUSH else 1.0
 		rotation.y = lerp_angle(rotation.y, desired_yaw, clampf(movement.turn_speed * quick * delta, 0.0, 1.0))
 
+	if _catch_ledge(input_dir):
+		_update_cutaway(delta)
+		return
 	_update_animation(delta, jumped, not input_dir.is_zero_approx())
 	_update_cutaway(delta)
+
+## Where the feet are, in the world.
+func _feet() -> Vector3:
+	return global_position + Vector3.UP * _feet_height()
+
+## Falling past an edge while steering at its wall, the player catches it.
+func _catch_ledge(input_dir: Vector3) -> bool:
+	if not _character or first_person or is_on_floor() or velocity.y > 0.0 or input_dir.is_zero_approx() \
+			or _since_drop < DROP_TIME:
+		return false
+	var hands := _feet().y + LedgeHands.reach_up(_character.rig.skeleton, HANG_OFF)
+	var radius := (($Collision as CollisionShape3D).shape as CapsuleShape3D).radius
+	var ledge := Ledge.find(self, _feet(), input_dir, radius + 0.2, hands, hands + CATCH)
+	if not ledge:
+		return false
+	_ledge = ledge
+	_climbing = false
+	_ledge_time = 0.0
+	_is_jumping = false
+	_landing = false
+	_since_press = INF
+	_ground_speed = 0.0
+	velocity = Vector3.ZERO
+	_hang_from = ledge.edge + ledge.out * HANG_OFF
+	_hang_from.y -= hands - _feet().y
+	if not is_instance_valid(_hands):                # none yet, or it went with a skeleton made again
+		_hands = LedgeHands.new()
+		_legs = HangingLegs.new()
+		_legs.influence = 0.0
+		_put_on_skeleton(_hands, "LedgeHands")
+		_put_on_skeleton(_legs, "HangingLegs")
+	if not is_instance_valid(_lean):
+		_lean = RunLean.new()
+		_put_on_skeleton(_lean, "RunLean")
+	_hands.hold(ledge)
+	_play(_clips.hang, 0.15)
+	_character.animator.speed = 1.0
+	return true
+
+## Hanging: steering at the wall, or a jump, climbs; steering away lets go; otherwise it hangs.
+func _on_ledge(input_dir: Vector3, delta: float) -> void:
+	_ledge_time += delta
+	var catching := clampf(delta * 20.0, 0.0, 1.0)
+	rotation.y = lerp_angle(rotation.y, atan2(_ledge.out.x, _ledge.out.z), catching)
+	_lean.lean = lerpf(_lean.lean, 0.0 if _climbing else -HANG_BACK, catching)
+	if _climbing:
+		_climb()
+		return
+	_hands.influence = minf(_hands.influence + delta * 10.0, 1.0)
+	_legs.influence = _hands.influence
+	_put_feet(_feet().lerp(_hang_from, catching))
+	var at_wall := input_dir.dot(-_ledge.out)
+	if first_person or at_wall < -0.5 or not _ledge.holds(self):
+		_let_go()
+	elif Input.is_action_just_pressed("jump") or at_wall > 0.5 and _ledge_time >= HANG_TIME:
+		_climbing = true
+		_ledge_time = 0.0
+		_hang_from = _feet()
+
+## Up first, then in over the edge, the hands left on it until the body is past them.
+func _climb() -> void:
+	var share := minf(_ledge_time / CLIMB_TIME, 1.0)
+	var up := smoothstep(0.0, 0.7, share)
+	var over := smoothstep(OVER_EDGE - 0.1, 1.0, share)
+	if share >= OVER_EDGE and _clip != _clips.get_up:
+		_play(_clips.get_up, 0.12)
+		_character.animator.time = minf(get_up_from, float(Animations.clip(_clips.get_up)["length"]) * 0.7)
+	var to := _ledge.stand()
+	_put_feet(Vector3(lerpf(_hang_from.x, to.x, over), lerpf(_hang_from.y, to.y, up), lerpf(_hang_from.z, to.z, over)))
+	_hands.influence = 1.0 - smoothstep(OVER_EDGE, OVER_EDGE + 0.25, share)
+	_legs.influence = 1.0 - smoothstep(0.1, OVER_EDGE, share)
+	if share >= 1.0:
+		_ledge = null
+		_floor_y = global_position.y
+		_air_time = 0.0
+		velocity = Vector3.DOWN * 0.1                # and onto the floor there
+
+func _let_go() -> void:
+	var radius := (($Collision as CollisionShape3D).shape as CapsuleShape3D).radius
+	_put_feet(_ledge.edge + _ledge.out * (radius + 0.02) + Vector3.UP * (_feet().y - _ledge.edge.y))
+	_ledge = null
+	_hands.influence = 0.0
+	_legs.influence = 0.0
+	_since_drop = 0.0
+	_air_time = AIR_GRACE                            # falling, at once
+	_floor_y = global_position.y
+
+## What changes the pose over the clip goes before the hair's spring, and the lean before the hands.
+func _put_on_skeleton(modifier: SkeletonModifier3D, called: String) -> void:
+	modifier.name = called
+	_character.rig.skeleton.add_child(modifier)
+	for each: SkeletonModifier3D in [_hands, _legs, _lean]:
+		if is_instance_valid(each) and each.is_inside_tree():
+			_character.rig.skeleton.move_child(each, 0)
+
+func _put_feet(at: Vector3) -> void:
+	global_position = at - Vector3.UP * _feet_height()
 
 ## Whether the player skids now (Skid), by where it steers and how it goes over the ground.
 func _update_skid(input_dir: Vector3, over_ground: Vector3, delta: float) -> void:
@@ -444,9 +576,7 @@ func _run_share() -> float:
 func _lean_forward(delta: float) -> void:
 	if not is_instance_valid(_lean):                 # none yet, or it went with a skeleton made again
 		_lean = RunLean.new()
-		_lean.name = "RunLean"
-		_character.rig.skeleton.add_child(_lean)
-		_character.rig.skeleton.move_child(_lean, 0)
+		_put_on_skeleton(_lean, "RunLean")
 	var target := deg_to_rad(movement.run_lean) * _run_share() if _clip == _clips.run else 0.0
 	_lean.lean = lerpf(_lean.lean, target, clampf(delta * 10.0, 0.0, 1.0))
 

@@ -441,6 +441,16 @@ its own rate. Landing while steering goes straight on into the walk or run: the 
 clip slid along for 2 m before (a hard landing's for 10 m; now cut after 0.4 s). Not
 built: a long jump, a side flip out of the turnaround; both want clips of their own.
 
+**Edges are caught and climbed (2026-12-30).** Falling past an edge while steering at its
+wall, the player catches it (`scripts/ledge.gd` finds it with ray and shape queries).
+Steering on at the wall, or a jump, climbs; letting go of the keys hangs; steering away
+drops. A full jump reaches the top of a 3-block wall, not of a 4-block one. Third person
+only. There are no clips made for it: Godot's `TwoBoneIK3D` puts the hands on the edge
+(`scripts/ledge_hands.gd`), `scripts/hanging_legs.gd` lets the legs dangle over `idle`,
+and the end of `hard_landing` gets the player up. `hang_clip` and `get_up_clip` on the
+player take clips made for it; with a hanging clip, `hanging_legs.gd` can go. Not built:
+moving along an edge. Left: a head leans into the wall as it falls beside one.
+
 Kept as it was: movement and acceleration, `floor_max_angle`/`floor_snap_length`,
 the `_try_step_up` ledge climb, first/third-person switching, the cutaway and
 water-reveal globals, and `walk_speed`/`run_speed`. (Speeds, turning and the jump are in
