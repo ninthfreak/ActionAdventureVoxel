@@ -13,6 +13,7 @@ var _world: Node
 var _modes: Node
 var _title: Label
 var _edit_menu: PopupMenu
+var _new_dialog: NewMapDialog
 var _open_dialog: FileDialog
 var _save_dialog: FileDialog
 
@@ -43,7 +44,7 @@ func _build_bar() -> void:
 	file_btn.text = "File"
 	file_btn.focus_mode = Control.FOCUS_NONE
 	var fp := file_btn.get_popup()
-	fp.add_item("New", FileItem.NEW)
+	fp.add_item("New…", FileItem.NEW)
 	fp.add_item("Open…", FileItem.OPEN)
 	fp.add_separator()
 	fp.add_item("Save", FileItem.SAVE)
@@ -82,6 +83,11 @@ func _build_bar() -> void:
 	hbox.add_child(_title)
 
 func _build_dialogs() -> void:
+	_new_dialog = NewMapDialog.new()
+	_new_dialog.chosen.connect(_on_new_chosen)
+	_new_dialog.visibility_changed.connect(func(): _freeze(_new_dialog.visible))
+	add_child(_new_dialog)
+
 	_open_dialog = FileDialog.new()
 	_open_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	_open_dialog.access = FileDialog.ACCESS_USERDATA
@@ -107,8 +113,8 @@ func _build_dialogs() -> void:
 func _on_file_item(id: int) -> void:
 	match id:
 		FileItem.NEW:
-			if _world:
-				_world.new_map()
+			_release_mouse()
+			_new_dialog.popup_centered()
 		FileItem.OPEN:
 			_release_mouse()
 			_open_dialog.popup_centered()
@@ -153,6 +159,12 @@ func _on_mode_item(id: int) -> void:
 func _prompt_save_as() -> void:
 	_release_mouse()
 	_save_dialog.popup_centered()
+
+func _on_new_chosen(params: MapGenParams) -> void:
+	if _world:
+		_world.generate_map(params)
+	if _modes:
+		_modes.put_player_at_start()
 
 func _on_open_selected(path: String) -> void:
 	if not _world:

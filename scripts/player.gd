@@ -526,6 +526,18 @@ func _put_on_skeleton(modifier: SkeletonModifier3D, called: String) -> void:
 		if is_instance_valid(each) and each.is_inside_tree():
 			_character.rig.skeleton.move_child(each, 0)
 
+## Stand on the ground in the middle of the map.
+func start_at_middle() -> void:
+	var y := 16
+	while y > Floors.LOWEST_Y and not Blocks.is_solid(_voxel_world.get_block(0, y - 1, 0)):
+		y -= 1
+	_ledge = null
+	_climbing = false
+	velocity = Vector3.ZERO
+	_put_feet(Vector3(0.0, y + 0.02, 0.0))
+	_floor_y = global_position.y
+	reset_physics_interpolation()
+
 func _put_feet(at: Vector3) -> void:
 	global_position = at - Vector3.UP * _feet_height()
 

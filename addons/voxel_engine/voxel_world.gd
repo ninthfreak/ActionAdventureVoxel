@@ -80,24 +80,19 @@ func display_name() -> String:
 
 # --- File operations (driven by the menu bar) ---------------------------------
 
-## Blank buildable canvas: a flat grass platform centered on the origin.
-func new_map(half_extent: int = 24) -> void:
+## A new map, as MapGenParams.for_map has it.
+func generate_map(params: MapGenParams) -> void:
 	history.clear_history()
 	clear_world()
-	var grass := Blocks.of("cube", "grass")
-	var dirt := Blocks.of("cube", "dirt")
-	for z in range(-half_extent, half_extent):
-		for x in range(-half_extent, half_extent):
-			# grass surface plus 4 layers of sub-floor (floor -1 fully solid)
-			for y in range(-5, -1):
-				set_block_no_rebuild(x, y, z, dirt)
-			set_block_no_rebuild(x, -1, z, grass)
-	fill_under()
-	rebuild_all()
+	MapGenerator.generate(self, params)
 	_take_objects({})
 	_take_marks({})
 	current_path = ""
 	map_changed.emit(display_name())
+
+## Flat grass, centered on the origin.
+func new_map(half_extent: int = 24) -> void:
+	generate_map(MapGenParams.for_map([], half_extent * 2, 0))
 
 func load_map(path: String) -> Error:
 	# read the file BEFORE destroying the current world, so a corrupt or missing

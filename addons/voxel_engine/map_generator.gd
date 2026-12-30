@@ -44,6 +44,7 @@ var _tops: Array[Vector2i] = []                      ## the ground's block, by c
 var _occupied: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 var _detail := FastNoiseLite.new()
+var _wobble := FastNoiseLite.new()                   ## the river's
 
 static func generate(world: Node, params: MapGenParams = null) -> void:
 	var g := MapGenerator.new()
@@ -55,6 +56,8 @@ func _run(world: Node) -> void:
 	_rng.seed = p.world_seed
 	_detail.seed = p.world_seed + 1
 	_detail.frequency = p.detail_frequency
+	_wobble.seed = p.world_seed + 2
+	_wobble.frequency = 0.03
 	_compute_road_lines()
 	_build_height_map()
 	_carve_river()
@@ -62,7 +65,9 @@ func _run(world: Node) -> void:
 	_emit_terrain(world)
 	_emit_road_ramps(world)
 	_emit_town(world)
-	_emit_boulders(world)
+	_mark_area(0, 0, 1)                              # clear, for who begins there
+	if p.boulders_enabled:
+		_emit_boulders(world)
 	_emit_trees(world)
 	world.fill_under()
 	world.rebuild_all()
@@ -105,6 +110,8 @@ func _build_height_map() -> void:
 		for x in range(-half, half):
 			var h := big.get_noise_2d(x, z) * p.hill_amplitude \
 				+ _detail.get_noise_2d(x, z) * p.detail_amplitude
+			if p.hill_lift > 0.0:
+				h = maxf(h + p.hill_lift, 0.0) * _from_shore(x, z)
 			if p.town_enabled:
 				var town_d := maxf(absf(float(x)), absf(float(z)))
 				if town_d < p.town_half_extent:
@@ -119,15 +126,25 @@ func _build_height_map() -> void:
 					h = minf(h, -1.0 - 2.0 * lake)
 			_heights[_idx(x, z)] = clampi(roundi(h), p.min_height, p.max_height)
 
+## 0 at the water, 1 where the hills are as they are.
+func _from_shore(x: int, z: int) -> float:
+	const OVER := 9.0                                 # meters
+	var out := 1.0
+	if p.lake_enabled:
+		out = clampf((((Vector2(x, z) - Vector2(p.lake_center)) / p.lake_radius).length() - 1.0) * p.lake_radius.y / OVER, 0.0, 1.0)
+	if p.river_enabled:
+		out = minf(out, clampf((absi(x - _river_at(z)) - p.river_half_width) / OVER, 0.0, 1.0))
+	return out
+
+## The middle of the river, x.
+func _river_at(z: int) -> int:
+	return roundi(p.river_x + p.river_wander * sin(float(z) * 0.06) + 4.0 * _wobble.get_noise_2d(0.0, float(z)))
+
 func _carve_river() -> void:
 	if not p.river_enabled:
 		return
-	var wobble := FastNoiseLite.new()
-	wobble.seed = p.world_seed + 2
-	wobble.frequency = 0.03
 	for z in range(-half, half):
-		var xc := roundi(p.river_x + p.river_wander * sin(float(z) * 0.06) \
-			+ 4.0 * wobble.get_noise_2d(0.0, float(z)))
+		var xc := _river_at(z)
 		for dx in range(-p.river_half_width, p.river_half_width + 1):
 			var x := xc + dx
 			if _in_bounds(x, z):

@@ -83,6 +83,11 @@ func set_frozen(frozen: bool) -> void:
 	else:
 		_player.control_enabled = (mode != Mode.GOD)
 
+## In the middle of a new map, on its ground.
+func put_player_at_start() -> void:
+	if _player:
+		_player.start_at_middle()
+
 func _reset_shader_globals() -> void:
 	Cutaway.none()
 	RenderingServer.global_shader_parameter_set("voxel_water_reveal", 0.0)
