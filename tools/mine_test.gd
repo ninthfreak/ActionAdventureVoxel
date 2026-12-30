@@ -85,7 +85,7 @@ func _walk(world: Node, maker: MapGenerator) -> String:
 			for up: int in [0, 1, -1]:
 				var to := at + way + Vector3i.UP * up
 				var c := Vector2i(to.x, to.z)
-				if not seen.has(to) and (to.y < 0 or by_path.has(c) or maker.mine._is_road(c)) and stands.call(to):
+				if not seen.has(to) and (to.y < 0 or by_path.has(c) or maker.is_road(c)) and stands.call(to):
 					seen[to] = true
 					next.append(to)
 	if ends:

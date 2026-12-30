@@ -54,12 +54,13 @@ extends Resource
 ## Not exported, or hash_value would change and every world from before be made anew.
 var boulders_enabled := true
 var mine_enabled := false
+var caves_enabled := false
 ## Over 0: the hills begin this much higher and never go below the ground, where all is water,
 ## and they come down to the shores.
 var hill_lift := 0.0
 
 ## Those of a new map with only these features: any of hills, lake, river, town, trees,
-## boulders and mine. The town grows with the map, and the water is beside it, on sides the seed picks.
+## boulders, mine and caves. The town grows with the map, and the water is beside it, on sides the seed picks.
 static func for_map(features: Array[String], across: int, its_seed: int) -> MapGenParams:
 	var out := MapGenParams.new()
 	out.world_seed = its_seed
@@ -75,6 +76,7 @@ static func for_map(features: Array[String], across: int, its_seed: int) -> MapG
 	out.river_enabled = "river" in features
 	out.boulders_enabled = "boulders" in features
 	out.mine_enabled = "mine" in features
+	out.caves_enabled = "caves" in features
 	if not "trees" in features:
 		out.tree_density = 0.0
 		out.birch_density = 0.0

@@ -37,7 +37,7 @@ func _check_dialog(main: Node) -> void:
 	await process_frame
 	var dialog: NewMapDialog = menu._new_dialog
 	_expect(dialog.visible and _world.current_path == before, "New asks first")
-	_expect(dialog._checks.size() == 7 and dialog._checks.values().all(func(one: CheckBox) -> bool: return not one.button_pressed), "nothing is checked")
+	_expect(dialog._checks.size() == 8 and dialog._checks.values().all(func(one: CheckBox) -> bool: return not one.button_pressed), "nothing is checked")
 	_expect(dialog._checks["boulders"].disabled and not dialog._seed.editable, "boulders wait for hills, the seed for anything")
 	dialog.get_cancel_button().pressed.emit()
 	await process_frame

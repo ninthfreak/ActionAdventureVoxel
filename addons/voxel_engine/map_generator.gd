@@ -47,7 +47,9 @@ var _detail := FastNoiseLite.new()
 var _wobble := FastNoiseLite.new()                   ## the river's
 
 var mine: MineMaker                                  ## null: there is none
+var caves: CaveMaker                                 ## the same
 var _objects := {}
+var _foot_ways: AStarGrid2D
 
 ## Gives the objects that stand in it, as VoxelWorld.objects.
 static func generate(world: Node, params: MapGenParams = null) -> Dictionary:
@@ -69,11 +71,7 @@ func _run(world: Node) -> void:
 	_mark_surfaces()
 	_emit_terrain(world)
 	_emit_road_ramps(world)
-	if p.mine_enabled:
-		mine = MineMaker.new(self)
-		if not mine.choose():
-			push_warning("no place for a mine on this map")
-			mine = null
+	_choose_under_ground()
 	_emit_town(world)
 	_mark_area(0, 0, 1)                              # clear, for who begins there
 	if p.boulders_enabled:
@@ -82,7 +80,28 @@ func _run(world: Node) -> void:
 	world.fill_under()
 	if mine:
 		_objects = mine.dig(world)
+	if caves:
+		caves.dig(world)
 	world.rebuild_all()
+
+## Where the mine and the cave go. On a small map the mine may take the only place for a cave:
+## then it has to go elsewhere.
+func _choose_under_ground() -> void:
+	for i in 5:
+		if p.mine_enabled:
+			mine = mine if mine else MineMaker.new(self)
+			if not mine.choose():
+				push_warning("no place for a mine on this map")
+				mine = null
+		if not p.caves_enabled:
+			return
+		caves = CaveMaker.new(self)
+		if caves.choose():
+			return
+		caves = null
+		if mine == null:
+			break
+	push_warning("no place for a cave on this map")
 
 ## The block a building style has for a part; air if it has none.
 func _part(style: Dictionary, part: String) -> Vector2i:
@@ -106,6 +125,38 @@ func _get_h(x: int, z: int) -> int:
 	if not _in_bounds(x, z):
 		return 0
 	return _heights[_idx(x, z)]
+
+## Whether this column is paved: a road, a sidewalk or a way.
+func is_road(c: Vector2i) -> bool:
+	return _in_bounds(c.x, c.y) and _tops[_idx(c.x, c.y)] in [Blocks.of("cube", "gravel"), Blocks.of("cube", "stone-block"),
+		Blocks.of("cube", "asphalt"), Blocks.of("cube", "concrete")]
+
+## Where a path can go: not in water, not where it is steep, in town only on the roads.
+func foot_ways() -> AStarGrid2D:
+	if _foot_ways:
+		return _foot_ways
+	var grid := AStarGrid2D.new()
+	grid.region = Rect2i(-half, -half, half * 2, half * 2)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
+	grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
+	grid.update()
+	for z in range(-half, half):
+		for x in range(-half, half):
+			var c := Vector2i(x, z)
+			var h := _get_h(x, z)
+			var town := p.town_enabled and maxi(absi(x), absi(z)) <= p.town_half_extent
+			var steps := 0
+			var steep := false
+			for by: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var other := absi(_get_h(x + by.x, z + by.y) - h) if _in_bounds(x + by.x, z + by.y) else 0
+				steps += int(other > 0)
+				steep = steep or other > 1
+			var road := is_road(c)
+			grid.set_point_solid(c, h < 0 or steep and not road or town and not road)
+			grid.set_point_weight_scale(c, 1.0 if road else 1.5 + steps)
+	_foot_ways = grid
+	return grid
 
 func _build_height_map() -> void:
 	var big := FastNoiseLite.new()

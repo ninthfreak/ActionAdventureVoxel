@@ -1,7 +1,8 @@
 # Mines and caves: the plan
 
 Owner, 2026-12-30: "Plan mines and caves". For File > New (`scripts/new_map_dialog.gd`). **Steps 1
-and 2 are built** (`addons/voxel_engine/mine_maker.gd`, checked over 128 maps by `tools/mine_test.gd`); the rest is a plan.
+to 3 are built**: the mine (`addons/voxel_engine/mine_maker.gd`, checked over 128 maps by `tools/mine_test.gd`)
+and the caves (`addons/voxel_engine/cave_maker.gd`, over 158 by `tools/cave_test.gd`). Step 4 is a plan.
 
 ## In short
 
@@ -28,15 +29,17 @@ With both checked they meet in one place.
 
 | Part | How |
 |---|---|
-| Chambers | 3 to 8, up to about 25 m across and 10 high |
+| Chambers | 3 or 4 on a small map, up to 6 on a medium one and 8 on a large one; up to about 25 m across and 10 high |
 | Ways | 3 to 6 m wide, wandering from chamber to chamber, with one loop |
-| Water | A pool in the lowest chamber |
+| Water | A pool, one deep, in the lowest chamber with a level place for it, with a way around |
+| Floor | Stone, with patches of gravel and dirt |
 | Entrance | A way like the others that begins at the surface: where the rock over it gets thin it is open to the sky |
 | Light | None |
 
 ### The method: a cave is drawn like a map
 
-Tried 2026-12-30, on a map of 96 m, before anything was built. In Explore all that is more than 1 m over the
+Tried 2026-12-30, on a map of 96 m, before anything was built; the owner on it: "Its fine as-is", so all of a
+cave can be walked and no place needs a jump. In Explore all that is more than 1 m over the
 player's feet is cut away, so a floor that rises 2 m is not seen, and nor is a way that goes over another.
 
 | | Floor that can be walked to, there and back | Looks in Explore |
@@ -60,7 +63,9 @@ Step 4 is what makes it work. Tried on 100 caves: without the limit up to 89% of
 to; with it 99.5% or more of every one is walked without a jump. They took about 0.2 s each and went down to
 between y -30 and -38.
 
-Not tried yet: the way in from the surface, pools, and other materials than stone on the floor.
+As built, besides: the first chamber is as far from the mouth as the slope needs. The way in keeps from the town,
+the roads and the water until it is deep enough to go under them. A cave keeps 5 m from the mine, to all sides
+and at every depth; if the mine leaves no room for it, the mine goes elsewhere.
 
 ## Rules for both
 
@@ -92,7 +97,7 @@ Not measured: the frame rate on the owner's graphics card, with torches.
 |---|---|---|---|
 | 1 | **Built.** A mine of one level: entrance, main tunnel, side tunnels, light. The checkbox | Medium | High |
 | 2 | **Built.** More levels, the loop, rooms and ore | Low to medium | High |
-| 3 | Caves | Medium to high | Medium |
+| 3 | **Built.** Caves | Medium to high | Medium |
 | 4 | Mine and caves meet | Low | High |
 
 The owner plays the mine before the caves are begun: that is the test of the frame rate and of the view underground.
@@ -100,7 +105,8 @@ The owner plays the mine before the caves are begun: that is the test of the fra
 ## What may go wrong
 
 - **The view in caves.** In Explore everything above the player is taken away. That works in a level
-  tunnel. The method above is chosen for it: tried in still pictures, with extra light, and not yet played.
+  tunnel. The method above is chosen for it: walked from the mouth to the pool by a script with the keys, and not yet played.
+- **Finding the way in**: a cave's mouth is a hollow in the grass, anywhere on the map, without a path to it.
 - **Villagers** can walk down the stairs of a mine, and may wander in.
 
 ## Left out for now

@@ -49,7 +49,7 @@ func choose() -> bool:
 		if good > -INF:
 			found.append([good, at, turn])
 	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
-	var grid := _ways()
+	var grid := _g.foot_ways()
 	for one: Array in found.slice(0, 40):
 		var at: Vector2i = one[1]
 		way = one[2]
@@ -58,6 +58,9 @@ func choose() -> bool:
 		_path = _path_to(grid)
 		if _path:
 			_keep_clear()
+			var foot := start + way * (start.y - DEEP + 2 * LEVEL)   # of the stairs
+			foot.y = DEEP
+			_lay_out(foot)
 			return true
 	return false
 
@@ -76,7 +79,7 @@ func _worth(at: Vector2i, turn: Vector3i) -> float:
 		for side in range(-3, 4):
 			var c := _column(at, turn, along, side)
 			var its := _g._get_h(c.x, c.y)
-			if _g.p.town_enabled and maxi(absi(c.x), absi(c.y)) <= _g.p.town_half_extent + 2 or _is_road(c):
+			if _g.p.town_enabled and maxi(absi(c.x), absi(c.y)) <= _g.p.town_half_extent + 2 or _g.is_road(c):
 				return -INF
 			if its != h and along < 3 or its < h:
 				return -INF
@@ -108,35 +111,7 @@ func _covered_from(at: Vector2i, turn: Vector3i) -> int:
 				out = along + 1
 	return out
 
-func _is_road(c: Vector2i) -> bool:
-	return _g._in_bounds(c.x, c.y) and _g._tops[_g._idx(c.x, c.y)] in [Blocks.of("cube", "gravel"), Blocks.of("cube", "stone-block"),
-		Blocks.of("cube", "asphalt"), Blocks.of("cube", "concrete")]
-
 # --- The path -----------------------------------------------------------------
-
-## Where a path can go: not in water, not where it is steep, in town only on the roads.
-func _ways() -> AStarGrid2D:
-	var grid := AStarGrid2D.new()
-	grid.region = Rect2i(-_g.half, -_g.half, _g.half * 2, _g.half * 2)
-	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
-	grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
-	grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
-	grid.update()
-	for z in range(-_g.half, _g.half):
-		for x in range(-_g.half, _g.half):
-			var c := Vector2i(x, z)
-			var h := _g._get_h(x, z)
-			var town := _g.p.town_enabled and maxi(absi(x), absi(z)) <= _g.p.town_half_extent
-			var steps := 0
-			var steep := false
-			for by: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-				var other := absi(_g._get_h(x + by.x, z + by.y) - h) if _g._in_bounds(x + by.x, z + by.y) else 0
-				steps += int(other > 0)
-				steep = steep or other > 1
-			var road := _is_road(c)
-			grid.set_point_solid(c, h < 0 or steep and not road or town and not road)
-			grid.set_point_weight_scale(c, 1.0 if road else 1.5 + steps)
-	return grid
 
 ## From the doorway to the first road, or to the middle of the map.
 func _path_to(grid: AStarGrid2D) -> Array[Vector2i]:
@@ -151,7 +126,7 @@ func _path_to(grid: AStarGrid2D) -> Array[Vector2i]:
 				grid.set_point_solid(c)
 				shed.append(c)
 	for c in grid.get_id_path(Vector2i(start.x, start.z), Vector2i.ZERO):
-		if _is_road(c):
+		if _g.is_road(c):
 			break
 		out.append(c)
 	for c in shed:
@@ -173,7 +148,7 @@ func _lay_path(world: Node) -> void:
 		for by: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
 			var at := c + by
 			var h := _g._get_h(at.x, at.y)
-			if _g._in_bounds(at.x, at.y) and h >= 0 and not _is_road(at):
+			if _g._in_bounds(at.x, at.y) and h >= 0 and not _g.is_road(at):
 				world.set_block_no_rebuild(at.x, h - 1, at.y, gravel)
 	for i in _path.size() - 1:
 		var step := _path[i + 1] - _path[i]
@@ -195,9 +170,7 @@ func _lay_path(world: Node) -> void:
 ## Dig it, in a world that has its rock. Gives the torches, as VoxelWorld.objects.
 func dig(world: Node) -> Dictionary:
 	_lay_path(world)
-	var foot := start + way * (start.y - DEEP + 2 * LEVEL)           # of the stairs
-	foot.y = DEEP
-	_lay_out(foot)
+	var foot: Vector3i = stairs[0][1]
 	var steps := []
 	for level in stairs.size():
 		var its := _on_level(level)
@@ -227,6 +200,18 @@ func dig(world: Node) -> Dictionary:
 
 static func _list(at: Vector3i) -> Array:
 	return [at.x, at.y, at.z]
+
+## All the columns it takes, with so much around it.
+func columns(around: int) -> Dictionary:
+	var out := {}
+	var areas := (tunnels + stairs).map(func(one: Array) -> Rect2i: return _area(one, 1 + around))
+	areas.append_array(rooms.map(func(at: Vector3i) -> Rect2i: return _area([at, at], ROOM + around)))
+	areas.append_array(_path.map(func(c: Vector2i) -> Rect2i: return Rect2i(c, Vector2i.ONE).grow(2)))
+	for area: Rect2i in areas:
+		for x in range(area.position.x, area.end.x):
+			for z in range(area.position.y, area.end.y):
+				out[Vector2i(x, z)] = true
+	return out
 
 func _on_level(level: int) -> Array:
 	return tunnels.filter(func(one: Array) -> bool: return one[0].y == DEEP - level * APART)

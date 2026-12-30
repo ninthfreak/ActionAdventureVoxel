@@ -14,6 +14,7 @@ const FEATURES := [
 	["trees", "Trees", "oaks, and groves of birch"],
 	["boulders", "Ore boulders", "on high ground: needs Hills"],
 	["mine", "Mine", "timbered tunnels, lit near the entrance"],
+	["caves", "Caves", "winding, with a pool, and dark"],
 ]
 const SIZES := [["Small", 96], ["Medium", 160], ["Large", 256]]
 
