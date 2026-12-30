@@ -26,6 +26,8 @@ extends CharacterBody3D
 @export var idle_clip: String = "idle_2"
 @export var walk_clip: String = "walking"
 @export var run_clip: String = "running"
+## Stopping from a run, and bracing to turn round in one.
+@export var stop_clip: String = "run_to_stop"
 @export var jump_clip: String = "jumping_up"
 @export var fall_clip: String = "falling_idle"
 ## Landing after an ordinary drop or jump.
@@ -47,6 +49,15 @@ var first_person := false
 ## Time in the air before it counts: shorter hops (a frame off the floor on a
 ## slope, a step down) neither show the fall clip nor land.
 const AIR_GRACE := 0.12
+## Slower than this (m/s), a skid is over and a run has not begun.
+const BARELY_MOVING := 1.0
+## A push off that gets nowhere (a wall) is over after this long.
+const PUSH_TIME := 0.25
+
+## What a run ends in: STOP, let go of, the feet planted while it slows; or steered back the
+## way it came, BRAKE, still facing ahead, then PUSH, turned round and off again. Steering
+## ends a STOP at once, and a jump ends any of them.
+enum Skid { NONE, STOP, BRAKE, PUSH }
 
 var _character: GameCharacter
 ## The clips played, by state, once checked against the game file (_take_clips).
@@ -62,6 +73,10 @@ var _floor_y := 0.0
 ## walk and run play at
 var _ground_speed := 0.0
 var _lean: RunLean
+var _skid := Skid.NONE
+var _push_time := 0.0
+## Whether the player steers with run held, however fast it goes yet.
+var _wants_run := false
 var _cutaway := 0.0
 var _water_reveal := 0.0
 var _voxel_world: Node
@@ -111,7 +126,7 @@ func _take_clips() -> void:
 	var known := Animations.all_names()
 	var asked := {
 		"idle": [idle_clip, Animations.IDLE], "walk": [walk_clip, Animations.WALK],
-		"run": [run_clip, Animations.RUN], "jump": [jump_clip, Animations.JUMP],
+		"run": [run_clip, Animations.RUN], "stop": [stop_clip, Animations.IDLE], "jump": [jump_clip, Animations.JUMP],
 		"fall": [fall_clip, Animations.FALL], "land": [land_clip, Animations.LAND],
 		"hard_land": [hard_land_clip, Animations.LAND],
 	}
@@ -189,10 +204,13 @@ func _physics_process(delta: float) -> void:
 	var input_dir := _read_input_direction()
 	var running := Input.is_action_pressed("run")
 	var speed := movement.run_speed if running else movement.walk_speed
-	var target := input_dir * speed
+	_wants_run = running and not input_dir.is_zero_approx()
+	var over_ground := Vector3(velocity.x, 0.0, velocity.z)
+	_update_skid(input_dir, over_ground, delta)
+	var target := Vector3.ZERO if _skid == Skid.BRAKE else input_dir * speed
 
 	var change := movement.slow_down if target.is_zero_approx() else movement.speed_up
-	var over_ground := Vector3(velocity.x, 0.0, velocity.z).move_toward(target, change * delta)
+	over_ground = over_ground.move_toward(target, change * delta)
 	velocity.x = over_ground.x
 	velocity.z = over_ground.z
 
@@ -234,12 +252,48 @@ func _physics_process(delta: float) -> void:
 
 	# in first person the mouse controls facing; only auto-turn in third person.
 	# The character faces -Z, so turn this node's -Z toward the movement.
-	if not first_person and input_dir.length() > 0.1:
+	if not first_person and input_dir.length() > 0.1 and _skid != Skid.BRAKE:
 		var desired_yaw := atan2(-input_dir.x, -input_dir.z)
-		rotation.y = lerp_angle(rotation.y, desired_yaw, clampf(movement.turn_speed * delta, 0.0, 1.0))
+		var quick := 2.0 if _skid == Skid.PUSH else 1.0
+		rotation.y = lerp_angle(rotation.y, desired_yaw, clampf(movement.turn_speed * quick * delta, 0.0, 1.0))
 
 	_update_animation(delta, jumped)
 	_update_cutaway(delta)
+
+## Whether the player skids now (Skid), by where it steers and how it goes over the ground.
+func _update_skid(input_dir: Vector3, over_ground: Vector3, delta: float) -> void:
+	var speed := over_ground.length()
+	var steers := not input_dir.is_zero_approx()
+	var back := steers and input_dir.dot(over_ground.normalized()) < -0.5
+	if not _character or first_person or not is_on_floor() or _landing:
+		_skid = Skid.NONE
+		return
+	match _skid:
+		Skid.NONE, Skid.STOP:
+			var runs: bool = _is_run_speed(speed) and (_skid == Skid.STOP or _clip == _clips.run)
+			if back and runs:
+				_skid = Skid.BRAKE
+			elif steers:
+				_skid = Skid.NONE
+			elif runs:
+				_skid = Skid.STOP
+			elif _skid == Skid.STOP and _clip == _clips.stop and not _character.animator.playing:
+				_skid = Skid.NONE                    # its clip is over
+		Skid.BRAKE:
+			if not steers:
+				_skid = Skid.STOP
+			elif speed < BARELY_MOVING:
+				_skid = Skid.PUSH
+				_push_time = 0.0
+			elif not back:
+				_skid = Skid.NONE
+		Skid.PUSH:
+			_push_time += delta
+			if not steers or speed >= BARELY_MOVING and not back or _push_time >= PUSH_TIME:
+				_skid = Skid.NONE
+
+func _is_run_speed(speed: float) -> bool:
+	return speed > (movement.walk_speed + movement.run_speed) * 0.5
 
 ## Climb a low ledge blocking horizontal motion: raise the capsule by
 ## step_height, probe forward, then drop onto whatever surface is there.
@@ -297,7 +351,7 @@ func _update_cutaway(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("voxel_cut_radius", 10.0)
 	RenderingServer.global_shader_parameter_set("voxel_cut_soft", 1.0)
 
-## The six states: idle, walk and run on the ground; jump on the way up from a
+## The states: idle, walk and run on the ground, and a skid out of a run; jump on the way up from a
 ## jump; fall in the air; land on touching down (a hard landing after a big
 ## fall), then on into idle, walk or run.
 ## Walk and run play at the pace the player really moves, so the foot on the
@@ -307,6 +361,7 @@ func _update_animation(delta: float, jumped: bool) -> void:
 		return
 	if jumped:
 		_landing = false
+		_skid = Skid.NONE
 		_air_time = 0.0
 		_play(_clips.jump, 0.1)
 	elif not is_on_floor():
@@ -325,7 +380,10 @@ func _update_animation(delta: float, jumped: bool) -> void:
 		_air_time = 0.0
 		_floor_y = global_position.y
 		if not _landing:
-			_play(_ground_clip(), 0.2)
+			if _skid != Skid.NONE:
+				_play(_clips.stop, 0.1)
+			else:
+				_play(_ground_clip(), 0.2)
 	_character.animator.speed = _clip_speed(_clip)
 	_lean_forward(delta)
 
@@ -333,10 +391,8 @@ func _update_animation(delta: float, jumped: bool) -> void:
 ## out what a wall blocks); how fast it plays is _clip_speed's.
 func _ground_clip() -> String:
 	var h_speed := Vector2(velocity.x, velocity.z).length()
-	if h_speed > (movement.walk_speed + movement.run_speed) * 0.5:
-		return _clips.run
 	if h_speed > 0.5:
-		return _clips.walk
+		return _clips.run if _wants_run or _is_run_speed(h_speed) else _clips.walk
 	return _clips.idle
 
 ## Playback speed: for a clip that travels, the clip's own length over the

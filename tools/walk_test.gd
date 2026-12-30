@@ -1,7 +1,7 @@
 extends SceneTree
 ## Checks that the player can walk what is made to be walked on: stairs, ramps, gables and
 ## slabs, up and down, each way round, walking and running, no faster than it should,
-## and every staircase in the generated town. It drives the game's own player with its
+## every staircase in the generated town, and stopping and turning round in a run. It drives the game's own player with its
 ## own input. From this project's folder:
 ##
 ##   godot --headless --fixed-fps 60 --path . --script res://tools/walk_test.gd
@@ -38,6 +38,7 @@ func _run() -> void:
 		for running in [false, true]:
 			await _check_beside_wall(shape, running)
 	await _check_wall()
+	await _check_run_ends()
 	for town in TOWNS:
 		await _check_town(town)
 	print("walking: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
@@ -122,6 +123,59 @@ func _check_wall() -> void:
 	_world.rebuild_all()
 	var went := await _walk(Vector3(-2, 0, 0), "move_right", true, 50)
 	_expect(went["end"].x < -0.7 and went["end"].y < 0.1, "a whole block still needs a jump")
+
+## Let go of in a run, turned back in one, and steered again while stopping.
+func _check_run_ends() -> void:
+	_ground()
+	_world.rebuild_all()
+	var movement: MovementSettings = _player.movement
+	var clips: Dictionary = _player._clips
+	await _run_right()
+	var from := _player.global_position.x
+	Input.action_release("move_right")
+	await _ticks(10)
+	var skids: bool = _player._clip == clips.stop
+	await _ticks(80)
+	var slid := _player.global_position.x - from
+	var most := movement.run_speed * movement.run_speed / (2.0 * movement.slow_down) + 0.2
+	_expect(skids and slid > 0.0 and slid < most and _player._clip == clips.idle,
+		"let go of in a run: skids %.2f m, then stands" % slid)
+
+	await _run_right()
+	Input.action_release("move_right")
+	await _ticks(4)
+	Input.action_press("move_up")
+	await _ticks(20)
+	_expect(_player._clip == clips.run and _player.velocity.z < -movement.run_speed * 0.8,
+		"steered again while stopping: off at once")
+	Input.action_release("move_up")
+
+	await _run_right()
+	var ahead := _player.global_transform.basis.z
+	Input.action_release("move_right")
+	Input.action_press("move_left")
+	await _ticks(5)
+	var braces: bool = _player._clip == clips.stop and _player.velocity.x > 0.0 \
+		and _player.global_transform.basis.z.dot(ahead) > 0.99
+	var ticks := 5
+	while _player.velocity.x > -movement.run_speed * 0.95 and ticks < 200:
+		await _ticks(1)
+		ticks += 1
+	await _ticks(10)
+	_expect(braces and _player._clip == clips.run and _player.global_transform.basis.z.dot(ahead) < -0.95,
+		"turned back in a run: braces facing ahead, then off the other way, at full speed in %.2f s" % (ticks / 60.0))
+	Input.action_release("move_left")
+	Input.action_release("run")
+	await _ticks(60)
+
+## At full speed to the right, from 8 m left of the middle.
+func _run_right() -> void:
+	_player.velocity = Vector3.ZERO
+	_player.global_position = Vector3(FAR - 8.0, 0.02 - _feet, FAR)
+	_player.reset_physics_interpolation()
+	Input.action_press("move_right")
+	Input.action_press("run")
+	await _ticks(60)
 
 ## Each run of stairs in the town, from the cell before its first step.
 func _check_town(town: int) -> void:

@@ -426,6 +426,14 @@ waist (`scripts/run_lean.gd`, a Godot `SkeletonModifier3D`: the feet stay where 
 has them) and lets the feet slide 15% of the way. Both have a slider in the Movement
 panel. Past about 6 m/s the legs hurry again; that wants a recorded sprint.
 
+**Weight in starting, stopping and turning (2026-12-30).** Speed is gained and lost at
+20 m/s each second (60 before), so a run takes a quarter of a second to reach or stop.
+Let go of a run and the character skids to a stand (`run_to_stop`); steer back the way it
+came and it braces with the start of that clip, still facing ahead, then spins and pushes
+off (`Skid` in `scripts/player.gd`). Steering ends a stop at once, and a jump ends any of
+them. Walking has none of this, nor has first person. The air uses the same rates.
+`tools/walk_test.gd` checks all three.
+
 Kept as it was: movement and acceleration, `floor_max_angle`/`floor_snap_length`,
 the `_try_step_up` ledge climb, first/third-person switching, the cutaway and
 water-reveal globals, and `walk_speed`/`run_speed`. (Speeds, turning and the jump are in

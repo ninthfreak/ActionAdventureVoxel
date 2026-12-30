@@ -4,12 +4,12 @@ extends Resource
 ## Movement panel (movement_tuner.gd) changes while the game runs, and saves.
 
 ## Meters a second.
-@export var walk_speed := 6.0
-@export var run_speed := 12.0
+@export var walk_speed := 2.0
+@export var run_speed := 5.0
 ## How quickly the speed changes, in meters a second gained or lost each second: toward
 ## where the player steers, and to a stand once it does not steer.
-@export var speed_up := 60.0
-@export var slow_down := 60.0
+@export var speed_up := 20.0
+@export var slow_down := 20.0
 ## How quickly the character turns to face where it goes.
 @export var turn_speed := 12.0
 ## Meters, from the ground to the top of a jump.
