@@ -64,6 +64,7 @@ func _run(world: Node) -> void:
 	_emit_town(world)
 	_emit_boulders(world)
 	_emit_trees(world)
+	world.fill_under()
 	world.rebuild_all()
 
 ## The block a building style has for a part; air if it has none.
@@ -203,7 +204,8 @@ func _emit_terrain(world: Node) -> void:
 					world.set_block_no_rebuild(x, y, z, water)
 				continue
 			# solid column: surface block plus 4 layers of sub-floor, so the
-			# band below ground level (floor -1) is fully solid and diggable
+			# band below ground level (floor -1) is fully solid and diggable; the rock
+			# under it is VoxelWorld.fill_under's
 			for y in range(h - 5, h - 1):
 				world.set_block_no_rebuild(x, y, z, dirt)
 			world.set_block_no_rebuild(x, h - 1, z, _tops[_idx(x, z)])

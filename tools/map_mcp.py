@@ -22,7 +22,9 @@ You are helping a person edit the map of their voxel game, live, while it runs.
 
 Coordinates: a block is 1 meter, named [x, y, z] in whole numbers. x grows to the east, z to
 the south, y up. The town's ground is y -1, so what stands on it starts at y 0. The player is
-1.7 m tall; a storey is 4 blocks; doors are 1 wide and 2 tall.
+1.7 m tall; a storey is 4 blocks; doors are 1 wide and 2 tall. Under the ground is solid stone
+down to y -128, for mines and caves. Look at them with picture from above and hide_above, or
+read_blocks: from anywhere else the ground is in the way.
 
 Marks are how you and the person point at places. They press K on a block to mark it; "at
 mark 2" means what list_marks says. To check a place, use put_mark (and show_place) and ask.
@@ -82,6 +84,13 @@ way a ramp or stairs-4 goes up ("rot", 0 to 23, for any other turning; read_bloc
     lowest x and z, and y is the first block above the ground. walls: brick, brick-yellow,
     brick-gray, stone-block, concrete-block, steel-corrugated (always flat). roof: pitched or
     flat. Level the ground first. More than one floor needs 8 along the door's side and 6 deep.
+{"do": "tunnel", "path": [[x,y,z], ...], "width": 3, "height": 3, "supports": 5}  digs a way underground.
+    The points are where the feet are, in the middle of the way. From one to the next it goes
+    straight north, south, east or west (put a point at every corner), and makes stairs where
+    y changes: 1 down needs 1 along, plus some level way at both points. "supports": a wooden
+    frame every so many blocks (0: none). "floor": a material for the floor. To branch off an
+    older tunnel, begin the path at a point in its middle, at the same y.
+{"do": "cave", "center": [x,y,z], "size": [30,12,24]}  an uneven hollow. center is the middle of its floor.
 {"do": "trees", "at": [[x,z], ...], "kind": "oak"}  oak or birch, on the ground there.
 """
 

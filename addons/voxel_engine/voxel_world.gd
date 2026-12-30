@@ -46,6 +46,7 @@ func _ready() -> void:
 		MapGenerator.generate(self, params)
 		_save_to(SAVE_PATH)
 	else:
+		_deepen()
 		_take_marks(VoxelSave.last_meta["marks"])
 	current_path = SAVE_PATH
 	map_changed.emit(display_name())
@@ -81,6 +82,7 @@ func new_map(half_extent: int = 24) -> void:
 			for y in range(-5, -1):
 				set_block_no_rebuild(x, y, z, dirt)
 			set_block_no_rebuild(x, -1, z, grass)
+	fill_under()
 	rebuild_all()
 	_take_marks({})
 	current_path = ""
@@ -97,6 +99,7 @@ func load_map(path: String) -> Error:
 	history.clear_history()
 	clear_world()
 	VoxelSave.put_in(self, save_data)
+	_deepen()
 	_take_marks(VoxelSave.last_meta["marks"])
 	current_path = path
 	map_changed.emit(display_name())
@@ -119,6 +122,7 @@ func _save_to(path: String) -> void:
 		"gen_version": MapGenerator.GEN_VERSION,
 		"params_hash": _get_params().hash_value(),
 		"marks": marks,
+		"depth": Floors.LOWEST_Y,
 	})
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -126,6 +130,92 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not save_current():
 			save_as_requested.emit()  # untitled — menu bar opens Save As
 		get_viewport().set_input_as_handled()
+
+# --- Deep ground --------------------------------------------------------------
+
+## A map from before 2026-12-30 has a crust of 5 blocks and nothing under it: give it the
+## rock that new ones have.
+func _deepen() -> void:
+	if int(VoxelSave.last_meta.get("depth", 0)) > Floors.LOWEST_Y and not _chunks.is_empty():
+		fill_under()
+		rebuild_all()
+
+## Stone under everything that is ground, down to Floors.LOWEST_Y. The ground is the
+## rectangle of columns whose lowest block is a full one, not leaves, near the surface. What is there stays.
+func fill_under() -> void:
+	const NEAR := 8                                   # a hill's crust begins no higher
+	const USUAL := -9                                 # where there is a hole, stone begins here
+	var size := ChunkData.SIZE
+	var cube := ShapeRegistry.get_id("cube")
+	var leaves := MaterialRegistry.get_id("leaves")
+	var stone := MaterialRegistry.get_id("stone")
+	var from_ck := 0                                  # the lowest layer of chunks there is
+	var stacks := {}
+	for ck: Vector3i in _chunks:
+		stacks[Vector2i(ck.x, ck.z)] = true
+		from_ck = mini(from_ck, ck.y)
+	var lowest := {}                                  # column -> its lowest block
+	var from := Vector2i.MAX
+	var to := Vector2i.MIN
+	for stack: Vector2i in stacks:
+		var chunks: Array[ChunkData] = []              # of this stack, from the lowest up
+		for cy in range(from_ck, NEAR / size + 1):
+			chunks.append(_chunks.get(Vector3i(stack.x, cy, stack.y)))
+		for x in size:
+			for z in size:
+				var y := from_ck * size
+				for chunk in chunks:
+					if not chunk:
+						y += size
+						continue
+					var i := x + z * size
+					var shapes := chunk.shapes
+					while i < ChunkData.VOLUME and shapes[i] == ShapeRegistry.AIR:
+						i += size * size
+						y += 1
+					if i < ChunkData.VOLUME:
+						if y <= NEAR and shapes[i] == cube and chunk.mats[i] != leaves:
+							var at := stack * size + Vector2i(x, z)
+							lowest[at] = y
+							from = from.min(at)
+							to = to.max(at)
+						break
+	if lowest.is_empty():
+		return
+	var ground := Rect2i(from, to - from + Vector2i.ONE)
+
+	var rock := ChunkData.rock(stone)
+	var bottom := floori(float(Floors.LOWEST_Y) / size)
+	var first := Vector2i((Vector2(ground.position) / size).floor())
+	var last := Vector2i((Vector2(ground.end - Vector2i.ONE) / size).floor())
+	for cx in range(first.x, last.x + 1):
+		for cz in range(first.y, last.y + 1):
+			var area := Rect2i(Vector2i(cx, cz) * size, Vector2i.ONE * size)
+			var whole := ground.encloses(area)
+			for cy in range(bottom, floori(float(NEAR) / size) + 1):
+				var ck := Vector3i(cx, cy, cz)
+				var chunk := _chunks.get(ck) as ChunkData
+				if not chunk:
+					if cy * size + size - 1 > USUAL and cy >= 0:
+						continue
+					chunk = ChunkData.new()
+					if whole and cy * size + size - 1 < from_ck * size:      # packed arrays are copied when written to
+						chunk.shapes = rock.shapes
+						chunk.mats = rock.mats
+						_chunks[ck] = chunk
+						continue
+				for x in size:
+					for z in size:
+						var at := area.position + Vector2i(x, z)
+						if not ground.has_point(at):
+							continue
+						for y in range(cy * size, mini((cy + 1) * size, lowest.get(at, USUAL + 1))):
+							var i := x + z * size + posmod(y, size) * size * size
+							if chunk.shapes[i] == ShapeRegistry.AIR:
+								chunk.shapes[i] = cube
+								chunk.mats[i] = stone
+				if not chunk.is_empty():
+					_chunks[ck] = chunk
 
 # --- Marks --------------------------------------------------------------------
 
@@ -182,8 +272,21 @@ func _put_cells(cells: Dictionary) -> void:
 	for at: Vector3i in cells:
 		var put: Vector3i = cells[at]
 		set_block_no_rebuild(at.x, at.y, at.z, Vector2i(put.x, put.y), put.z)
-		touched[_world_to_chunk_key(at.x, at.y, at.z)] = true
+		_touch(at, touched)
 	rebuild_keys(touched.keys())
+
+## The chunks to build again after a block changed: its own, and those it is right beside,
+## whose blocks it may have hidden or laid bare.
+func _touch(at: Vector3i, touched: Dictionary) -> void:
+	var ck := _world_to_chunk_key(at.x, at.y, at.z)
+	touched[ck] = true
+	var local := at - ck * ChunkData.SIZE
+	for axis in 3:
+		if local[axis] == 0 or local[axis] == ChunkData.SIZE - 1:
+			var beside := ck
+			beside[axis] += 1 if local[axis] else -1
+			if _chunks.has(beside):
+				touched[beside] = true
 
 ## The whole world made again from a seed, as one step of the history. The world it
 ## replaces is kept as it is, not copied: steps are taken back in order, so by the
@@ -219,7 +322,7 @@ func rebuild_keys(keys: Array) -> void:
 ## Highest y at (x,z) holding a collidable block, or NO_SURFACE if the column
 ## is empty within the scanned range.
 const NO_SURFACE := -2147483648
-func surface_y(wx: int, wz: int, y_top: int = 40, y_bottom: int = -20) -> int:
+func surface_y(wx: int, wz: int, y_top: int = 40, y_bottom: int = Floors.LOWEST_Y) -> int:
 	for y in range(y_top, y_bottom - 1, -1):
 		if Blocks.is_solid(get_block(wx, y, wz)):
 			return y
@@ -251,7 +354,9 @@ func set_block(wx: int, wy: int, wz: int, block: Vector2i, rot: int = 0) -> void
 		_chunks[ck] = chunk
 	var local := _world_to_local(wx, wy, wz)
 	chunk.set_block(local.x, local.y, local.z, block, rot)
-	_rebuild_chunk(ck)
+	var touched := {}
+	_touch(Vector3i(wx, wy, wz), touched)
+	rebuild_keys(touched.keys())
 
 func set_block_no_rebuild(wx: int, wy: int, wz: int, block: Vector2i, rot: int = 0) -> void:
 	var ck := _world_to_chunk_key(wx, wy, wz)
@@ -300,9 +405,27 @@ func _rebuild_chunk(ck: Vector3i) -> void:
 	node.chunk_key = ck
 	node.data = chunk
 	node.position = Vector3(ck.x * ChunkData.SIZE, ck.y * ChunkData.SIZE, ck.z * ChunkData.SIZE)
+	for side in 6:
+		var beside: Vector3i = ck + node.SIDES[side]
+		node.around[side] = _chunks[beside] if _chunks.has(beside) else node.OUTSIDE if _is_outside(beside) else null
 	node.build()
+	if node.get_child_count() == 0:                  # deep in the rock: nothing to draw or to touch
+		node.free()
+		return
 	add_child(node)
 	_chunk_nodes[ck] = node
+
+## Under the map, or beside it below the crust: nothing there will ever be seen from. A cavern
+## that fills a chunk leaves none behind either, but it has others above or below it.
+func _is_outside(ck: Vector3i) -> bool:
+	if ck.y * ChunkData.SIZE < Floors.LOWEST_Y:
+		return true
+	if ck.y >= -1:
+		return false
+	for y in range(Floors.LOWEST_Y / ChunkData.SIZE, 0):
+		if _chunks.has(Vector3i(ck.x, y, ck.z)):
+			return false
+	return true
 
 func _world_to_chunk_key(wx: int, wy: int, wz: int) -> Vector3i:
 	return Vector3i(

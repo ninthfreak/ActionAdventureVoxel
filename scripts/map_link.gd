@@ -214,6 +214,7 @@ func _picture(args: Dictionary) -> Dictionary:
 	if sky:
 		camera.environment = sky.environment.duplicate()
 		camera.environment.fog_enabled = false
+		camera.environment.background_energy_multiplier = 1.0   # dark while the player is in a mine
 	camera.rotation = Vector3(-PI * 0.5, 0.0, 0.0) if view == "above" else Vector3(deg_to_rad(-40.0), deg_to_rad(VIEWS[view]), 0.0)
 	camera.position = Vector3(at) + Vector3.UP * 0.5 + camera.basis.z * 150.0
 	camera.current = true

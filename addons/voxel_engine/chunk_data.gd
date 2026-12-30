@@ -7,6 +7,7 @@ const VOLUME := SIZE * SIZE * SIZE
 
 ## A chunk's shapes when there are none, to compare with (is_empty).
 static var _empty := _zeros()
+static var _cubes := PackedByteArray()                ## and when there are only cubes (is_rock)
 
 var shapes := _zeros()                               ## ShapeRegistry ids; 0 is air
 var mats := _zeros()                                 ## MaterialRegistry ids; 0 where it is air
@@ -29,6 +30,20 @@ func set_block(x: int, y: int, z: int, block: Vector2i, rot: int = 0) -> void:
 	shapes[i] = block.x
 	mats[i] = 0 if air else block.y
 	rots[i] = 0 if air else clampi(rot, 0, Orientations.COUNT - 1)
+
+## Whether it is one kind of full block all through, that nothing is seen through: rock.
+func is_rock() -> bool:
+	if _cubes.is_empty():
+		_cubes = _zeros()
+		_cubes.fill(ShapeRegistry.get_id("cube"))
+	return shapes == _cubes and mats.count(mats[0]) == VOLUME and MaterialRegistry.tables()["hiding"][mats[0]]
+
+## A chunk of nothing but this material.
+static func rock(material: int) -> ChunkData:
+	var out := ChunkData.new()
+	out.shapes.fill(ShapeRegistry.get_id("cube"))
+	out.mats.fill(material)
+	return out
 
 static func _inside(x: int, y: int, z: int) -> bool:
 	return x >= 0 and x < SIZE and y >= 0 and y < SIZE and z >= 0 and z < SIZE

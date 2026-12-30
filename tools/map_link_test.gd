@@ -29,6 +29,7 @@ func _run() -> void:
 	await _check_line()
 	await _check_steps()
 	await _check_house()
+	await _check_under()
 	await _check_mistakes()
 	await _check_undo()
 	await _check_marks()
@@ -110,6 +111,63 @@ func _check_house() -> void:
 				out.append(cell)
 		_expect(answer["ok"] and out == [at] and not _is(0, 7, 0, "air") and _is(-1, 0, 0, "air") and _is(9, 0, 0, "air"), "a house, its only door to the " + door)
 
+func _check_under() -> void:
+	_expect(_is(0, -128, 0, "cube", "stone") and _is(-24, -60, 23, "cube", "stone") and _is(0, -129, 0, "air")
+		and _is(0, -5, 0, "cube", "dirt") and _is(30, -60, 0, "air"), "a new map is rock down to y -128")
+	# a mine: down to the south, on, then a T; walked from one end to both others
+	var answer := await _edit([{"do": "ground", "from": [-24, -24], "to": [23, 23], "y": -1},
+		{"do": "tunnel", "path": [[0, 0, -20], [0, -12, 0], [0, -12, 12]], "supports": 4}])
+	_expect(answer["ok"], "a tunnel")
+	answer = await _edit([{"do": "tunnel", "path": [[-12, -12, 12], [12, -12, 12]]}, {"do": "cave", "center": [-14, -12, 12], "size": [12, 6, 12]}])
+	_expect(answer["ok"] and _is(-14, -11, 12, "air"), "a T, with a cave at an end")
+	_expect(_is(2, -10, 4, "cube", "wood") and _is(-2, -12, 4, "cube", "wood") and _is(0, -9, 4, "cube", "wood") and _is(1, -12, 4, "air"), "its frames are out of the way")
+	for end: Array in [["move_left", Vector3(-14, -12, 12)], ["move_right", Vector3(11, -12, 12)]]:
+		_player._put_feet(Vector3(0, 0.1, -20))
+		_player.velocity = Vector3.ZERO
+		for i in 30:
+			await physics_frame
+		_expect(_player._under == 0.0, "the usual view at the way in")
+		var kinds := 0
+		var was := false
+		_player.get_node("../CameraRig").camera_rotate_degrees = 0.0
+		_player.get_node("../ModeManager").set_mode(0)
+		for leg: Array in [["move_down", 2, 12.0], [end[0], 0, end[1].x]]:
+			Input.action_press(leg[0])
+			for i in 1800:
+				await physics_frame
+				if (_player._under > 0.0) != was:
+					was = not was
+					kinds += 1
+				if absf(_player.global_position[leg[1]] - leg[2]) < 0.4:
+					break
+			Input.action_release(leg[0])
+			for i in 20:
+				await physics_frame
+		_expect(kinds == 1 and _player._under == 1.0, "the view of a mine, from once on the way down (%d)" % kinds)
+		var feet: Vector3 = _player.global_position + Vector3.UP * _player._feet_height()
+		_expect(absf(feet.x - end[1].x) < 1.5 and absf(feet.z - 12.0) < 1.5 and absf(feet.y + 12.0) < 1.6, "walked down it and to the %s (%s)" % [end[0].trim_prefix("move_"), feet])
+
+	# a map from before the rock
+	var chunks := {}
+	for ck: Vector3i in _world.get_chunk_keys():
+		if ck.y >= -1:
+			chunks[ck] = _world.get_chunk_data(ck)
+	for ck: Vector3i in _world.get_chunk_keys():
+		if ck.y < -1:
+			_world._chunks.erase(ck)
+	for x in range(-24, 24):
+		for z in range(-24, 24):
+			for y in range(-16, -5):
+				_world.set_block_no_rebuild(x, y, z, Blocks.AIR)
+	_world.set_block_no_rebuild(3, -1, 3, Blocks.of("cube", "ice"))
+	VoxelSave.save_world(_world, FILE)
+	_world.load_map(FILE)
+	_expect(_is(0, -128, 20, "cube", "stone") and _is(20, -6, 20, "cube", "stone") and _is(3, -1, 3, "cube", "ice")
+		and _is(20, -5, 20, "cube", "dirt") and _is(20, 0, 20, "air"), "a map from before gets the rock, and keeps what it had")
+	DirAccess.remove_absolute(FILE)
+	_world.new_map(24)
+	await _edit([{"do": "box", "from": [-9, -1, -9], "to": [14, -1, 14], "material": "oak-plank"}])
+
 func _check_mistakes() -> void:
 	var steps_before: int = _world.history.get_history_count()
 	var good := {"do": "box", "from": [0, 0, 0], "to": [1, 1, 1], "material": "ice"}
@@ -117,7 +175,9 @@ func _check_mistakes() -> void:
 			{"do": "box", "from": [0, 0, 0], "to": [1, 1, 1]}, {"do": "dance"}, "box", {"do": "cells", "at": 5, "material": "ice"}, {"do": "cells", "at": [["a", 1, 2]], "material": "ice"},
 			{"do": "box", "from": [-500, 0, -500], "to": [500, 50, 500], "material": "ice"}, {"do": "box", "from": [0, 0, 0], "to": [99999, 1, 1], "material": "ice"},
 			{"do": "house", "corner": [0, 0, 0], "size_x": 2, "size_z": 9}, {"do": "ground", "from": [0, 0], "heights": [["x"]]}, {"do": "ground", "from": [0, 0], "heights": [3]},
-			{"do": "trees", "at": [[400, 400]]}, {"do": "trees", "at": [[0, 0]], "kind": "palm"}, {"do": "cylinder", "center": [0, 0, 0], "material": "ice"}, {"do": "copy", "from": [0, 0, 0], "to": [1, 1, 1]}]:
+			{"do": "trees", "at": [[400, 400]]}, {"do": "trees", "at": [[0, 0]], "kind": "palm"}, {"do": "cylinder", "center": [0, 0, 0], "material": "ice"}, {"do": "copy", "from": [0, 0, 0], "to": [1, 1, 1]},
+			{"do": "tunnel", "path": [[0, 0, 0]]}, {"do": "tunnel", "path": [[0, 0, 0], [5, 0, 5]]}, {"do": "tunnel", "path": [[0, 0, 0], [9, -9, 0]]}, {"do": "tunnel"},
+			{"do": "cave", "center": [0, -20, 0]}, {"do": "cave", "center": [0, -20, 0], "size": [900, 2, 3]}]:
 		var answer := await _edit([good, wrong])
 		if answer["ok"] or not answer["text"].begins_with("Step 2"):
 			_expect(false, "refused: %s: %s" % [wrong, answer["text"]])

@@ -9,8 +9,12 @@ class_name Floors
 const HEIGHT := 4
 const BASE_Y := -1
 
-## Range the editor exposes (covers y = -5 up to y = 31).
-const MIN_FLOOR := -1
+## The lowest blocks of every map: solid stone down to here, for mines and caverns
+## (VoxelWorld.fill_under). As deep under the ground as Minecraft's.
+const LOWEST_Y := -128
+
+## Range the editor exposes (covers y = -129, the bottom, up to y = 31).
+const MIN_FLOOR := -32
 const MAX_FLOOR := 7
 
 static func floor_of(y: float) -> int:

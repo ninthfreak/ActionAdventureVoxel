@@ -55,7 +55,7 @@ func pointed_at() -> Dictionary:
 		if hit.is_empty():
 			return {}
 		var at: Vector3 = hit["position"]
-		if at.y <= cut + 0.05 or Vector2(at.x - player.global_position.x, at.z - player.global_position.z).length() > 10.0:
+		if at.y <= cut + 0.05 or Vector2(at.x - player.global_position.x, at.z - player.global_position.z).length() > player.cut_radius():
 			return hit
 		from = at + way * 0.05
 	return {}

@@ -75,6 +75,7 @@ After that:
 - Your marks are blue. Claude's are yellow and say "Claude".
 - God mode's **Marks** tool lists them: name one, fly to it, or take it away.
 - Ctrl+Z takes back what Claude did. Claude cannot save: Ctrl+S is yours.
+- The ground is solid stone down to y -128. Say "dig a mine entrance at mark 1", then "take it deeper and end in a T".
 
 How it works is in `docs/claude-map-editing.md`.
 

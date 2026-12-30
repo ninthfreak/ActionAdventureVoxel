@@ -65,6 +65,7 @@ func set_mode(m: int) -> void:
 			_player.control_enabled = false
 			_player.set_body_visible(false)
 			_reset_shader_globals()
+			_player._show_dark(0.0)
 			if _god:
 				_god.set_active(true)
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

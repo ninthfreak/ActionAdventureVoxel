@@ -8,7 +8,7 @@ extends Node
 
 const MOST_CELLS := 300000
 const REACH := 512
-const LOWEST := -20
+const LOWEST := Floors.LOWEST_Y
 const HIGHEST := 100
 const SIDES: Array[String] = ["east", "north", "west", "south"]   # the turns 0 to 3 of a ramp
 
@@ -51,8 +51,10 @@ func _step(step: Dictionary) -> void:
 		"ground": _do_ground(step)
 		"hill": _do_hill(step)
 		"house": _do_house(step)
+		"tunnel": _do_tunnel(step)
+		"cave": _do_cave(step)
 		"trees": _do_trees(step)
-		_: error = "is no kind of step: use box, cells, wall, cylinder, replace, copy, ground, hill, house or trees"
+		_: error = "is no kind of step: use box, cells, wall, cylinder, replace, copy, ground, hill, house, trees, tunnel or cave"
 
 # --- What the generator asks of a world ---------------------------------------
 
@@ -292,6 +294,111 @@ func _do_house(step: Dictionary) -> void:
 	maker.p = MapGenParams.new()
 	maker._place_building(self, 0, 0, size.x, size.z, floors, style)
 	_place_at(Vector3i.ONE, Vector3i.ZERO, 0)
+
+## A way dug along a path of points, each where the feet are in the middle of it. Between two
+## points it goes straight north, south, east or west, with stairs where it goes up or down,
+## and level for a little at each point, so that others can branch off there.
+func _do_tunnel(step: Dictionary) -> void:
+	var path: Array[Vector3i] = []
+	for one: Variant in _list_of(step, "path"):
+		path.append(_spot(one, "path"))
+	var wide := _number(step, "width", 3, 1, 15)
+	var high := _number(step, "height", 3, 2, 15)
+	var every := _number(step, "supports", 0, 0, 32)
+	var wood := _block_of({"material": step.get("support_material", "wood")})
+	var stairs := _block_of({"material": step.get("stairs_material", "stone"), "shape": "stairs-4"})
+	var floor_mat := _id(step, "floor", MaterialRegistry.get_id, _materials)
+	if not error and path.size() < 2:
+		error = "needs a path of two points or more"
+	if error:
+		return
+	var before := (wide - 1) / 2                       # to one side of the middle, and to the other
+	var after := wide / 2
+	var level := after + 1                            # of the way at each point
+	var air := {}
+	var put := {}                                     # stairs and floors
+	var frames := {}
+	for k in path.size() - 1:
+		var from := path[k]
+		var to := path[k + 1]
+		var off := Vector3i(to.x - from.x, 0, to.z - from.z)
+		var long := absi(off.x) + absi(off.z)
+		if off.x != 0 and off.z != 0 or long == 0:
+			error = "has to go straight north, south, east or west from point %d to %d: add a point at the corner" % [k + 1, k + 2]
+			return
+		var drop := to.y - from.y
+		if drop != 0 and absi(drop) > long - 2 * level:
+			error = "is too steep from point %d to %d: %d up or down needs a way of %d or more" % [k + 1, k + 2, absi(drop), absi(drop) + 2 * level]
+			return
+		var way := off / long
+		var side := Vector3i(-way.z, 0, way.x).abs()
+		var heights := PackedInt32Array()
+		for i in long + 1:
+			heights.append(from.y + roundi(drop * clampf(float(i - level) / maxi(long - 2 * level, 1), 0.0, 1.0)))
+		# round a corner the whole square of it is dug
+		var first := -after if k > 0 else 0
+		var last := long + (after if k < path.size() - 2 else 0)
+		for i in range(first, last + 1):
+			var y := heights[clampi(i, 0, long)]
+			var middle := Vector3i(from.x, y, from.z) + way * i
+			var rise := 0                              # the way the stairs here go up: on, back or none
+			if i >= 0 and i < long and heights[i + 1] > y:
+				rise = 1
+			elif i > 0 and i <= long and heights[i - 1] > y:
+				rise = -1
+			var top := high + absi(rise)
+			for s in range(-before, after + 1):
+				var foot := middle + side * s
+				for up in top:
+					air[foot + Vector3i.UP * up] = true
+				if rise:
+					var up_way := way * rise
+					put[foot] = Vector3i(stairs.x, stairs.y, SIDES.find(["north", "west", "", "east", "south"][up_way.x + up_way.z * 2 + 2]))
+				var under := foot + Vector3i.DOWN
+				if floor_mat > 0:
+					put[under] = Vector3i(ShapeRegistry.get_id("cube"), floor_mat, 0)
+				elif not Blocks.is_solid(_block_at(under)):
+					put[under] = Vector3i(ShapeRegistry.get_id("cube"), MaterialRegistry.get_id("stone"), 0)
+			if every and i > 0 and i < long and i % every == 0:
+				for s: int in [-before - 1, after + 1]:
+					for up in top + 1:
+						frames[middle + side * s + Vector3i.UP * up] = true
+				for s in range(-before, after + 1):
+					frames[middle + side * s + Vector3i.UP * top] = true
+	for at: Vector3i in air:
+		cells[at] = Vector3i.ZERO
+	for at: Vector3i in put:
+		if not air.has(at) or put[at].x == stairs.x:       # no floor where another part is dug below
+			cells[at] = put[at]
+	for at: Vector3i in frames:                       # let into the walls and the roof, out of the way
+		if not air.has(at) and Blocks.is_solid(_block_at(at)):
+			cells[at] = wood
+
+func _block_at(at: Vector3i) -> Vector2i:
+	var found := _at(at)
+	return Vector2i(found.x, found.y)
+
+## A hollow in the rock, longer, wider and higher by `size`, with uneven walls. Its floor is flat enough to walk.
+func _do_cave(step: Dictionary) -> void:
+	var center := _spot(step.get("center"), "center")
+	var sent: Variant = step.get("size")
+	var size := read_spot(sent)
+	if not error and (size == NOWHERE or size.x < 4 or size.y < 3 or size.z < 4 or size.x > 100 or size.y > 60 or size.z > 100):
+		error = "needs size as [x, y, z], from 4, 3 and 4 to 100, 60 and 100"
+	if error:
+		return
+	var rough := FastNoiseLite.new()
+	rough.seed = center.x * 73 + center.y * 179 + center.z * 283    # the same cave each time
+	rough.frequency = 0.09
+	var half := Vector3(size) * 0.5
+	for x in range(-ceili(half.x), ceili(half.x) + 1):
+		for z in range(-ceili(half.z), ceili(half.z) + 1):
+			var floor_y := center.y + roundi(rough.get_noise_2d(x * 0.7, z * 0.7))
+			for y in range(0, size.y + 1):
+				var off := Vector3(x / half.x, float(y) / size.y, z / half.z).length()
+				var at := Vector3i(center.x + x, floor_y + y, center.z + z)
+				if off < 0.9 + 0.35 * rough.get_noise_3d(x, y, z) and at.y <= HIGHEST:
+					cells[at] = Vector3i.ZERO
 
 func _do_trees(step: Dictionary) -> void:
 	var kind: String = str(step.get("kind", "oak"))

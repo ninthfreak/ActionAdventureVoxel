@@ -10,6 +10,7 @@ class_name VoxelSave
 ##   mats           Vector3i -> its materials (ChunkData.mats)
 ##   rots           Vector3i -> how each block is turned (ChunkData.rots)
 ##   marks          number -> {at, name, by} (voxel_world.gd); none in a map from before 2026-12-30
+##   depth          how far down its rock goes; none in a map from before 2026-12-30, which had a thin crust
 ##   gen_version, params_hash   which map generator made it (voxel_world.gd)
 ##
 ## Version 2 (until 2026-12-29) had one palette of "material.shape" names, and the blocks'
@@ -119,6 +120,7 @@ static func put_in(world: Node, save_data: Dictionary) -> void:
 		"gen_version": int(save_data.get("gen_version", 0)),
 		"params_hash": int(save_data.get("params_hash", 0)),
 		"marks": _marks_in(save_data.get("marks")),
+		"depth": int(save_data.get("depth", 0)),
 	}
 	var shape_ids := PackedInt32Array()               # by the file's id; -1 for one there is no more
 	var mat_ids := PackedInt32Array()

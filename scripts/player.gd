@@ -150,6 +150,7 @@ var _push_time := 0.0
 ## Whether the player steers with run held, however fast it goes yet.
 var _wants_run := false
 var _cutaway := 0.0
+var _under := 0.0                                     # the same, for under the ground
 var _water_reveal := 0.0
 var _voxel_world: Node
 var _fps_cam: Camera3D
@@ -334,7 +335,7 @@ func _physics_process(delta: float) -> void:
 	_ground_speed = lerpf(_ground_speed, moved_xz / delta, clampf(delta * 10.0, 0.0, 1.0))
 
 	# fell off the map — respawn at town center
-	if global_position.y < -30.0:
+	if global_position.y < Floors.LOWEST_Y - 20.0:
 		global_position = Vector3(0.5, 3.0, 0.5)
 		velocity = Vector3.ZERO
 		reset_physics_interpolation()                # there at once, not drawn on the way
@@ -581,6 +582,7 @@ func _try_step_up(dir_xz: Vector2, dist: float) -> void:
 func _update_cutaway(delta: float) -> void:
 	var target := 0.0
 	var water_target := 0.0
+	var under_target := 0.0
 	if _voxel_world:
 		var here := Orientations.cell_at(global_position)
 		var px := here.x
@@ -589,10 +591,11 @@ func _update_cutaway(delta: float) -> void:
 		# camera is already inside the room
 		if not first_person:
 			var py := floori(global_position.y) + 2
-			for y in range(py, py + 14):
+			for y in range(py, maxi(py + 14, 0)):         # under the ground, however high the cavern
 				if Blocks.is_solid(_voxel_world.get_block(px, y, pz)):
 					target = 1.0
 					break
+			under_target = target if py < 0 else 0.0
 		# water turns see-through when submerged in every mode
 		var water := Blocks.of("cube", "water")
 		if _voxel_world.get_block(px, floori(global_position.y + 0.3), pz) == water \
@@ -600,16 +603,31 @@ func _update_cutaway(delta: float) -> void:
 			water_target = 1.0
 	_cutaway = move_toward(_cutaway, target, delta * 4.0)
 	_water_reveal = move_toward(_water_reveal, water_target, delta * 4.0)
+	_under = move_toward(_under, under_target, delta * 4.0)
+	# in a mine all above is taken away, far around, and not only thinned: the ground over it
+	# would cover the player
+	var hard := _under > 0.0
+	_show_dark(_under)
 	# transparent pipeline costs real frame time — only pay it while an
 	# effect is actually visible
-	MaterialRegistry.set_translucent_pipeline(_cutaway > 0.001)
+	MaterialRegistry.set_translucent_pipeline(_cutaway > 0.001 and not hard)
 	RenderingServer.global_shader_parameter_set("voxel_cutaway", _cutaway)
 	RenderingServer.global_shader_parameter_set("voxel_water_reveal", _water_reveal)
 	# slice plane: keep the wall row at chest height, hide everything above.
 	# Snapped to the block grid so the cut lands exactly on block tops.
 	RenderingServer.global_shader_parameter_set("voxel_cut_height", floorf(global_position.y + 0.1) + 1.0)
-	RenderingServer.global_shader_parameter_set("voxel_cut_radius", 10.0)
-	RenderingServer.global_shader_parameter_set("voxel_cut_soft", 1.0)
+	RenderingServer.global_shader_parameter_set("voxel_cut_radius", cut_radius())
+	RenderingServer.global_shader_parameter_set("voxel_cut_soft", 0.0 if hard else 1.0)
+
+func cut_radius() -> float:
+	return 60.0 if _under > 0.0 else 10.0
+
+## No sky around a mine: 0 the usual sky and mist, 1 black.
+func _show_dark(share: float) -> void:
+	var sky := get_world_3d().environment
+	if sky and sky.background_energy_multiplier != 1.0 - share:
+		sky.background_energy_multiplier = 1.0 - share
+		sky.fog_light_energy = 1.0 - share
 
 ## The states: idle, walk and run on the ground, and a skid out of a run; jump on the way up from a
 ## jump; fall in the air; land on touching down (a hard landing after a big

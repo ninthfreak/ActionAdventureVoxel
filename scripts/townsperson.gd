@@ -111,6 +111,15 @@ func stop() -> void:
 	_stand = randf_range(STAND.x, STAND.y)
 	_stuck = 0.0
 
+## A wall was built where they are.
+func is_walled_in() -> bool:
+	var query := PhysicsPointQueryParameters3D.new()
+	query.position = global_position + Vector3.UP * 0.9
+	query.collision_mask = 1
+	if player is CollisionObject3D:
+		query.exclude = [player.get_rid()]
+	return not get_world_3d().direct_space_state.intersect_point(query, 1).is_empty()
+
 func is_standing() -> bool:
 	return _stand > 0.0
 

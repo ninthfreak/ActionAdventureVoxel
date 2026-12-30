@@ -44,7 +44,7 @@ func _on_walkable() -> void:
 		add_child(who)
 		who.put(at)
 	for who in people:
-		if _can_reach(who.global_position):
+		if _can_reach(who.global_position) and not who.is_walled_in():
 			continue
 		var at := _place(middle, roam)
 		if at != Vector3.INF:

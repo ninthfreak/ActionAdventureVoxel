@@ -38,6 +38,24 @@ Claude Desktop  --stdin/stdout, MCP-->  tools/map_mcp.py  --port 47810-->  the r
   Any program on this computer could connect, though: there is no password.
 - Houses and trees are the map generator's own (`MapGenerator._place_building`).
 
+## Under the ground (2026-12-30)
+
+Every map is solid stone from its crust down to y -128 (`Floors.LOWEST_Y`), so that mines and
+caverns can be dug anywhere, by hand or by Claude. Minecraft's goes about as far under its sea level (126 blocks).
+
+- `VoxelWorld.fill_under` lays it, for generated and new maps. A map saved before has no `depth`
+  in its file and gets it when it is opened; what was built there stays.
+- Rock costs next to nothing until it is dug: a block with full blocks on all six sides is neither
+  drawn nor collided with, across chunks too (`chunk_node.gd`). The town draws 47,000 blocks this
+  way, where it drew 87,000 with the thin crust and the chunks' edges.
+- The outer side and the underside of the map are not drawn: nobody is ever there.
+- Digging: the steps `tunnel` (a path of points, stairs where it goes down, wooden frames; a T is a
+  second tunnel that starts in the middle of the first) and `cave`.
+- In Explore, under the ground, all above the player is taken away for 60 m around and the sky is
+  black (`player.gd`, `_under`); the soft cutaway of houses left the ground over a mine in the way.
+- God mode's floor slider goes down to the bottom.
+- Not there: lights. The sun lights a mine as it does the town, in Build mode too.
+
 ## Limits
 
 - 300,000 blocks changed in one edit. 280,000 took 3 seconds on the cloud container, and the
