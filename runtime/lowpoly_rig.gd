@@ -221,6 +221,7 @@ var _drop := 0.0:
 var _feet: Dictionary = {}
 var _bone: Dictionary = {}          ## part or cloth bone -> bone index
 var _key: Array = []                ## what the skeleton was made from (_skeleton_key)
+var _hair: Array = []               ## where its hair's bones are (LowpolyFigure.tail, .hang)
 var _laid: Array = []
 var _laid_stale := true
 ## The figure's corners as posed, in Godot space: worked out when first asked for, and again after the figure or the
@@ -444,6 +445,7 @@ func _build(p_figure: LowpolyFigure, pose: Variant) -> void:
 	figure = p_figure
 	var key := _skeleton_key()
 	if skeleton != null and _figure != null and key == _key:
+		_rehang()
 		_reskin()
 		if pose != null or stood != [_figure.held_pose, _feet]:
 			_pose_again()
@@ -467,6 +469,7 @@ func _build(p_figure: LowpolyFigure, pose: Variant) -> void:
 			skeleton.set_bone_parent(i, _bone[parent])
 		skeleton.set_bone_rest(i, _rest_local(part))
 	skeleton.reset_bone_poses()
+	_hair = [_figure.tail, _figure.hang]
 	_add_spring()
 
 	var skin := Skin.new()
@@ -676,15 +679,43 @@ func _pose_again() -> void:
 	_read_at = []
 
 
-## What the skeleton is made from: each bone's parent and rest, the figure's scale and its head's, and the hair's
-## chains. The same for two figures, the skeleton of one serves the other.
+## What the skeleton is made from: each bone's parent and rest, the figure's scale and its head's. The same for two
+## figures, the skeleton of one serves the other. The hair's bones are left out: long hair lies on the clothes, so a
+## cloak moves them, and what the game hung on the other bones must not go for that (_rehang).
 func _skeleton_key() -> Array:
 	if _figure == null:
 		return []
-	var out: Array = [_figure.scale, _figure.head_scale, swing, _figure.tail, _figure.hang]
+	var out: Array = [_figure.scale, _figure.head_scale, swing]
 	for part in _bones():
-		out.append([part, _parent(part), _rest_local(part)])
+		if not part in LowpolyDrawn.TAIL_BONES and not part in LowpolyHair.HANG_BONES:
+			out.append([part, _parent(part), _rest_local(part)])
 	return out
+
+
+## The hair's bones put where this figure's hair has them, on the skeleton there is, with a spring of its own. Nothing if
+## they are there already.
+func _rehang() -> void:
+	var hair := [_figure.tail, _figure.hang]
+	if hair == _hair:
+		return
+	_hair = hair
+	if hair_spring != null:
+		hair_spring.free()
+	var bones := _bones()
+	for bone in LowpolyDrawn.TAIL_BONES + LowpolyHair.HANG_BONES:
+		skeleton.set_bone_rest(_bone[bone], _rest_local(bone))
+		mesh_instance.skin.set_bind_pose(bones.find(bone), _rest_global(bone).affine_inverse())
+	_still_hair()
+	_add_spring()
+
+
+## The hair's bones as they hang, with the head or the chest; the spring swings them.
+func _still_hair() -> void:
+	for bone in LowpolyDrawn.TAIL_BONES + LowpolyHair.HANG_BONES:
+		var i: int = _bone[bone]
+		skeleton.set_bone_pose_position(i, _hair_origin(bone))
+		skeleton.set_bone_pose_rotation(i, Quaternion.IDENTITY)
+		skeleton.set_bone_pose_scale(i, Vector3.ONE * _size(bone))
 
 
 ## The meshes made again on the skeleton there is (build, when the bones stand where they did): the body, and the
@@ -805,6 +836,7 @@ func _clear() -> void:
 	_laid_stale = true
 	_bone.clear()
 	_key = []
+	_hair = []
 
 
 # ---------------------------------------------------------------------- posing ---
@@ -837,11 +869,7 @@ func apply_pose_values(pose: Dictionary) -> void:
 		var i: int = _bone[bone]
 		skeleton.set_bone_pose_position(i, _rest_local(bone).origin)
 		skeleton.set_bone_pose_rotation(i, godot_basis(turns[bone]).get_rotation_quaternion())
-	for bone in LowpolyDrawn.TAIL_BONES + LowpolyHair.HANG_BONES:   # with the head or the chest; the spring swings them
-		var i: int = _bone[bone]
-		skeleton.set_bone_pose_position(i, _hair_origin(bone))
-		skeleton.set_bone_pose_rotation(i, Quaternion.IDENTITY)
-		skeleton.set_bone_pose_scale(i, Vector3.ONE * _size(bone))
+	_still_hair()
 
 
 ## While a clip plays: the pose the bones have now (as posed: with what is held, and through a crossfade), read back when

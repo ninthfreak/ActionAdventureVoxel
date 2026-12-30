@@ -15,6 +15,8 @@ const SLIDERS := [
 	["turn_speed", "Turning", "", 2.0, 30.0, 0.5],
 	["jump_height", "Jump height", "m", 0.5, 5.0, 0.1],
 	["gravity", "Gravity", "m/s²", 10.0, 60.0, 1.0],
+	["run_lean", "Lean in a run", "degrees", 0.0, 25.0, 1.0],
+	["run_slide", "Foot slide in a run", "%", 0.0, 40.0, 1.0],
 ]
 
 var _player: Node

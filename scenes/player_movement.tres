@@ -4,10 +4,12 @@
 
 [resource]
 script = ExtResource("1")
-walk_speed = 6.0
-run_speed = 12.0
-speed_up = 60.0
-slow_down = 60.0
+walk_speed = 2.0
+run_speed = 5.0
+speed_up = 20.0
+slow_down = 20.0
 turn_speed = 12.0
 jump_height = 2.1
 gravity = 24.0
+run_lean = 14.0
+run_slide = 15.0

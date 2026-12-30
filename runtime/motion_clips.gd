@@ -25,17 +25,25 @@ extends RefCounted
 ##                                                        over another clip (RigAnimator.MOVES)
 ##    "moments": [[0.4, "hit"], ...]}                      if it has any: seconds in, and the name the game hears
 ##                                                        (RigAnimator.moment; footsteps are worked out, not listed)
+##    "stride": 1.6,                                       if not 1: how much longer its strides are than recorded, up
+##                                                        to 1.8 (strided)
 ## A turn is a part's own, under its parent, in Godot space: what Basis.from_euler gives for a pose's angles. A part
 ## the file does not name is not turned. "turned" is how far the whole clip has been turned about the upright from
 ## how its motion file had it (degrees, + to the figure's left; turned()).
 ##
 ## In memory (what clip() returns, and Animations.clip for a file's id): the same, with "length" in seconds, "turns" as
-## an Array of Arrays of Quaternion, "ground" as an Array of Vector3, and "file": true.
+## an Array of Arrays of Quaternion, "ground" as an Array of Vector3, and "file": true. The file keeps the turns and the
+## ground as recorded, whatever the stride. In memory they are the stretched ones, and "recorded" holds [turns, ground]
+## as in the file; with no stride there is no "recorded".
 
 const FORMAT := 1
 ## keys a second, when a file does not say
 const RATE := 30.0
 const GROUND := LowpolyPose.GROUND
+## The strides the Animations tab offers, as recorded first; a file may hold any from the first to the last.
+const STRIDES: Array[float] = [1.0, 1.2, 1.4, 1.6, 1.8]
+const STRIDE_ARMS := 0.5   ## share of the lengthening the arms' swing gets
+const STRIDE_LIFT := 1.3   ## the same, for a run's lift off the ground
 
 ## the game file whose clips are played, and written to (null: none)
 static var _game: GameFile = null
@@ -172,7 +180,11 @@ static func from_data(data: Dictionary) -> Dictionary:
 		moments.append([float(m[0]), String(m[1])])
 	if not moments.is_empty():
 		out["moments"] = moments
-	return out
+	var stride: Variant = data.get("stride", 1.0)
+	if not (stride is float or stride is int) or stride < STRIDES[0] or stride > STRIDES[-1]:
+		_last_error = "a stride of %s is not between %s and %s" % [str(stride), STRIDES[0], STRIDES[-1]]
+		return {}
+	return strided(out, float(stride))
 
 
 ## A clip in memory. turns: for each key, a Quaternion for each of `parts`; ground: for each key, how it stands.
@@ -212,13 +224,15 @@ static func remove(id: String) -> String:
 
 
 ## A clip as its file's text: a key to a line, so that a change to one clip reads as one in a diff.
+## Its turns and ground are written as recorded, not as its stride has them.
 static func to_text(c: Dictionary) -> String:
 	var parts: Array = c["parts"]
+	var recorded: Array = c.get("recorded", [c["turns"], c["ground"]])
 	var names: PackedStringArray = []
 	for p in parts:
 		names.append(JSON.stringify(String(p)))
 	var rows: PackedStringArray = []
-	for key in (c["turns"] as Array):
+	for key in (recorded[0] as Array):
 		var numbers: PackedStringArray = []
 		for q in (key as Array):
 			var t: Quaternion = q
@@ -226,7 +240,7 @@ static func to_text(c: Dictionary) -> String:
 				numbers.append(_number(x, 5))
 		rows.append("  [" + ", ".join(numbers) + "]")
 	var stands: PackedStringArray = []
-	for g in (c["ground"] as Array):
+	for g in (recorded[1] as Array):
 		var v: Vector3 = g
 		stands.append("  [%s, %s, %s]" % [_number(v.x, 4), _number(v.y, 4), _number(v.z, 4)])
 	var lines: PackedStringArray = [
@@ -255,6 +269,9 @@ static func to_text(c: Dictionary) -> String:
 	if not moments.is_empty():
 		lines[-1] += ","
 		lines.append(" \"moments\": [%s]" % ", ".join(moments))
+	if c.has("stride"):
+		lines[-1] += ","
+		lines.append(" \"stride\": %s" % _number(float(c["stride"]), 3))
 	lines.append("}")
 	return "\n".join(lines) + "\n"
 
@@ -262,7 +279,8 @@ static func to_text(c: Dictionary) -> String:
 ## What a person sets of a clip (the Animations tab), and a clip with it set so again: what undo goes by.
 static func settings(c: Dictionary) -> Dictionary:
 	return {"label": String(c["label"]), "loop": bool(c["loop"]), "turned": float(c.get("turned", 0.0)),
-		"moves": String(c.get("moves", RigAnimator.UPPER)), "moments": (c.get("moments", []) as Array).duplicate(true)}
+		"moves": String(c.get("moves", RigAnimator.UPPER)), "moments": (c.get("moments", []) as Array).duplicate(true),
+		"stride": float(c.get("stride", 1.0))}
 
 
 static func with_settings(c: Dictionary, s: Dictionary) -> Dictionary:
@@ -270,7 +288,61 @@ static func with_settings(c: Dictionary, s: Dictionary) -> Dictionary:
 	var out := c.duplicate() if absf(by) < 0.002 else turned(c, by)      # (0.001: turned by nothing, but chosen)
 	out.merge(s, true)
 	out["length"] = length_of((c["turns"] as Array).size(), bool(out["loop"]), float(c["rate"]))
+	return strided(out, float(s.get("stride", c.get("stride", 1.0))))
+
+
+## The clip with its strides `stride` times as long as recorded (owner, 2026-12: at the recorded length the walk and run
+## look right only at 1 and 2.5 m/s, too slow to play). The thighs swing that much further about their middle, the arms
+## by a share of it, a run leaves the ground higher; the clip takes as long as before. Always worked out from the turns
+## as recorded, so one stride can be set after another.
+static func strided(c: Dictionary, stride: float) -> Dictionary:
+	var out := c.duplicate()
+	var recorded: Array = c.get("recorded", [c["turns"], c["ground"]])
+	out["turns"] = recorded[0]
+	out["ground"] = recorded[1]
+	out.erase("recorded")
+	out.erase("stride")
+	if is_equal_approx(stride, 1.0):
+		return out
+	var parts: Array = c["parts"]
+	var turns: Array = []
+	for key in recorded[0]:
+		turns.append((key as Array).duplicate())
+	for side in ["_L", "_R"]:
+		_swing(turns, parts.find("upper_arm" + side), 1.0 + (stride - 1.0) * STRIDE_ARMS)
+		var thigh := parts.find("thigh" + side)
+		_swing(turns, thigh, stride)
+		var shin := parts.find("shin" + side)
+		var foot := parts.find("foot" + side)
+		if thigh < 0 or foot < 0:
+			continue
+		for k in turns.size():                       # each foot keeps its recorded tilt to the ground
+			var was: Array = recorded[0][k]
+			var bent: Quaternion = was[shin] if shin >= 0 else Quaternion.IDENTITY
+			turns[k][foot] = (((turns[k][thigh] as Quaternion) * bent).inverse()
+				* (was[thigh] as Quaternion) * bent * (was[foot] as Quaternion)).normalized()
+	var ground: Array = []
+	for how: Vector3 in recorded[1]:
+		ground.append(Vector3(how.x, how.y, how.z * (1.0 + (stride - 1.0) * STRIDE_LIFT)))
+	out["recorded"] = recorded
+	out["stride"] = stride
+	out["turns"] = turns
+	out["ground"] = ground
 	return out
+
+
+## A part's swing forward and back made `times` as wide, about its middle over the clip.
+static func _swing(turns: Array, part: int, times: float) -> void:
+	if part < 0:
+		return
+	var ahead: PackedFloat64Array = []
+	var middle := 0.0
+	for key: Array in turns:
+		ahead.append((key[part] as Quaternion).get_euler().x)
+		middle += ahead[-1] / turns.size()
+	for k in turns.size():
+		var by := Quaternion(Vector3.RIGHT, (ahead[k] - middle) * (times - 1.0))
+		turns[k][part] = (by * (turns[k][part] as Quaternion)).normalized()
 
 
 ## Which way the clip's hips face, on average over its keys (degrees: 0 is ahead, + is round to the figure's left).
@@ -294,13 +366,15 @@ static func turned(c: Dictionary, degrees: float) -> Dictionary:
 	var out := c.duplicate()
 	var at := (c["parts"] as Array).find("pelvis")
 	var by := Quaternion(Vector3.UP, deg_to_rad(degrees))
-	var turns: Array = []
-	for key in (c["turns"] as Array):
-		var k: Array = (key as Array).duplicate()
-		if at >= 0:
-			k[at] = (by * (k[at] as Quaternion)).normalized()
-		turns.append(k)
-	out["turns"] = turns
+	var come_round := func(keys: Array) -> Array:
+		return keys.map(func(key: Array) -> Array:
+			var k := key.duplicate()
+			if at >= 0:
+				k[at] = (by * (k[at] as Quaternion)).normalized()
+			return k)
+	out["turns"] = come_round.call(c["turns"])
+	if c.has("recorded"):
+		out["recorded"] = [come_round.call(c["recorded"][0]), c["recorded"][1]]
 	out["turned"] = wrapf(float(c.get("turned", 0.0)) + degrees, -180.0, 180.0)
 	return out
 

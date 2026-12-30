@@ -18,8 +18,8 @@ class Job:
 	var dressed: Array = []                          ## LowpolyAssembler.dress; given already, it is only faced
 	var figure: LowpolyFigure = null
 	var meshes: Dictionary = {}                      ## LowpolyRig.meshes_of
-	## Instead of a figure: how a body as dressed holds these in both hands, [[item, side, aimed], ...], worked out so that
-	## HeldItemShape has them kept (GameCharacter.hold_later, aim_later, prepare_holds)
+	## Instead of a figure: how a body as dressed holds these, [[item, side, way], ...] (HeldItemShape.way_of), worked out
+	## so that HeldItemShape has them kept (GameCharacter.hold_later, aim_later, shoulder_later, prepare_holds)
 	var holds: Array = []
 	var task := -1
 	var landed := false
@@ -86,6 +86,8 @@ static func _start() -> void:
 		if not job.wanted():
 			continue
 		job.request = job.who._request()
+		if not job.holds.is_empty():                 # the clothes may be others by now
+			job.dressed = job.who._dressed
 		job.flat = job.who.rig.flat_shading
 		job.landed = false
 		GameColors.names()                           # its list is made before anybody else reads it
@@ -97,11 +99,7 @@ static func _start() -> void:
 static func _work(job: Job) -> void:
 	var library := GameCharacter.library()
 	for h in job.holds:
-		var f: LowpolyFigure = job.dressed[0]
-		if bool(h[2]):
-			HeldItemShape.aimed(f, h[0], h[1])
-		else:
-			HeldItemShape.both_hands(f, h[0], h[1])
+		HeldItemShape.solve(job.dressed[0], h[0], h[1], h[2])
 	if not job.holds.is_empty():
 		_land.call_deferred(job)
 		return

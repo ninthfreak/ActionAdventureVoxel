@@ -12,7 +12,7 @@ part of this (owner, 2026-12-28). This is the phased plan for adopting them, and
 |---|---|---|
 | 0 | Get ready: Godot 4.7, ownership written down | **Done** |
 | 1 | The block rework: shapes and materials apart ([design](voxel-renderer-rework.md)) | **Done** (2026-12-29): the game draws `shapes/` and `materials/`, the old blocks are gone, shape and material are picked apart, and the map generator names them so. Step 6 needs no change: the textures are drawn to scale. Its content is in: `shapes/` and `materials/`, exported from the editor |
-| 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `07f976b`) |
+| 2 | Copy the character system in; player becomes a `GameCharacter` | **Done** (copy now at VoxelCharacterMaker `dbdbf87`) |
 | 3 | New animation clips | **Done, in VoxelCharacterMaker** (`c5617c7`) |
 | 4 | Cleanup | **Done** (2026-12-29) |
 
@@ -294,7 +294,7 @@ The old names are left only in `old_blocks.gd`, for opening maps saved before th
 
 VoxelCharacterMaker's `core/`, `runtime/`, `assets/lowpoly/`, `assets/sweep/` and
 `assets/materials/` are copied into this repo **at the same paths**, and the
-player's body is one of its `GameCharacter`s. The copy is of commit `07f976b`
+player's body is one of its `GameCharacter`s. The copy is of commit `dbdbf87`
 (VoxelCharacterMaker's main, 2026-12-29); `CHARACTER_SYSTEM_VERSION` always has the
 commit. Earlier copies: `c5617c7` (the first), `994be22` (the ankle joint),
 `51cd476` (the game file), `12ed8b4` (the starter textures), `0c648f2` (Godot plays
@@ -417,6 +417,22 @@ After a copy, let Godot see new classes: open the editor once, or
 - **First person** hides the character, as it hid the old body.
 - **Shading** is the character system's own shader, as it is. It takes the
   world's light since `07f976b`.
+
+**Faster without hurried legs (2026-12-29).** The owner found 1 and 2.5 m/s the only
+speeds that looked right, and too slow to play. The game now walks at 2 m/s and runs
+at 5. The walk and run clips take strides 60% longer (a setting of the clip, on
+VoxelCharacterMaker's Animations tab). In a run the game adds a 14 degree forward lean (the owner's choice) from the
+waist (`scripts/run_lean.gd`, a Godot `SkeletonModifier3D`: the feet stay where the clip
+has them) and lets the feet slide 15% of the way. Both have a slider in the Movement
+panel. Past about 6 m/s the legs hurry again; that wants a recorded sprint.
+
+**Weight in starting, stopping and turning (2026-12-30).** Speed is gained and lost at
+20 m/s each second (60 before), so a run takes a quarter of a second to reach or stop.
+Let go of a run and the character skids to a stand (`run_to_stop`); steer back the way it
+came and it braces with the start of that clip, still facing ahead, then spins and pushes
+off (`Skid` in `scripts/player.gd`). Steering ends a stop at once, and a jump ends any of
+them. Walking has none of this, nor has first person. The air uses the same rates.
+`tools/walk_test.gd` checks all three.
 
 Kept as it was: movement and acceleration, `floor_max_angle`/`floor_snap_length`,
 the `_try_step_up` ledge climb, first/third-person switching, the cutaway and
