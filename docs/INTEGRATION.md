@@ -451,6 +451,12 @@ and the end of `hard_landing` gets the player up. `hang_clip` and `get_up_clip` 
 player take clips made for it; with a hanging clip, `hanging_legs.gd` can go. Not built:
 moving along an edge. Left: a head leans into the wall as it falls beside one.
 
+**A big fall is rolled out of (2026-12-30).** Landing from more than `hard_fall_height`
+(2.5 m) while steering plays the rolling part of `falling_to_roll` (0.1 to 1.15 s of it) at
+twice its speed, and goes on into the run. It rolls the way the player faces, at 4 m/s or
+more, and turns less than a run does; a jump ends it. Not steering, or in first person, the
+hard landing is as it was. A cape or a ponytail goes into the floor for a moment.
+
 Kept as it was: movement and acceleration, `floor_max_angle`/`floor_snap_length`,
 the `_try_step_up` ledge climb, first/third-person switching, the cutaway and
 water-reveal globals, and `walk_speed`/`run_speed`. (Speeds, turning and the jump are in

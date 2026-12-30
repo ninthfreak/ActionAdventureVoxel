@@ -2,7 +2,7 @@ extends SceneTree
 ## Checks that the player can walk what is made to be walked on: stairs, ramps, gables and
 ## slabs, up and down, each way round, walking and running, no faster than it should,
 ## every staircase in the generated town, and stopping and turning round in a run,
-## jumps, and edges caught and climbed. It drives the game's own player with its
+## jumps, and edges caught and climbed, and rolls. It drives the game's own player with its
 ## own input. From this project's folder:
 ##
 ##   godot --headless --fixed-fps 60 --path . --script res://tools/walk_test.gd
@@ -42,6 +42,7 @@ func _run() -> void:
 	await _check_run_ends()
 	await _check_jumps()
 	await _check_ledges()
+	await _check_roll()
 	for town in TOWNS:
 		await _check_town(town)
 	print("walking: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
@@ -272,6 +273,46 @@ func _check_ledges() -> void:
 	Input.action_release("move_left")
 	_expect(_player._ledge == null and absf(_player.global_position.y + _feet) < 0.05, "steered away, it drops")
 	await _ticks(20)
+
+## Off a wall of 4 blocks: steering, a roll and on into the run; not steering, a hard landing.
+func _check_roll() -> void:
+	_wall(Vector3i(-1, 0, 0), 4)
+	var clips: Dictionary = _player._clips
+	for how: String in ["steering", "a jump out of it", "keys let go in the air"]:
+		_player.velocity = Vector3.ZERO
+		_player.global_position = Vector3(FAR - 3.0, 4.02 - _feet, FAR)
+		_player.reset_physics_interpolation()
+		await _ticks(20)
+		Input.action_press("move_right")
+		Input.action_press("run")
+		while _player.is_on_floor():
+			await _ticks(1)
+		await _ticks(6)
+		if how == "keys let go in the air":
+			Input.action_release("move_right")
+		while not _player.is_on_floor():
+			await _ticks(1)
+		await _ticks(3)
+		var from := _player.global_position.x
+		if how == "keys let go in the air":
+			_expect(_player._clip == clips.hard_land, "a big fall, " + how + ": a hard landing")
+		elif how == "steering":
+			var ticks := 0
+			var rolled: bool = _player._clip == clips.roll
+			while _player._rolling and ticks < 200:
+				await _ticks(1)
+				ticks += 1
+			await _ticks(2)
+			_expect(rolled and _player._clip == clips.run and _player.velocity.x > _player.movement.run_speed * 0.95,
+				"a big fall, steering: rolls %.1f m in %.2f s, and runs on" % [_player.global_position.x - from, ticks / 60.0])
+		else:
+			Input.action_press("jump")
+			await _ticks(4)
+			Input.action_release("jump")
+			_expect(not _player._rolling and _player.velocity.y > 1.0, "a jump ends a roll at once")
+		Input.action_release("move_right")
+		Input.action_release("run")
+		await _ticks(130)
 
 ## How far the hands are from the edge they hold.
 func _hands_on() -> void:

@@ -44,6 +44,11 @@ extends CharacterBody3D
 @export var get_up_clip: String = "hard_landing"
 @export var get_up_from: float = 1.25
 @export var hard_fall_height: float = 2.5
+## Landing after a big fall while steering: a roll, and on into the run. The part of the clip
+## that is the roll, in seconds; the rest of it stands still.
+@export var roll_clip: String = "falling_to_roll"
+@export var roll_from: float = 0.1
+@export var roll_to: float = 1.15
 @export_group("")
 
 ## Set by the ModeManager. When false the player is inert (God mode).
@@ -62,6 +67,11 @@ const JUMP_LATE := 0.1
 ## Steering ends a landing's clip at once, and a hard landing's after this long: the player
 ## moves on all the same, and would slide along in it.
 const HARD_LAND_TIME := 0.4
+## A roll: how much faster than recorded, the least speed it goes at, and how much of the
+## usual turning it can be steered with.
+const ROLL_PACE := 2.0
+const ROLL_SPEED := 4.0
+const ROLL_TURN := 0.4
 ## Hanging: how far the body is from the wall, how far past the hands an edge may be and still
 ## be caught (a fast fall goes this far in a tick), how long before steering on at the wall
 ## climbs, how long the climb takes, and how long after dropping before an edge is caught again.
@@ -105,6 +115,7 @@ var _legs: HangingLegs
 var _hang_from := Vector3.ZERO
 var _landing := false
 var _hard := false
+var _rolling := false
 var _land_time := 0.0
 ## Where the player last stood on the floor: how far a landing dropped.
 var _floor_y := 0.0
@@ -169,7 +180,7 @@ func _take_clips() -> void:
 		"run": [run_clip, Animations.RUN], "stop": [stop_clip, Animations.IDLE], "jump": [jump_clip, Animations.JUMP],
 		"fall": [fall_clip, Animations.FALL], "land": [land_clip, Animations.LAND],
 		"hard_land": [hard_land_clip, Animations.LAND],
-		"hang": [hang_clip, Animations.IDLE], "get_up": [get_up_clip, Animations.LAND],
+		"roll": [roll_clip, Animations.LAND], "hang": [hang_clip, Animations.IDLE], "get_up": [get_up_clip, Animations.LAND],
 	}
 	for state: String in asked:
 		var wanted: String = asked[state][0]
@@ -254,6 +265,8 @@ func _physics_process(delta: float) -> void:
 	var over_ground := Vector3(velocity.x, 0.0, velocity.z)
 	_update_skid(input_dir, over_ground, delta)
 	var target := Vector3.ZERO if _skid == Skid.BRAKE else input_dir * speed
+	if _rolling:                                     # the way it faces, whatever is steered
+		target = -global_transform.basis.z * maxf(speed, ROLL_SPEED)
 
 	var change := movement.slow_down if target.is_zero_approx() else movement.speed_up
 	if not is_on_floor():
@@ -309,7 +322,7 @@ func _physics_process(delta: float) -> void:
 	# The character faces -Z, so turn this node's -Z toward the movement.
 	if not first_person and input_dir.length() > 0.1 and _skid != Skid.BRAKE:
 		var desired_yaw := atan2(-input_dir.x, -input_dir.z)
-		var quick := 2.0 if _skid == Skid.PUSH else 1.0
+		var quick := ROLL_TURN if _rolling else 2.0 if _skid == Skid.PUSH else 1.0
 		rotation.y = lerp_angle(rotation.y, desired_yaw, clampf(movement.turn_speed * quick * delta, 0.0, 1.0))
 
 	if _catch_ledge(input_dir):
@@ -337,6 +350,7 @@ func _catch_ledge(input_dir: Vector3) -> bool:
 	_ledge_time = 0.0
 	_is_jumping = false
 	_landing = false
+	_rolling = false
 	_since_press = INF
 	_ground_speed = 0.0
 	velocity = Vector3.ZERO
@@ -420,7 +434,7 @@ func _update_skid(input_dir: Vector3, over_ground: Vector3, delta: float) -> voi
 	var speed := over_ground.length()
 	var steers := not input_dir.is_zero_approx()
 	var back := steers and input_dir.dot(over_ground.normalized()) < -0.5
-	if not _character or first_person or not is_on_floor() or _landing:
+	if not _character or first_person or not is_on_floor() or _landing or _rolling:
 		_skid = Skid.NONE
 		return
 	match _skid:
@@ -516,6 +530,7 @@ func _update_animation(delta: float, jumped: bool, steers: bool) -> void:
 		return
 	if jumped:
 		_landing = false
+		_rolling = false
 		_skid = Skid.NONE
 		_air_time = 0.0
 		_play(_clips.jump, 0.1)
@@ -525,21 +540,30 @@ func _update_animation(delta: float, jumped: bool, steers: bool) -> void:
 		if _is_jumping and velocity.y > 0.0:
 			_play(_clips.jump, 0.1)
 		elif _is_jumping or _air_time >= AIR_GRACE:
+			_rolling = false
 			_play(_clips.fall, 0.25)
 	else:
 		if _air_time >= AIR_GRACE:
 			_hard = _floor_y - global_position.y >= hard_fall_height
-			_landing = _hard or not steers
+			_rolling = _hard and steers and not first_person \
+				and Vector2(velocity.x, velocity.z).length() > BARELY_MOVING
+			_landing = not _rolling and (_hard or not steers)
 			_land_time = 0.0
 			if _landing:
 				_clip = ""        # from its start, even if a landing was still playing
 				_play(_clips.hard_land if _hard else _clips.land, 0.08)
+			elif _rolling:
+				_play(_clips.roll, 0.06)
+				_character.animator.time = roll_from
 		_air_time = 0.0
 		_floor_y = global_position.y
 		_land_time += delta
 		if steers and (not _hard or _land_time >= HARD_LAND_TIME):
 			_landing = false
-		if not _landing:
+		if _rolling and (_clip != _clips.roll or _character.animator.time >= _roll_end()
+				or Vector2(velocity.x, velocity.z).length() < BARELY_MOVING):
+			_rolling = false                         # done, or up against a wall
+		if not _landing and not _rolling:
 			if _skid != Skid.NONE:
 				_play(_clips.stop, 0.1)
 			else:
@@ -558,6 +582,8 @@ func _ground_clip() -> String:
 ## Playback speed: for a clip that travels, the clip's own length over the
 ## distance one cycle carries this character, times the speed it moves at.
 func _clip_speed(clip: String) -> float:
+	if _rolling:
+		return ROLL_PACE
 	if not Animations.travels(clip):
 		return 1.0
 	var dist := _character.cycle_distance(clip)
@@ -565,6 +591,9 @@ func _clip_speed(clip: String) -> float:
 		return 1.0
 	var stepped := 1.0 - movement.run_slide / 100.0 * _run_share()
 	return _ground_speed * stepped * float(Animations.clip(clip)["length"]) / dist
+
+func _roll_end() -> float:
+	return minf(roll_to, float(Animations.clip(_clips.roll)["length"]) - 0.05)
 
 ## How far between the walk speed (0) and the run speed (1) the player really goes.
 func _run_share() -> float:
