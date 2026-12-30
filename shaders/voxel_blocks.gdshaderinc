@@ -37,6 +37,15 @@ global uniform float voxel_cut_radius;
 // 0 = editor hard slice (blocks above the plane fully removed).
 global uniform float voxel_cut_soft;
 
+// Daylight for each cell of a box of them (sky_light.gd), and how much of the dark is shown:
+// 0 none of it, for God mode and Claude's pictures; 1 all.
+global uniform sampler3D voxel_sky : filter_nearest, repeat_disable;
+global uniform vec3 voxel_sky_from;
+global uniform vec3 voxel_sky_size;
+global uniform float voxel_dark;
+// What is seen where no light gets, so that nobody is ever quite blind.
+const vec3 NO_LIGHT = vec3(0.028, 0.034, 0.05);
+
 // interleaved gradient noise — stable per-pixel screen-door pattern
 float ign(vec2 p) {
 	return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
@@ -48,6 +57,7 @@ varying flat vec3 v_world_normal;
 varying flat vec3 v_object_normal;
 varying flat vec3 v_cell;
 varying flat int v_mat;
+varying float v_sky;                          // set by a fragment() that is lit, from daylight()
 
 // A cell is named by the middle of its bottom (Orientations.cell_at), so its corners are
 // half a block off the whole numbers. With this added, a repeat starts at a block's edge.
@@ -94,18 +104,36 @@ vec4 block_color() {
 	return color;
 }
 
+// How much daylight there is before this face.
+float daylight() {
+	vec3 cell = floor(v_world_pos + v_world_normal * 0.1) - voxel_sky_from;
+	bool inside = all(greaterThanEqual(cell, vec3(0.0))) && all(lessThan(cell, voxel_sky_size));
+	float sky = inside ? texelFetch(voxel_sky, ivec3(cell), 0).r : step(0.0, v_world_pos.y);
+	return mix(1.0, sky, voxel_dark);
+}
+
+// 0 to 1 in even steps, each with a soft edge.
+float in_steps(float value, float steps) {
+	float x = value * steps;
+	float aa = clamp(fwidth(x), 0.001, 0.45);
+	return clamp((floor(x) + smoothstep(0.5 - aa, 0.5 + aa, fract(x))) / steps, 0.0, 1.0);
+}
+
 void light() {
 	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
 	// Quantize into bands, but anti-alias the band edges so tiny normal
 	// changes on rough voxel surfaces don't flicker between bands.
-	float x = ndl * float(bands);
-	float aa = clamp(fwidth(x), 0.001, 0.45);
-	float stepped = clamp((floor(x) + smoothstep(0.5 - aa, 0.5 + aa, fract(x))) / float(bands), 0.0, 1.0);
+	float stepped = in_steps(ndl, float(bands));
 	// Cast shadows snap toward the shadow band with a soft edge.
 	float shadow = smoothstep(0.25, 0.75, ATTENUATION);
 	float s = stepped * shadow;
-	vec3 shade = mix(shadow_tint * (1.0 - shadow_strength), lit_tint, s);
-	DIFFUSE_LIGHT = ALBEDO * shade;
+	if (LIGHT_IS_DIRECTIONAL) {                   // the sun, and the sky with it
+		vec3 shade = mix(shadow_tint * (1.0 - shadow_strength), lit_tint, s);
+		DIFFUSE_LIGHT += ALBEDO * mix(NO_LIGHT, shade, v_sky);
+	} else {                                      // a lamp: in bands too, out to where it ends
+		float near = in_steps(min(sqrt(ATTENUATION) * (0.5 + 0.5 * ndl), 1.0), 6.0) * step(0.001, ndl);
+		DIFFUSE_LIGHT += ALBEDO * LIGHT_COLOR / PI * near * near;
+	}
 }
 
 // light() multiplies by ALBEDO, and Godot multiplies by it again after, so a color is

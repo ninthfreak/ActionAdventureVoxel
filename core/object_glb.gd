@@ -10,10 +10,11 @@ extends RefCounted
 ##     palette's color. Its moving pieces are nodes, each at its pivot, nested as they sit on each other, and its
 ##     spots empty nodes, each at its place, facing its way, under what it sits on (scene_of). Its clips are its
 ##     animations, each named for its clip, moving the pieces' nodes (ObjectClips.animation_of).
+##     What glows is a mesh of its own beside "shape", "glow", and the light it gives Godot's own, "light" (ItemLight).
 ##     Written by Godot's own glTF writer.
 ##   - `<name>.json`: what a .glb does not say: its name, its size in blocks, its roles in order, every palette (each
 ##     role's color by name and by value: the game recolors the role's material), how each piece moves, each spot's
-##     kind (stand or seat), and each clip's length, whether it loops (a .glb does not say) and the pieces it moves.
+##     kind (stand or seat), its light with how it flickers, and each clip's length, whether it loops (a .glb does not say) and the pieces it moves.
 ##
 ## Unlike a block's, an object's file is not under PrismCraft's contract: it has colors and moving pieces. Nothing is refused for a part outside its space (ObjectShape.parts_outside says it, on the tab).
 
@@ -47,16 +48,10 @@ static func colors_of(it: GarmentItem) -> Dictionary:
 static func scene_of(it: GarmentItem) -> Node3D:
 	var colors := colors_of(it)
 	var polys := HeldItemShape.polygons(it, colors)
-	var materials := {}                                  # one material a role, shared by every piece: one to recolor
-	for role in it.roles:
-		var material := StandardMaterial3D.new()
-		material.resource_name = role
-		material.albedo_color = colors.get(role, Color.GRAY)
-		materials[role] = material
+	var materials := materials_of(it)
 	var root := Node3D.new()
 	root.name = base_name(it.id)
-	var body := _shape_of(it, polys, materials, "", Vector3.ZERO)
-	if body != null:
+	for body in shapes_of(it, polys, materials, "", Vector3.ZERO):
 		root.add_child(body)
 	_add_pieces(it, polys, materials, root, "", Vector3.ZERO)
 	var paths := piece_paths(it)
@@ -69,6 +64,14 @@ static func scene_of(it: GarmentItem) -> Node3D:
 		node.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(float(spot["facing"]))),
 			to_godot(ObjectShape.place_of(spot) - at))
 		parent.add_child(node)
+	if not it.light.is_empty():                        # its light, on what it moves with (LightSettings)
+		var on := String(it.light["on"])
+		if not paths.has(on):
+			on = ""
+		var from := Vector3.ZERO if on.is_empty() else ObjectShape.pivot_of(it.pieces[ObjectShape.piece_index(it, on)])
+		var light := ItemLight.make(it.light)
+		light.position = to_godot(LightSettings.place_of(it.light) - from)
+		(root if on.is_empty() else root.get_node(NodePath(String(paths[on])))).add_child(light, true)
 	if not it.clips.is_empty():                        # its clips, played on the pieces' nodes (ObjectClips)
 		var player := AnimationPlayer.new()
 		player.name = PLAYER
@@ -77,14 +80,39 @@ static func scene_of(it: GarmentItem) -> Node3D:
 			library.add_animation(StringName(String(clip["name"])), ObjectClips.animation_of(it, clip))
 		player.add_animation_library(&"", library)
 		root.add_child(player)
-	_own(root, root)
+	own(root, root)
 	return root
 
 
-static func _own(node: Node, root: Node) -> void:
+## Make every node under `node` the scene's, so that it is written with it.
+static func own(node: Node, root: Node) -> void:
 	for child in node.get_children():
 		child.owner = root
-		_own(child, root)
+		own(child, root)
+
+
+## One material a role, named for it and shared by all that is drawn in it: one to recolor. What glows is shown in
+## its color as it is, unshaded; what is see-through has an alpha.
+static func materials_of(it: GarmentItem) -> Dictionary:
+	var colors := colors_of(it)
+	var out := {}
+	for role in it.roles:
+		var color: Color = colors.get(role, Color.GRAY)
+		var material := StandardMaterial3D.new()
+		material.resource_name = role
+		match LightSettings.finish_of(it, role):
+			LightSettings.GLOWS:
+				material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED       # KHR_materials_unlit
+				material.albedo_color = color
+			LightSettings.GLASS:
+				material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				material.cull_mode = BaseMaterial3D.CULL_DISABLED
+				color.a = LightSettings.GLASS_ALPHA
+				material.albedo_color = color
+			_:
+				material.albedo_color = color
+		out[role] = material
+	return out
 
 
 static func _add_pieces(it: GarmentItem, polys: Array, materials: Dictionary, parent: Node3D, on: String,
@@ -96,8 +124,7 @@ static func _add_pieces(it: GarmentItem, polys: Array, materials: Dictionary, pa
 		node.name = name
 		node.position = to_godot(pivot - at)
 		parent.add_child(node)
-		var shape := _shape_of(it, polys, materials, name, pivot)
-		if shape != null:
+		for shape in shapes_of(it, polys, materials, name, pivot):
 			node.add_child(shape)
 		_add_pieces(it, polys, materials, node, name, pivot)
 
@@ -107,16 +134,53 @@ static func to_godot(v: Vector3) -> Vector3:
 	return Vector3(-v.x, v.z, v.y) * FigureAxes.UNIT
 
 
-## A piece's parts ("": the body's) as one MeshInstance3D, "shape", from its pivot: a surface for each color role, in
-## the roles' own order, with the role's material (materials: role -> it). Null if it has none.
-static func _shape_of(it: GarmentItem, polys: Array, materials: Dictionary, piece: String, pivot: Vector3) \
-		-> MeshInstance3D:
-	var from := to_godot(pivot)
-	var by_role := {}                                    # role -> [verts, normals, indices]
+## A move in the figure's axes and units as Godot has it, in meters.
+static func to_godot_move(move: Transform3D) -> Transform3D:
+	var b := move.basis
+	return Transform3D(Basis(to_godot(b * Vector3(-1, 0, 0)), to_godot(b * Vector3(0, 0, 1)), to_godot(b * Vector3(0, 1, 0)))
+		.scaled(Vector3.ONE / FigureAxes.UNIT), to_godot(move.origin))
+
+
+## A piece's parts ("": the body's) from its pivot: "shape", all that does not glow, and "glow", what does, on its own so
+## that it can be put out with the light (ItemLight), its origin under its middle; each only if there is any.
+static func shapes_of(it: GarmentItem, polys: Array, materials: Dictionary, piece: String, pivot: Vector3) \
+		-> Array[MeshInstance3D]:
+	var mine := [[], []]
+	var lo := Vector3(INF, INF, INF)
+	var hi := Vector3(-INF, -INF, -INF)
 	for q in polys:
 		var part: Dictionary = it.parts[int(q["part"])]
 		if ObjectShape.piece_of_part(part) != piece:
 			continue
+		var glows := LightSettings.finish_of(it, String(part.get("role", ""))) == LightSettings.GLOWS
+		(mine[1 if glows else 0] as Array).append(q)
+		if glows:
+			var flat: PackedFloat64Array = q["pts"]
+			for k in range(0, flat.size(), 3):
+				lo = lo.min(Vector3(flat[k], flat[k + 1], flat[k + 2]))
+				hi = hi.max(Vector3(flat[k], flat[k + 1], flat[k + 2]))
+	var out: Array[MeshInstance3D] = []
+	var shape := _shape_of(it, mine[0], materials, pivot)
+	if shape != null:
+		out.append(shape)
+	if not (mine[1] as Array).is_empty():
+		var base := Vector3(0.5 * (lo.x + hi.x), 0.5 * (lo.y + hi.y), lo.z)
+		var glow := _shape_of(it, mine[1], materials, base)
+		if glow != null:
+			glow.name = ItemLight.GLOW
+			glow.position = to_godot(base - pivot)
+			glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			out.append(glow)
+	return out
+
+
+## Polygons as one MeshInstance3D, "shape", from a point: a surface for each color role, in the roles' own order, with the
+## role's material (materials: role -> it). Null if there are none.
+static func _shape_of(it: GarmentItem, polys: Array, materials: Dictionary, pivot: Vector3) -> MeshInstance3D:
+	var from := to_godot(pivot)
+	var by_role := {}                                    # role -> [verts, normals, indices]
+	for q in polys:
+		var part: Dictionary = it.parts[int(q["part"])]
 		var role := String(part.get("role", ""))
 		if not by_role.has(role):
 			by_role[role] = [PackedVector3Array(), PackedVector3Array(), PackedInt32Array()]
@@ -227,6 +291,19 @@ static func _r(v: float) -> float:
 ## What the .json beside the .glb says.
 static func facts_of(it: GarmentItem) -> Dictionary:
 	var size := ObjectShape.clean_size(it.blocks_size)
+	var out := {"generator": GENERATOR, "id": it.id, "name": it.name,
+		"size": {"across": size[0], "deep": size[1], "tall": size[2]},
+		"roles": Array(it.roles), "first_palette": it.first_palette(), "palettes": palettes_of(it), "pieces": pieces_of(it),
+		"spots": spots_of(it), "clips": ObjectClips.facts_of(it)}
+	if not it.finishes.is_empty():
+		out["finishes"] = it.finishes.duplicate()
+	if not it.light.is_empty():
+		out["light"] = LightSettings.facts_of(it.light)
+	return out
+
+
+## Every palette, each role's color by name and by value.
+static func palettes_of(it: GarmentItem) -> Dictionary:
 	var palettes := {}
 	for palette in it.palettes.keys():
 		var set_for: Dictionary = it.palettes[palette]
@@ -236,10 +313,7 @@ static func facts_of(it: GarmentItem) -> Dictionary:
 			out[role] = {"color": name, "value": "#" + GameColors.color(name).to_html(false) if GameColors.has(name)
 				else ""}
 		palettes[String(palette)] = out
-	return {"generator": GENERATOR, "id": it.id, "name": it.name,
-		"size": {"across": size[0], "deep": size[1], "tall": size[2]},
-		"roles": Array(it.roles), "first_palette": it.first_palette(), "palettes": palettes, "pieces": pieces_of(it),
-		"spots": spots_of(it), "clips": ObjectClips.facts_of(it)}
+	return palettes
 
 
 ## Write an object's two files into a folder. Returns "" or what went wrong.
@@ -249,20 +323,28 @@ static func export(it: GarmentItem, folder: String) -> String:
 	var made := DirAccess.make_dir_recursive_absolute(folder)
 	if made != OK and not DirAccess.dir_exists_absolute(folder):
 		return "could not make %s" % folder
-	var root := scene_of(it)
+	var wrong := write_scene(scene_of(it), folder.path_join(base_name(it.id) + ".glb"))
+	if wrong.is_empty():
+		wrong = write_facts(facts_of(it), folder.path_join(base_name(it.id) + ".json"))
+	return "" if wrong.is_empty() else "%s: %s" % [it.name, wrong]
+
+
+## Write a scene as a .glb, with Godot's own writer, and free it. Returns "" or what went wrong.
+static func write_scene(root: Node3D, path: String) -> String:
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
 	var err := doc.append_from_scene(root, state)
-	var path := folder.path_join(base_name(it.id) + ".glb")
 	if err == OK:
 		err = doc.write_to_filesystem(state, path)
 	root.free()
-	if err != OK:
-		return "%s: the .glb was not written (%s)" % [it.name, error_string(err)]
-	var f := FileAccess.open(folder.path_join(base_name(it.id) + ".json"), FileAccess.WRITE)
+	return "" if err == OK else "the .glb was not written (%s)" % error_string(err)
+
+
+static func write_facts(facts: Dictionary, path: String) -> String:
+	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
-		return "%s: the .json was not written" % it.name
-	f.store_string(JSON.stringify(facts_of(it), "\t", false) + "\n")
+		return "the .json was not written"
+	f.store_string(JSON.stringify(facts, "\t", false) + "\n")
 	f.close()
 	return ""
 

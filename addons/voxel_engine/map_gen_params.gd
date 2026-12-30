@@ -51,6 +51,49 @@ extends Resource
 @export_range(0.0, 0.1, 0.001) var birch_density: float = 0.012
 @export_range(0.0, 0.05, 0.001) var town_tree_density: float = 0.004
 
+## Not exported, or hash_value would change and every world from before be made anew.
+var boulders_enabled := true
+var mine_enabled := false
+var caves_enabled := false
+## Over 0: the hills begin this much higher and never go below the ground, where all is water,
+## and they come down to the shores.
+var hill_lift := 0.0
+
+## Those of a new map with only these features: any of hills, lake, river, town, trees,
+## boulders, mine and caves. The town grows with the map, and the water is beside it, on sides the seed picks.
+static func for_map(features: Array[String], across: int, its_seed: int) -> MapGenParams:
+	var out := MapGenParams.new()
+	out.world_seed = its_seed
+	out.world_size = across
+	if "hills" in features:
+		out.hill_amplitude = 8.0
+		out.hill_lift = 1.5
+	else:
+		out.hill_amplitude = 0.0
+		out.detail_amplitude = 0.0
+	out.town_enabled = "town" in features
+	out.lake_enabled = "lake" in features
+	out.river_enabled = "river" in features
+	out.boulders_enabled = "boulders" in features
+	out.mine_enabled = "mine" in features
+	out.caves_enabled = "caves" in features
+	if not "trees" in features:
+		out.tree_density = 0.0
+		out.birch_density = 0.0
+		out.town_tree_density = 0.0
+	var by := across / 160.0                         # what the numbers above are for
+	out.town_half_extent = clampi(roundi(34 * by) + (3 if by > 1.0 else 0), out.road_spacing + 6, 80)
+	out.town_blend = roundi(10 * by)
+	out.lake_radius = Vector2(16, 12) * by
+	out.river_wander = 8.0 * minf(by, 1.0)
+	var chance := RandomNumberGenerator.new()
+	chance.seed = its_seed
+	var side := 1 if chance.randf() < 0.5 else -1
+	out.river_x = side * (out.town_half_extent + out.river_wander + 8.0)
+	var lake_x := out.town_half_extent + out.lake_radius.x + 2.0
+	out.lake_center = Vector2i(roundi(-side * lake_x), roundi(chance.randf_range(-0.6, 0.6) * across * 0.5))
+	return out
+
 ## Stable hash of every exported value — stored in the save file so a
 ## params change triggers regeneration.
 func hash_value() -> int:

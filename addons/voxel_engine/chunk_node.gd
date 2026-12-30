@@ -8,15 +8,26 @@ extends Node3D
 
 var chunk_key := Vector3i.ZERO
 var data: ChunkData
+## The chunks around it, in the order of SIDES: a ChunkData, null where there is only air,
+## or OUTSIDE, past the edge or the bottom of the map: what faces that way is not drawn.
+var around: Array = [null, null, null, null, null, null]
+
+const SIDES: Array[Vector3i] = [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.DOWN, Vector3i.UP, Vector3i.FORWARD, Vector3i.BACK]
+const OUTSIDE := true
 
 ## The chunk's static body on the physics server; not valid when nothing in the
 ## chunk collides. It is this node's to place, take out of the world and free.
 var _body := RID()
 
+## The blocks with collision, each group [shape id, how it is turned and set in its cell,
+## the cells]. Never changed once made: other threads read it (Walkable).
+var solids := []
+
 func build() -> void:
 	for child in get_children():
 		child.queue_free()
 	_free_body()
+	solids = []
 
 	if not data or data.is_empty():
 		return
@@ -34,8 +45,8 @@ func build() -> void:
 ## (shape << 7) | (pass << 5) | rot, so that each group is one MultiMesh whatever its
 ## blocks are made of. Fully enclosed blocks (buried terrain fill, building attic fill)
 ## are invisible and out of reach, and are skipped entirely. A block is enclosed when
-## all six neighbors are full cubes that are solid to look at and to touch; at the
-## chunk's edge it counts as exposed, to keep the seams safe.
+## all six neighbors are full cubes that are solid to look at and to touch, in the chunks
+## around this one too.
 func _exposed_blocks() -> Dictionary:
 	const LAST := ChunkData.SIZE - 1
 	const ROW := ChunkData.SIZE                       # to the next z (ChunkData's order)
@@ -47,25 +58,53 @@ func _exposed_blocks() -> Dictionary:
 	var passes: PackedByteArray = MaterialRegistry.tables()["passes"]
 	var hiding: PackedByteArray = MaterialRegistry.tables()["hiding"]
 	var groups := {}
+	# whether the block across each side hides, by where it is on that side
+	var hidden_by: Array[PackedByteArray] = []
+	for side in 6:
+		hidden_by.append(_hiding_side(around[side], side, cube, hiding))
+	if data.is_rock() and hidden_by.all(func(side: PackedByteArray) -> bool: return side.count(1) == LAYER):
+		return groups                                 # deep in the rock, as most of the map is
 	var i := 0
 	for y in ChunkData.SIZE:
 		for z in ChunkData.SIZE:
 			for x in ChunkData.SIZE:
 				var shape := shapes[i]
 				if shape != ShapeRegistry.AIR and (
-						x == 0 or x == LAST or y == 0 or y == LAST or z == 0 or z == LAST
-						or not (shapes[i + LAYER] == cube and hiding[mats[i + LAYER]]
-							and shapes[i - 1] == cube and hiding[mats[i - 1]]
-							and shapes[i + 1] == cube and hiding[mats[i + 1]]
-							and shapes[i - ROW] == cube and hiding[mats[i - ROW]]
-							and shapes[i + ROW] == cube and hiding[mats[i + ROW]]
-							and shapes[i - LAYER] == cube and hiding[mats[i - LAYER]])):
+						not ((hidden_by[3][z * ROW + x] if y == LAST else shapes[i + LAYER] == cube and hiding[mats[i + LAYER]])
+							and (hidden_by[0][y * ROW + z] if x == 0 else shapes[i - 1] == cube and hiding[mats[i - 1]])
+							and (hidden_by[1][y * ROW + z] if x == LAST else shapes[i + 1] == cube and hiding[mats[i + 1]])
+							and (hidden_by[4][y * ROW + x] if z == 0 else shapes[i - ROW] == cube and hiding[mats[i - ROW]])
+							and (hidden_by[5][y * ROW + x] if z == LAST else shapes[i + ROW] == cube and hiding[mats[i + ROW]])
+							and (hidden_by[2][z * ROW + x] if y == 0 else shapes[i - LAYER] == cube and hiding[mats[i - LAYER]]))):
 					var key := (shape << 7) | (passes[mats[i]] << 5) | rots[i]
 					if not groups.has(key):
 						groups[key] = PackedInt32Array()
 					groups[key].append(i)
 				i += 1
 	return groups
+
+## 1 for each block of another chunk that lies against this one's side and hides what is
+## behind it, by y and z, z and x, or y and x.
+func _hiding_side(other: Variant, side: int, cube: int, hiding: PackedByteArray) -> PackedByteArray:
+	const ROW := ChunkData.SIZE
+	const LAYER := ChunkData.SIZE * ChunkData.SIZE
+	var out := PackedByteArray()
+	out.resize(LAYER)
+	if other is bool or other != null and other.is_rock():
+		out.fill(1)
+	elif other != null:
+		var shapes: PackedByteArray = other.shapes
+		var mats: PackedByteArray = other.mats
+		var axis := side / 2                           # x, y or z
+		var first: int = (0 if side % 2 else ChunkData.SIZE - 1) * [1, LAYER, ROW][axis]
+		var down: int = [LAYER, ROW, LAYER][axis]
+		var across: int = [ROW, 1, 1][axis]
+		for a in ChunkData.SIZE:
+			for b in ChunkData.SIZE:
+				var i: int = first + a * down + b * across
+				if shapes[i] == cube and hiding[mats[i]]:
+					out[a * ROW + b] = 1
+	return out
 
 func _draw_blocks(shape: int, kind: MaterialRegistry.Pass, rot: int, cells: PackedInt32Array) -> void:
 	var drawn := _draw_many(ShapeRegistry.get_mesh(shape), Orientations.block_transform(rot, Vector3.ZERO), cells)
@@ -113,14 +152,16 @@ func _collide_blocks(shape_id: int, rot: int, cells: PackedInt32Array) -> void:
 	if solid.is_empty():
 		return
 	var shape := ShapeRegistry.get_collision(shape_id)
+	# a box is centered on its own middle; other shapes share the mesh's origin, so
+	# they take the same cell-centered orientation transform
+	var turned := Transform3D(Basis.IDENTITY, Vector3(0.0, 0.5, 0.0)) if shape is BoxShape3D \
+		else Orientations.block_transform(rot, Vector3.ZERO)
+	solids.append([shape_id, turned, solid])
 	if not _body.is_valid():
 		_body = PhysicsServer3D.body_create()
 		PhysicsServer3D.body_set_mode(_body, PhysicsServer3D.BODY_MODE_STATIC)
 		PhysicsServer3D.body_attach_object_instance_id(_body, get_instance_id())   # what a ray says it hit
-	# a box is centered on its own middle; other shapes share the mesh's origin, so
-	# they take the same cell-centered orientation transform
-	var t := Transform3D(Basis.IDENTITY, Vector3(0.0, 0.5, 0.0)) if shape is BoxShape3D \
-		else Orientations.block_transform(rot, Vector3.ZERO)
+	var t: Transform3D = solids[-1][1]
 	var shape_rid := shape.get_rid()                 # ShapeRegistry keeps the shape for good
 	for i in solid:
 		PhysicsServer3D.body_add_shape(_body, shape_rid,

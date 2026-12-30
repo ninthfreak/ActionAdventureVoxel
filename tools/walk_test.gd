@@ -2,7 +2,7 @@ extends SceneTree
 ## Checks that the player can walk what is made to be walked on: stairs, ramps, gables and
 ## slabs, up and down, each way round, walking and running, no faster than it should,
 ## every staircase in the generated town, and stopping and turning round in a run,
-## jumps, and edges caught and climbed. It drives the game's own player with its
+## jumps, and edges caught and climbed, and rolls. It drives the game's own player with its
 ## own input. From this project's folder:
 ##
 ##   godot --headless --fixed-fps 60 --path . --script res://tools/walk_test.gd
@@ -23,6 +23,7 @@ func _init() -> void:
 
 func _run() -> void:
 	var main := (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	main.get_node("Townsfolk").count = 0             # nobody in the way (townsfolk_test.gd)
 	root.add_child(main)
 	_world = main.get_node("VoxelWorld")
 	_player = main.get_node("Player")
@@ -42,6 +43,8 @@ func _run() -> void:
 	await _check_run_ends()
 	await _check_jumps()
 	await _check_ledges()
+	await _check_roll()
+	await _check_camera()
 	for town in TOWNS:
 		await _check_town(town)
 	print("walking: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
@@ -266,6 +269,7 @@ func _check_ledges() -> void:
 	await _ticks(60)
 	Input.action_release("jump")
 	_expect(absf(_player.global_position.y + _feet - 3.0) < 0.05, "a jump climbs too")
+	await _along()
 	await _jump_at(right, 60, 0)
 	Input.action_press("move_left")
 	await _ticks(60)
@@ -273,20 +277,206 @@ func _check_ledges() -> void:
 	_expect(_player._ledge == null and absf(_player.global_position.y + _feet) < 0.05, "steered away, it drops")
 	await _ticks(20)
 
+## Off a wall of 4 blocks: steering, a roll and on into the run; not steering, a hard landing.
+func _check_roll() -> void:
+	_wall(Vector3i(-1, 0, 0), 4)
+	var clips: Dictionary = _player._clips
+	for how: String in ["steering", "a jump out of it", "keys let go in the air"]:
+		_player.velocity = Vector3.ZERO
+		_player.global_position = Vector3(FAR - 3.0, 4.02 - _feet, FAR)
+		_player.reset_physics_interpolation()
+		await _ticks(20)
+		Input.action_press("move_right")
+		Input.action_press("run")
+		while _player.is_on_floor():
+			await _ticks(1)
+		await _ticks(6)
+		if how == "keys let go in the air":
+			Input.action_release("move_right")
+		while not _player.is_on_floor():
+			await _ticks(1)
+		await _ticks(3)
+		var from := _player.global_position.x
+		if how == "keys let go in the air":
+			_expect(_player._clip == clips.hard_land, "a big fall, " + how + ": a hard landing")
+		elif how == "steering":
+			var ticks := 0
+			var rolled: bool = _player._clip == clips.roll
+			while _player._rolling and ticks < 200:
+				await _ticks(1)
+				ticks += 1
+			await _ticks(2)
+			_expect(rolled and _player._clip == clips.run and _player.velocity.x > _player.movement.run_speed * 0.95,
+				"a big fall, steering: rolls %.1f m in %.2f s, and runs on" % [_player.global_position.x - from, ticks / 60.0])
+		else:
+			Input.action_press("jump")
+			await _ticks(4)
+			Input.action_release("jump")
+			_expect(not _player._rolling and _player.velocity.y > 1.0, "a jump ends a roll at once")
+		Input.action_release("move_right")
+		Input.action_release("run")
+		await _ticks(130)
+
+## The camera: still in a jump, a little behind in a run, up a climb and down a fall after
+## the player, and at once where the player is put.
+func _check_camera() -> void:
+	var rig: Node3D = _player.get_node("../CameraRig")
+	var follow: CameraFollow = rig.follow
+	var off := func() -> Vector3: return _player.global_position - rig.global_position
+	_ground()
+	_world.rebuild_all()
+	await _stand(-8.0)
+	await _ticks(60)
+	var from := rig.global_position.y
+	var moved := 0.0
+	var top := 0.0
+	Input.action_press("jump")
+	for i in 60:
+		await _ticks(1)
+		moved = maxf(moved, absf(rig.global_position.y - from))
+		top = maxf(top, (off.call() as Vector3).y)
+	Input.action_release("jump")
+	_expect(moved < 0.05 and top > 2.0, "the camera keeps its height in a jump (%.2f m of %.2f)" % [moved, top])
+	await _run_right()
+	var behind := (off.call() as Vector3).x
+	_expect(absf(behind - _player.movement.run_speed * follow.behind) < 0.12, "it is %.2f m behind in a run" % behind)
+	Input.action_release("move_right")
+	Input.action_release("run")
+	await _ticks(90)
+	_expect((off.call() as Vector3).length() < 0.02, "and with the player once it stands")
+	_wall(Vector3i(1, 0, 0), 3)
+	await _jump_at(WAYS[0], 60, 60)
+	await _ticks(60)
+	_expect(_player.global_position.y + _feet > 2.9 and (off.call() as Vector3).length() < 0.05, "up a climb with it")
+	_ground()
+	_world.rebuild_all()
+	_player.global_position = Vector3(FAR, 25.0, FAR)
+	_player.reset_physics_interpolation()
+	await _ticks(2)
+	_expect((off.call() as Vector3).length() < 1.0, "at once where the player is put")
+	var most := 0.0
+	while not _player.is_on_floor():
+		await _ticks(1)
+		most = maxf(most, absf((off.call() as Vector3).y))
+	_expect(most <= rig.camera_view_size * rig.MOST_OFF + 0.6, "never far behind a long fall (%.1f m)" % most)
+	await _ticks(130)
+
+## Along edges: around a whole house of 5 by 6 blocks and back, holding one key; into and out of
+## an inside corner; to where a wall is higher; and up from a corner.
+func _along() -> void:
+	for way: String in ["move_down", "move_up"]:
+		_wall(Vector3i(1, 0, 0), 3)
+		await _jump_at(WAYS[0], 60, 0)
+		var from := _player.global_position
+		Input.action_press(way)
+		await _hands_on(1500, "around a house, " + way)
+		var walked := _walked
+		var back := INF
+		for i in 900:                                # 22 m around it
+			await _ticks(1)
+			back = minf(back, _player.global_position.distance_to(from))
+		Input.action_release(way)
+		_expect(_player._ledge != null and back < 0.1 and walked > 12.0, "around the house (%.2f m from where it began)" % back)
+
+	# corners cut off a little, which are gone around; and a lot, where it stops. Never into the block
+	for shape: String in ["chamfered", "cross"]:
+		_wall(Vector3i(1, 0, 0), 3)
+		for y in 3:
+			_put(Vector3i(0, y, 2), shape, 0)
+		_world.rebuild_all()
+		await _jump_at(WAYS[0], 60, 0)
+		var inside := false
+		Input.action_press("move_down")
+		for i in 500:
+			await _ticks(1)
+			var top := Vector3(_player.global_position.x, 3.5, _player.global_position.z)
+			inside = inside or not _world.get_world_3d().direct_space_state.intersect_ray(
+				PhysicsRayQueryParameters3D.create(top, top - Vector3.UP, 1, [_player.get_rid()])).is_empty()
+		Input.action_release("move_down")
+		var around: bool = _player._ledge != null and _player._ledge.out.z > 0.9
+		_expect(_player._ledge != null and not inside and around == (shape == "chamfered"),
+			"a %s corner: %s, never in the block" % [shape, "around it" if around else "stops"])
+
+	# an L: the wall, and another toward the player at its end
+	_wall(Vector3i(1, 0, 0), 3)
+	for x in range(-4, 0):
+		for y in 3:
+			_put(Vector3i(x, y, 2), "cube", 0)
+	_world.rebuild_all()
+	await _jump_at(WAYS[0], 60, 0)
+	Input.action_press("move_down")
+	await _hands_on(260, "into an inside corner")
+	_expect(_player._ledge != null and _player._ledge.out.z < -0.9 and _player.global_position.x < FAR - 1.5,
+		"around an inside corner")
+	Input.action_release("move_down")
+	await _ticks(10)
+	Input.action_press("move_right")                 # back, as this wall faces
+	await _ticks(260)
+	_expect(_player._ledge != null and _player._ledge.out.x < -0.9, "and back")
+	Input.action_release("move_right")
+
+	# stopped in the middle of an outside corner, then up
+	_wall(Vector3i(1, 0, 0), 3)
+	await _jump_at(WAYS[0], 60, 0)
+	Input.action_press("move_down")
+	for i in 400:
+		await _ticks(1)
+		if _player._ledge and _player._ledge.outside and _player._ledge.bend() > 0.95:
+			break
+	Input.action_release("move_down")
+	await _ticks(20)
+	Input.action_press("jump")
+	await _ticks(60)
+	Input.action_release("jump")
+	_expect(absf(_player.global_position.y + _feet - 3.0) < 0.05, "up from the very corner")
+
+	# higher at one end
+	_wall(Vector3i(1, 0, 0), 3)
+	_put(Vector3i(0, 3, 2), "cube", 0)
+	_world.rebuild_all()
+	await _jump_at(WAYS[0], 60, 0)
+	Input.action_press("move_down")
+	await _ticks(300)
+	Input.action_release("move_down")
+	_expect(_player._ledge != null and _player.global_position.z - FAR < 1.5, "it stops where the wall is higher (%.2f m)" % (_player.global_position.z - FAR))
+	Input.action_press("move_right")
+	await _ticks(60)
+	Input.action_release("move_right")
+	_expect(absf(_player.global_position.y + _feet - 3.0) < 0.05, "and climbs from there")
+
 ## How far the hands are from the edge they hold.
-func _hands_on() -> void:
+## The body is watched too: out of the walls, and never jumping.
+var _walked := 0.0
+func _hands_on(looks: int = 3, where: String = "hanging") -> void:
 	var skeleton: Skeleton3D = _player._character.rig.skeleton
-	var off := [INF]
+	var off := [0.0, 0.0]                             # along an edge, and at a corner
 	var measure := func() -> void:
-		off[0] = 0.0
 		for i in 2:
+			if i == _player._hands._moving:          # in the air, on its way to its next hold
+				continue
 			var hand := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("hand_" + "LR"[i])).origin
-			off[0] = maxf(off[0], hand.distance_to(_player._hands._targets[i].global_position))
+			var at := int(_player._ledge != null and _player._ledge.to_corner() < 0.6)
+			off[at] = maxf(off[at], hand.distance_to(_player._hands._targets[i].global_position))
 	skeleton.skeleton_updated.connect(measure)
-	for i in 3:
+	var last := _player.global_position
+	var least := INF
+	var fastest := 0.0
+	_walked = 0.0
+	for i in looks:
 		await process_frame
+		var at := _player.global_position
+		_walked += at.distance_to(last)
+		fastest = maxf(fastest, at.distance_to(last) * 60.0)
+		last = at
+		for k in 16:
+			var chest := at + Vector3(0.0, _feet + 0.6, 0.0)
+			var hit: Dictionary = _world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(
+				chest, chest + Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 16.0) * 0.5, 1, [_player.get_rid()]))
+			if hit:
+				least = minf(least, chest.distance_to(hit.position))
 	skeleton.skeleton_updated.disconnect(measure)
-	_expect(off[0] < 0.03, "and its hands are on the edge, within %.3f m" % off[0])
+	_expect(off[0] < 0.04 and off[1] < 0.08, "%s: its hands are on the edge, within %.3f m, and %.3f at a corner" % [where, off[0], off[1]])
+	_expect(least > 0.17 and fastest < 2.5, "%s: its middle %.2f m from the wall, %.1f m/s at most" % [where, least, fastest])
 
 ## A wall so many blocks high across the middle, going on that way.
 func _wall(way: Vector3i, high: int) -> void:
@@ -300,6 +490,8 @@ func _wall(way: Vector3i, high: int) -> void:
 ## Run at the wall from 2 m off and jump. Once it has caught the edge the keys are held for so
 ## many ticks more. Where its feet are then.
 func _jump_at(way: Array, jump_ticks: int, on: int) -> Vector3:
+	if _player._ledge:
+		_player._let_go()
 	_player.velocity = Vector3.ZERO
 	_player.global_position = Vector3(FAR, 0.02 - _feet, FAR) + Vector3(way[1]) * -2.0
 	_player.reset_physics_interpolation()

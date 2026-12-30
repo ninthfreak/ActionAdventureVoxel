@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="CameraFollow" format=3]
+
+[ext_resource type="Script" path="res://scripts/camera_follow.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+behind = 0.1
+height_behind = 0.25
+look_ahead = 0.0

@@ -49,6 +49,8 @@ const PIECE_NAME := "Piece"
 const NOT_IN_NAME: Array[String] = [".", ":", "@", "/", "\\", "\"", "%"]
 ## The name of every mesh in the exported scene: no piece or spot is given it (ObjectGlb.SHAPE).
 const SHAPE_NAME := "shape"
+## What else a node of an exported object may be called, and so no piece or spot is.
+const TAKEN: Array[String] = [SHAPE_NAME, ItemLight.LIGHT, ItemLight.GLOW, ItemLight.FLICKER]
 
 const STAND := "stand"
 const SEAT := "seat"
@@ -321,7 +323,9 @@ static func is_under(it: GarmentItem, name: String, above: String) -> bool:
 ## one that sits on it), each part in a piece it has or in none, and each spot on the body or on a piece it has.
 static func tidy(it: GarmentItem) -> void:
 	var seen := {}
-	var taken := {SHAPE_NAME: true}
+	var taken := {}
+	for name in TAKEN:
+		taken[name] = true
 	for piece in it.pieces:
 		piece["name"] = _unique(clean_name(String(piece["name"])), taken)
 		seen[piece["name"]] = true
@@ -345,6 +349,8 @@ static func tidy(it: GarmentItem) -> void:
 	for part in it.parts:
 		if (part as Dictionary).has("piece") and not seen.has(String(part["piece"])):
 			(part as Dictionary).erase("piece")
+	if not it.light.is_empty() and not seen.has(String(it.light["on"])):
+		it.light["on"] = ""
 	ObjectClips.tidy(it)
 
 
@@ -364,7 +370,7 @@ static func free_piece_name(it: GarmentItem, base: String = PIECE_NAME) -> Strin
 	var first := clean_name(base)
 	var name := first
 	var n := 2
-	while piece_index(it, name) >= 0 or spot_index(it, name) >= 0 or name == SHAPE_NAME:
+	while piece_index(it, name) >= 0 or spot_index(it, name) >= 0 or name in TAKEN:
 		name = "%s %d" % [first, n]
 		n += 1
 	return name
@@ -473,7 +479,7 @@ static func free_spot_name(it: GarmentItem, base: String = SPOT_NAME) -> String:
 	var first := clean_name(base, SPOT_NAME)
 	var name := first
 	var n := 2
-	while spot_index(it, name) >= 0 or piece_index(it, name) >= 0 or name == SHAPE_NAME:
+	while spot_index(it, name) >= 0 or piece_index(it, name) >= 0 or name in TAKEN:
 		name = "%s %d" % [first, n]
 		n += 1
 	return name

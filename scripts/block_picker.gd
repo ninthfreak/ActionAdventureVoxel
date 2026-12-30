@@ -5,10 +5,14 @@ extends PopupPanel
 ## closes it. Build mode and the God tools all choose with it.
 
 signal chosen(block: Vector2i)
+## Only with the page of objects (add_objects): a click chooses one and closes the picker.
+signal object_chosen(object: String)
 
 const SHAPE_TILE := Vector2(88.0, 84.0)
 const MATERIAL_TILE := Vector2(98.0, 104.0)
 const PICTURE := 44
+const OBJECT_COLUMNS := 9
+const HELP := "Click a shape and a material. Click outside to close."
 const SHAPE_COLUMNS := 3
 const MATERIAL_COLUMNS := 7
 const HEIGHT := 452.0                                ## of the grids: today's set fits without scrolling
@@ -20,24 +24,27 @@ var _materials: Array[Button] = []                   ## by id
 var _shape_title: Label
 var _material_title: Label
 var _header := HBoxContainer.new()
+var _help := Label.new()
+var _rows := VBoxContainer.new()
+var _blocks_page := HBoxContainer.new()
+var _objects := {}                                   ## name -> Button
+var _tabs: TabBar
 
 func _init() -> void:
 	theme_type_variation = "BlocksPanel"
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 8)
-	add_child(rows)
+	_rows.add_theme_constant_override("separation", 8)
+	add_child(_rows)
 
 	_header.add_theme_constant_override("separation", 16)
-	rows.add_child(_header)
-	var help := Label.new()
-	help.text = "Click a shape and a material. Click outside to close."
-	help.theme_type_variation = "PickerHelp"
-	help.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_header.add_child(help)
+	_rows.add_child(_header)
+	_help.text = HELP
+	_help.theme_type_variation = "PickerHelp"
+	_help.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_header.add_child(_help)
 
-	var sides := HBoxContainer.new()
+	var sides := _blocks_page
 	sides.add_theme_constant_override("separation", 20)
-	rows.add_child(sides)
+	_rows.add_child(sides)
 	_shape_title = Label.new()
 	var shape_grid := _add_side(sides, _shape_title, SHAPE_COLUMNS)
 	_material_title = Label.new()
@@ -55,6 +62,38 @@ func _init() -> void:
 ## A button of the owner's own, at the top right.
 func add_action(button: Button) -> void:
 	_header.add_child(button)
+
+## A second page, of the objects (ObjectRegistry): Build mode's.
+func add_objects() -> void:
+	_tabs = TabBar.new()
+	_tabs.clip_tabs = false                            # both in view, however long the help
+	_tabs.add_tab("Blocks")
+	_tabs.add_tab("Objects")
+	_tabs.focus_mode = Control.FOCUS_NONE
+	_header.add_child(_tabs)
+	_header.move_child(_tabs, 0)
+	var page := HBoxContainer.new()
+	page.visible = false
+	_rows.add_child(page)
+	var title := Label.new()
+	title.text = "Object" if ObjectRegistry.names() else "No objects yet: they come from the editor's Export blocks and objects"
+	var grid := _add_side(page, title, OBJECT_COLUMNS)
+	(grid.get_parent() as Control).custom_minimum_size.x = (MATERIAL_TILE.x + 4.0) * OBJECT_COLUMNS
+	for object in ObjectRegistry.names():
+		_objects[object] = _add_tile(grid, MATERIAL_TILE, ObjectRegistry.label(object), ObjectRegistry.get_icon(object),
+			func() -> void:
+				object_chosen.emit(object)
+				hide())
+	_tabs.tab_changed.connect(func(tab: int) -> void:
+		_blocks_page.visible = tab == 0
+		page.visible = tab == 1
+		_help.text = HELP if tab == 0 else "Click an object. Click outside to close.")
+
+## The page to open at, and the object that is chosen now ("": a block is).
+func show_object(object: String) -> void:
+	_tabs.current_tab = 1 if object else 0
+	for each: String in _objects:
+		_objects[each].set_pressed_no_signal(each == object)
 
 ## Which halves count now; one that does not is grayed out, and its title says so.
 func set_used(shape: bool, material: bool) -> void:

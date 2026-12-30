@@ -1,0 +1,210 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "car",
+	"name": "Car",
+	"size": {
+		"across": 2,
+		"deep": 4,
+		"tall": 2
+	},
+	"roles": [
+		"paint",
+		"glass",
+		"tire"
+	],
+	"first_palette": "blue",
+	"palettes": {
+		"red": {
+			"paint": {
+				"color": "red 2",
+				"value": "#b33831"
+			},
+			"glass": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			},
+			"tire": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			}
+		},
+		"blue": {
+			"paint": {
+				"color": "blue 3",
+				"value": "#4d65b4"
+			},
+			"glass": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			},
+			"tire": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			}
+		}
+	},
+	"pieces": [
+		{
+			"name": "Front right steering",
+			"on": "",
+			"path": "Front right steering",
+			"pivot": [
+				0.833333,
+				0.291667,
+				-1.166667
+			],
+			"motion": "hinge",
+			"axis": [
+				0.0,
+				1.0,
+				0.0
+			],
+			"low": -30.0,
+			"high": 30.0,
+			"units": "degrees"
+		},
+		{
+			"name": "Front right wheel",
+			"on": "Front right steering",
+			"path": "Front right steering/Front right wheel",
+			"pivot": [
+				0.833333,
+				0.291667,
+				-1.166667
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		},
+		{
+			"name": "Front left steering",
+			"on": "",
+			"path": "Front left steering",
+			"pivot": [
+				-0.833333,
+				0.291667,
+				-1.166667
+			],
+			"motion": "hinge",
+			"axis": [
+				0.0,
+				1.0,
+				0.0
+			],
+			"low": -30.0,
+			"high": 30.0,
+			"units": "degrees"
+		},
+		{
+			"name": "Front left wheel",
+			"on": "Front left steering",
+			"path": "Front left steering/Front left wheel",
+			"pivot": [
+				-0.833333,
+				0.291667,
+				-1.166667
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		},
+		{
+			"name": "Back right wheel",
+			"on": "",
+			"path": "Back right wheel",
+			"pivot": [
+				0.833333,
+				0.291667,
+				1.166667
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		},
+		{
+			"name": "Back left wheel",
+			"on": "",
+			"path": "Back left wheel",
+			"pivot": [
+				-0.833333,
+				0.291667,
+				1.166667
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		}
+	],
+	"spots": [
+		{
+			"name": "Driver",
+			"kind": "seat",
+			"on": "",
+			"path": "Driver",
+			"place": [
+				-0.375,
+				0.375,
+				0.166667
+			],
+			"facing": 0.0
+		},
+		{
+			"name": "Passenger",
+			"kind": "seat",
+			"on": "",
+			"path": "Passenger",
+			"place": [
+				0.375,
+				0.375,
+				0.166667
+			],
+			"facing": 0.0
+		},
+		{
+			"name": "Driver door",
+			"kind": "stand",
+			"on": "",
+			"path": "Driver door",
+			"place": [
+				-1.333333,
+				0.0,
+				0.166667
+			],
+			"facing": 270.0
+		}
+	],
+	"clips": [
+		{
+			"name": "Drive",
+			"length": 1.0,
+			"loop": true,
+			"pieces": [
+				"Front right wheel",
+				"Front left wheel",
+				"Back right wheel",
+				"Back left wheel"
+			]
+		},
+		{
+			"name": "Turn left",
+			"length": 2.0,
+			"loop": false,
+			"pieces": [
+				"Front right steering",
+				"Front left steering"
+			]
+		}
+	]
+}

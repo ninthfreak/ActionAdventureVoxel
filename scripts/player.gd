@@ -44,6 +44,11 @@ extends CharacterBody3D
 @export var get_up_clip: String = "hard_landing"
 @export var get_up_from: float = 1.25
 @export var hard_fall_height: float = 2.5
+## Landing after a big fall while steering: a roll, and on into the run. The part of the clip
+## that is the roll, in seconds; the rest of it stands still.
+@export var roll_clip: String = "falling_to_roll"
+@export var roll_from: float = 0.1
+@export var roll_to: float = 1.15
 @export_group("")
 
 ## Set by the ModeManager. When false the player is inert (God mode).
@@ -62,6 +67,11 @@ const JUMP_LATE := 0.1
 ## Steering ends a landing's clip at once, and a hard landing's after this long: the player
 ## moves on all the same, and would slide along in it.
 const HARD_LAND_TIME := 0.4
+## A roll: how much faster than recorded, the least speed it goes at, and how much of the
+## usual turning it can be steered with.
+const ROLL_PACE := 2.0
+const ROLL_SPEED := 4.0
+const ROLL_TURN := 0.4
 ## Hanging: how far the body is from the wall, how far past the hands an edge may be and still
 ## be caught (a fast fall goes this far in a tick), how long before steering on at the wall
 ## climbs, how long the climb takes, and how long after dropping before an edge is caught again.
@@ -73,6 +83,18 @@ const CLIMB_TIME := 0.6
 ## The share of the climb after which the body is over the edge, and gets up.
 const OVER_EDGE := 0.45
 const DROP_TIME := 0.35
+## Meters a second along an edge, and how far the legs swing behind.
+const ALONG_SPEED := 0.75
+## At an outside corner: as a share of that speed, and how much higher the body is, for the arms
+## to reach around it.
+const CORNER_SPEED := 0.4
+const CORNER_RISE := 0.08
+const LEGS_SWING := deg_to_rad(12.0)
+## In the air facing a wall this near, and nearer by this many seconds at its speed, the player
+## stretches up along it; falling hunched, its head would be in the wall.
+const WALL_NEAR := 0.6
+const WALL_SOON := 0.12
+const PALM := 0.12
 ## Slower than this (m/s), a skid is over and a run has not begun.
 const BARELY_MOVING := 1.0
 ## A push off that gets nowhere (a wall) is over after this long.
@@ -103,8 +125,18 @@ var _since_drop := INF
 var _hands: LedgeHands
 var _legs: HangingLegs
 var _hang_from := Vector3.ZERO
+## How far the feet are below the edge.
+var _hang_low := 0.0
+## What was steered as the edge was caught: until it changes it means up, not along.
+var _caught_going := Vector3.ZERO
+## What is steered to go along the edge, and which way that is: 1 to the right, -1 to the left.
+var _along_going := Vector3.ZERO
+var _along_side := 0.0
+## How much the player stretches up along a wall, 0 to 1.
+var _stretch := 0.0
 var _landing := false
 var _hard := false
+var _rolling := false
 var _land_time := 0.0
 ## Where the player last stood on the floor: how far a landing dropped.
 var _floor_y := 0.0
@@ -118,6 +150,11 @@ var _push_time := 0.0
 ## Whether the player steers with run held, however fast it goes yet.
 var _wants_run := false
 var _cutaway := 0.0
+## The scene's own ambient light, and how much of it is left where no daylight gets.
+const AMBIENT := 0.4
+const IN_THE_DARK := 0.15
+var _daylight := 1.0
+var _under := 0.0                                     # the same, for under the ground
 var _water_reveal := 0.0
 var _voxel_world: Node
 var _fps_cam: Camera3D
@@ -169,7 +206,7 @@ func _take_clips() -> void:
 		"run": [run_clip, Animations.RUN], "stop": [stop_clip, Animations.IDLE], "jump": [jump_clip, Animations.JUMP],
 		"fall": [fall_clip, Animations.FALL], "land": [land_clip, Animations.LAND],
 		"hard_land": [hard_land_clip, Animations.LAND],
-		"hang": [hang_clip, Animations.IDLE], "get_up": [get_up_clip, Animations.LAND],
+		"roll": [roll_clip, Animations.LAND], "hang": [hang_clip, Animations.IDLE], "get_up": [get_up_clip, Animations.LAND],
 	}
 	for state: String in asked:
 		var wanted: String = asked[state][0]
@@ -219,6 +256,10 @@ func _place_eyes() -> void:
 		_fps_cam.global_transform = Transform3D(turn * Basis(Vector3.RIGHT, _fps_pitch),
 			get_global_transform_interpolated().origin + turn * _eyes)
 
+## Whether both hands are on an edge, or reaching for one.
+func needs_hands() -> bool:
+	return _ledge != null or _clip != "" and _clip == _clips.hang
+
 func set_body_visible(v: bool) -> void:
 	if _character:
 		_character.visible = v
@@ -254,6 +295,8 @@ func _physics_process(delta: float) -> void:
 	var over_ground := Vector3(velocity.x, 0.0, velocity.z)
 	_update_skid(input_dir, over_ground, delta)
 	var target := Vector3.ZERO if _skid == Skid.BRAKE else input_dir * speed
+	if _rolling:                                     # the way it faces, whatever is steered
+		target = -global_transform.basis.z * maxf(speed, ROLL_SPEED)
 
 	var change := movement.slow_down if target.is_zero_approx() else movement.speed_up
 	if not is_on_floor():
@@ -300,7 +343,7 @@ func _physics_process(delta: float) -> void:
 	_ground_speed = lerpf(_ground_speed, moved_xz / delta, clampf(delta * 10.0, 0.0, 1.0))
 
 	# fell off the map — respawn at town center
-	if global_position.y < -30.0:
+	if global_position.y < Floors.LOWEST_Y - 20.0:
 		global_position = Vector3(0.5, 3.0, 0.5)
 		velocity = Vector3.ZERO
 		reset_physics_interpolation()                # there at once, not drawn on the way
@@ -309,7 +352,7 @@ func _physics_process(delta: float) -> void:
 	# The character faces -Z, so turn this node's -Z toward the movement.
 	if not first_person and input_dir.length() > 0.1 and _skid != Skid.BRAKE:
 		var desired_yaw := atan2(-input_dir.x, -input_dir.z)
-		var quick := 2.0 if _skid == Skid.PUSH else 1.0
+		var quick := ROLL_TURN if _rolling else 2.0 if _skid == Skid.PUSH else 1.0
 		rotation.y = lerp_angle(rotation.y, desired_yaw, clampf(movement.turn_speed * quick * delta, 0.0, 1.0))
 
 	if _catch_ledge(input_dir):
@@ -317,6 +360,11 @@ func _physics_process(delta: float) -> void:
 		return
 	_update_animation(delta, jumped, not input_dir.is_zero_approx())
 	_update_cutaway(delta)
+
+## The height the camera keeps to, with the player drawn at a height: the floor it jumped
+## from until it is below that, and its own on an edge.
+func camera_height(drawn: float) -> float:
+	return drawn if is_on_floor() or _ledge else minf(drawn, _floor_y)
 
 ## Where the feet are, in the world.
 func _feet() -> Vector3:
@@ -337,11 +385,23 @@ func _catch_ledge(input_dir: Vector3) -> bool:
 	_ledge_time = 0.0
 	_is_jumping = false
 	_landing = false
+	_rolling = false
 	_since_press = INF
 	_ground_speed = 0.0
 	velocity = Vector3.ZERO
 	_hang_from = ledge.edge + ledge.out * HANG_OFF
-	_hang_from.y -= hands - _feet().y
+	_hang_low = hands - _feet().y
+	_hang_from.y -= _hang_low
+	_caught_going = input_dir
+	_along_going = Vector3.ZERO
+	_stretch = 0.0
+	_ready_to_hang()
+	_hands.hold(ledge)
+	_play(_clips.hang, 0.15)
+	_character.animator.speed = 1.0
+	return true
+
+func _ready_to_hang() -> void:
 	if not is_instance_valid(_hands):                # none yet, or it went with a skeleton made again
 		_hands = LedgeHands.new()
 		_legs = HangingLegs.new()
@@ -351,16 +411,40 @@ func _catch_ledge(input_dir: Vector3) -> bool:
 	if not is_instance_valid(_lean):
 		_lean = RunLean.new()
 		_put_on_skeleton(_lean, "RunLean")
-	_hands.hold(ledge)
-	_play(_clips.hang, 0.15)
-	_character.animator.speed = 1.0
-	return true
 
-## Hanging: steering at the wall, or a jump, climbs; steering away lets go; otherwise it hangs.
+## In the air facing a wall: upright, the hands on it and the legs hanging, as if for its edge.
+## Whether there is one.
+func _stretch_up(delta: float) -> bool:
+	var wall := {}
+	var ahead := -global_transform.basis.z
+	var near := WALL_NEAR + maxf(Vector2(velocity.x, velocity.z).length() * WALL_SOON, 0.0)
+	if not is_on_floor() and not first_person:
+		var from := _feet() + Vector3.UP * 0.6
+		wall = get_world_3d().direct_space_state.intersect_ray(
+			PhysicsRayQueryParameters3D.create(from, from + ahead * near, 1, [get_rid()]))
+		if wall and (absf(wall.normal.y) > 0.3 or ahead.dot(-wall.normal) < 0.7):
+			wall = {}
+	_stretch = move_toward(_stretch, 1.0 if wall else 0.0, delta * 8.0)
+	if wall:
+		_ready_to_hang()
+		var place := Ledge.new()
+		place.out = Vector3(wall.normal.x, 0.0, wall.normal.z).normalized()
+		var off := Vector2(wall.position.x - global_position.x, wall.position.z - global_position.z).length()
+		place.edge = Vector3(wall.position.x, _feet().y + LedgeHands.reach_up(_character.rig.skeleton, off), wall.position.z)
+		place.edge += place.out * PALM                   # the wrists: the hands reach the wall from there
+		_hands.hold(place)
+	if is_instance_valid(_hands):
+		_hands.influence = _stretch
+		_legs.influence = _stretch
+	return not wall.is_empty()
+
+## Hanging: steering at the wall, or a jump, climbs; steering along it goes along it; steering
+## away lets go; otherwise it hangs.
 func _on_ledge(input_dir: Vector3, delta: float) -> void:
 	_ledge_time += delta
 	var catching := clampf(delta * 20.0, 0.0, 1.0)
-	rotation.y = lerp_angle(rotation.y, atan2(_ledge.out.x, _ledge.out.z), catching)
+	var out := _ledge.normal()
+	rotation.y = lerp_angle(rotation.y, atan2(out.x, out.z), catching)
 	_lean.lean = lerpf(_lean.lean, 0.0 if _climbing else -HANG_BACK, catching)
 	if _climbing:
 		_climb()
@@ -368,13 +452,41 @@ func _on_ledge(input_dir: Vector3, delta: float) -> void:
 	_hands.influence = minf(_hands.influence + delta * 10.0, 1.0)
 	_legs.influence = _hands.influence
 	_put_feet(_feet().lerp(_hang_from, catching))
-	var at_wall := input_dir.dot(-_ledge.out)
-	if first_person or at_wall < -0.5 or not _ledge.holds(self):
+	if input_dir.dot(_caught_going) < 0.95:
+		_caught_going = Vector3.ZERO
+	var at_wall := input_dir.dot(-out)
+	var sideways := input_dir.dot(Vector3.UP.cross(out))
+	# around a corner the same keys go on the same way, though the wall faces another
+	if input_dir.dot(_along_going) < 0.95:
+		_along_going = Vector3.ZERO
+		if not _caught_going and absf(sideways) > 0.4 and absf(sideways) > absf(at_wall) * 0.95:
+			_along_going = input_dir
+			_along_side = signf(sideways)
+	var going := 0.0
+	if _along_going:
+		going = _go_along(_along_side * ALONG_SPEED * delta)
+		at_wall = 0.0
+	_hands.follow(_ledge, going, delta)
+	# the legs are left behind, and come back past the middle as it stops
+	_legs.swing = lerpf(_legs.swing, LEGS_SWING * signf(going), clampf(delta * 6.0, 0.0, 1.0))
+	if first_person or at_wall < -0.5 or not _ledge.is_there(self):
 		_let_go()
-	elif Input.is_action_just_pressed("jump") or at_wall > 0.5 and _ledge_time >= HANG_TIME:
+	elif (Input.is_action_just_pressed("jump") or at_wall > 0.5 and _ledge_time >= HANG_TIME) and _ledge.holds(self):
 		_climbing = true
 		_ledge_time = 0.0
 		_hang_from = _feet()
+
+## A step along the edge, to the right (-: left), as far as it goes on. How far it went.
+func _go_along(by: float) -> float:
+	if _ledge.outside:
+		by *= lerpf(1.0, CORNER_SPEED, minf(_ledge.bend() * 4.0, 1.0))
+	var further := _ledge.along(self, by, _hands.hand_apart())
+	if not further:
+		return 0.0
+	_ledge = further
+	_hang_from = further.hang(HANG_OFF)
+	_hang_from.y -= _hang_low - (CORNER_RISE * further.bend() if further.outside else 0.0)
+	return by
 
 ## Up first, then in over the edge, the hands left on it until the body is past them.
 func _climb() -> void:
@@ -390,13 +502,15 @@ func _climb() -> void:
 	_legs.influence = 1.0 - smoothstep(0.1, OVER_EDGE, share)
 	if share >= 1.0:
 		_ledge = null
+		_climbing = false
 		_floor_y = global_position.y
 		_air_time = 0.0
 		velocity = Vector3.DOWN * 0.1                # and onto the floor there
 
 func _let_go() -> void:
 	var radius := (($Collision as CollisionShape3D).shape as CapsuleShape3D).radius
-	_put_feet(_ledge.edge + _ledge.out * (radius + 0.02) + Vector3.UP * (_feet().y - _ledge.edge.y))
+	var off := (radius + 0.02) / (Ledge.TIGHT if _ledge.outside else 1.0)     # clear of a corner too
+	_put_feet(_ledge.hang(off) + Vector3.UP * (_feet().y - _ledge.edge.y))
 	_ledge = null
 	_hands.influence = 0.0
 	_legs.influence = 0.0
@@ -412,6 +526,18 @@ func _put_on_skeleton(modifier: SkeletonModifier3D, called: String) -> void:
 		if is_instance_valid(each) and each.is_inside_tree():
 			_character.rig.skeleton.move_child(each, 0)
 
+## Stand on the ground in the middle of the map.
+func start_at_middle() -> void:
+	var y := 16
+	while y > Floors.LOWEST_Y and not Blocks.is_solid(_voxel_world.get_block(0, y - 1, 0)):
+		y -= 1
+	_ledge = null
+	_climbing = false
+	velocity = Vector3.ZERO
+	_put_feet(Vector3(0.0, y + 0.02, 0.0))
+	_floor_y = global_position.y
+	reset_physics_interpolation()
+
 func _put_feet(at: Vector3) -> void:
 	global_position = at - Vector3.UP * _feet_height()
 
@@ -420,7 +546,7 @@ func _update_skid(input_dir: Vector3, over_ground: Vector3, delta: float) -> voi
 	var speed := over_ground.length()
 	var steers := not input_dir.is_zero_approx()
 	var back := steers and input_dir.dot(over_ground.normalized()) < -0.5
-	if not _character or first_person or not is_on_floor() or _landing:
+	if not _character or first_person or not is_on_floor() or _landing or _rolling:
 		_skid = Skid.NONE
 		return
 	match _skid:
@@ -476,6 +602,7 @@ func _try_step_up(dir_xz: Vector2, dist: float) -> void:
 func _update_cutaway(delta: float) -> void:
 	var target := 0.0
 	var water_target := 0.0
+	var under_target := 0.0
 	if _voxel_world:
 		var here := Orientations.cell_at(global_position)
 		var px := here.x
@@ -484,10 +611,11 @@ func _update_cutaway(delta: float) -> void:
 		# camera is already inside the room
 		if not first_person:
 			var py := floori(global_position.y) + 2
-			for y in range(py, py + 14):
+			for y in range(py, maxi(py + 14, 0)):         # under the ground, however high the cavern
 				if Blocks.is_solid(_voxel_world.get_block(px, y, pz)):
 					target = 1.0
 					break
+			under_target = target if py < 0 else 0.0
 		# water turns see-through when submerged in every mode
 		var water := Blocks.of("cube", "water")
 		if _voxel_world.get_block(px, floori(global_position.y + 0.3), pz) == water \
@@ -495,16 +623,35 @@ func _update_cutaway(delta: float) -> void:
 			water_target = 1.0
 	_cutaway = move_toward(_cutaway, target, delta * 4.0)
 	_water_reveal = move_toward(_water_reveal, water_target, delta * 4.0)
+	_under = move_toward(_under, under_target, delta * 4.0)
+	# in a mine all above is taken away, far around, and not only thinned: the ground over it
+	# would cover the player
+	var hard := _under > 0.0
+	var sky_light := get_node_or_null("../SkyLight") as SkyLight
+	var daylight := sky_light.at(global_position + Vector3.UP) if sky_light else 1.0
+	_daylight = move_toward(_daylight, daylight, delta * 2.0)
+	_show_dark(_under, _daylight)
+	RenderingServer.global_shader_parameter_set("voxel_dark", 1.0)
 	# transparent pipeline costs real frame time — only pay it while an
 	# effect is actually visible
-	MaterialRegistry.set_translucent_pipeline(_cutaway > 0.001)
-	RenderingServer.global_shader_parameter_set("voxel_cutaway", _cutaway)
+	MaterialRegistry.set_translucent_pipeline(_cutaway > 0.001 and not hard)
 	RenderingServer.global_shader_parameter_set("voxel_water_reveal", _water_reveal)
 	# slice plane: keep the wall row at chest height, hide everything above.
 	# Snapped to the block grid so the cut lands exactly on block tops.
-	RenderingServer.global_shader_parameter_set("voxel_cut_height", floorf(global_position.y + 0.1) + 1.0)
-	RenderingServer.global_shader_parameter_set("voxel_cut_radius", 10.0)
-	RenderingServer.global_shader_parameter_set("voxel_cut_soft", 1.0)
+	Cutaway.cut(_cutaway, floorf(global_position.y + 0.1) + 1.0, cut_radius(), not hard, global_position, Cutaway.OVER)
+
+func cut_radius() -> float:
+	return 60.0 if _under > 0.0 else 10.0
+
+## No sky around a mine: `under` 0 the usual sky, 1 black. The mist, and the light on people
+## (the block shader has its own), are as `daylight` where the player is.
+func _show_dark(under: float, daylight: float) -> void:
+	var sky := get_world_3d().environment
+	if not sky:
+		return
+	sky.background_energy_multiplier = 1.0 - under
+	sky.fog_light_energy = minf(1.0 - under, daylight)
+	sky.ambient_light_energy = lerpf(IN_THE_DARK, 1.0, daylight) * AMBIENT
 
 ## The states: idle, walk and run on the ground, and a skid out of a run; jump on the way up from a
 ## jump; fall in the air; land on touching down (a hard landing after a big
@@ -514,32 +661,46 @@ func _update_cutaway(delta: float) -> void:
 func _update_animation(delta: float, jumped: bool, steers: bool) -> void:
 	if not _character:
 		return
+	var at_wall := _stretch_up(delta)
 	if jumped:
 		_landing = false
+		_rolling = false
 		_skid = Skid.NONE
 		_air_time = 0.0
-		_play(_clips.jump, 0.1)
+		_play(_clips.hang if at_wall else _clips.jump, 0.1)
 	elif not is_on_floor():
 		_air_time += delta
 		_landing = false
-		if _is_jumping and velocity.y > 0.0:
+		if at_wall and (_is_jumping or _air_time >= AIR_GRACE):
+			_rolling = false
+			_play(_clips.hang, 0.12)
+		elif _is_jumping and velocity.y > 0.0:
 			_play(_clips.jump, 0.1)
 		elif _is_jumping or _air_time >= AIR_GRACE:
+			_rolling = false
 			_play(_clips.fall, 0.25)
 	else:
 		if _air_time >= AIR_GRACE:
 			_hard = _floor_y - global_position.y >= hard_fall_height
-			_landing = _hard or not steers
+			_rolling = _hard and steers and not first_person \
+				and Vector2(velocity.x, velocity.z).length() > BARELY_MOVING
+			_landing = not _rolling and (_hard or not steers)
 			_land_time = 0.0
 			if _landing:
 				_clip = ""        # from its start, even if a landing was still playing
 				_play(_clips.hard_land if _hard else _clips.land, 0.08)
+			elif _rolling:
+				_play(_clips.roll, 0.06)
+				_character.animator.time = roll_from
 		_air_time = 0.0
 		_floor_y = global_position.y
 		_land_time += delta
 		if steers and (not _hard or _land_time >= HARD_LAND_TIME):
 			_landing = false
-		if not _landing:
+		if _rolling and (_clip != _clips.roll or _character.animator.time >= _roll_end()
+				or Vector2(velocity.x, velocity.z).length() < BARELY_MOVING):
+			_rolling = false                         # done, or up against a wall
+		if not _landing and not _rolling:
 			if _skid != Skid.NONE:
 				_play(_clips.stop, 0.1)
 			else:
@@ -558,6 +719,8 @@ func _ground_clip() -> String:
 ## Playback speed: for a clip that travels, the clip's own length over the
 ## distance one cycle carries this character, times the speed it moves at.
 func _clip_speed(clip: String) -> float:
+	if _rolling:
+		return ROLL_PACE
 	if not Animations.travels(clip):
 		return 1.0
 	var dist := _character.cycle_distance(clip)
@@ -565,6 +728,9 @@ func _clip_speed(clip: String) -> float:
 		return 1.0
 	var stepped := 1.0 - movement.run_slide / 100.0 * _run_share()
 	return _ground_speed * stepped * float(Animations.clip(clip)["length"]) / dist
+
+func _roll_end() -> float:
+	return minf(roll_to, float(Animations.clip(_clips.roll)["length"]) - 0.05)
 
 ## How far between the walk speed (0) and the run speed (1) the player really goes.
 func _run_share() -> float:

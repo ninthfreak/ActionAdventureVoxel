@@ -1,0 +1,56 @@
+{
+	"generator": "VoxelCharacterMaker placed items",
+	"id": "torch",
+	"name": "Torch",
+	"placed": {
+		"stand": "torch-stand.glb",
+		"wall": "torch-wall.glb"
+	},
+	"roles": [
+		"handle",
+		"steel",
+		"wadding",
+		"flame",
+		"flame heart"
+	],
+	"first_palette": "default",
+	"palettes": {
+		"default": {
+			"handle": {
+				"color": "olive 1",
+				"value": "#4c3e24"
+			},
+			"steel": {
+				"color": "cool gray 2",
+				"value": "#7f708a"
+			},
+			"wadding": {
+				"color": "warm gray 2",
+				"value": "#3e3546"
+			},
+			"flame": {
+				"color": "flame 3",
+				"value": "#fb6b1d"
+			},
+			"flame heart": {
+				"color": "flame 5",
+				"value": "#f9c22b"
+			}
+		}
+	},
+	"finishes": {
+		"flame": "glows",
+		"flame heart": "glows"
+	},
+	"light": {
+		"kind": "around",
+		"color": {
+			"color": "brown 4",
+			"value": "#e6904e"
+		},
+		"reach": 5.5,
+		"bright": 1.7,
+		"flicker": "flame",
+		"spread": 20.0
+	}
+}

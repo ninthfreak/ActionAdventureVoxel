@@ -1,0 +1,56 @@
+{
+	"generator": "VoxelCharacterMaker placed items",
+	"id": "kerosene_lamp",
+	"name": "Kerosene lamp",
+	"placed": {
+		"stand": "kerosene-lamp-stand.glb",
+		"hang": "kerosene-lamp-hang.glb"
+	},
+	"roles": [
+		"body",
+		"steel",
+		"cap",
+		"flame",
+		"glass"
+	],
+	"first_palette": "default",
+	"palettes": {
+		"default": {
+			"body": {
+				"color": "red 2",
+				"value": "#b33831"
+			},
+			"steel": {
+				"color": "cool gray 2",
+				"value": "#7f708a"
+			},
+			"cap": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			},
+			"flame": {
+				"color": "flame 5",
+				"value": "#f9c22b"
+			},
+			"glass": {
+				"color": "flame 5",
+				"value": "#f9c22b"
+			}
+		}
+	},
+	"finishes": {
+		"flame": "glows",
+		"glass": "glass"
+	},
+	"light": {
+		"kind": "around",
+		"color": {
+			"color": "brown 5",
+			"value": "#fbb954"
+		},
+		"reach": 3.5,
+		"bright": 0.9,
+		"flicker": "slight",
+		"spread": 20.0
+	}
+}

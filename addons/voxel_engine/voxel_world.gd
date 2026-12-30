@@ -15,6 +15,25 @@ signal map_changed(display_name: String)
 ## the menu bar responds by opening its Save As dialog.
 signal save_as_requested
 
+## Fired for each chunk whose blocks were put, changed or taken away.
+signal blocks_changed
+
+## Fired when a mark is put, named or taken away.
+signal marks_changed
+
+## Fired when an object is put or taken away.
+signal objects_changed
+
+## Numbered spots to talk about (scripts/marks.gd): number -> {at: Vector3i, name, by}, "by"
+## being "" for the owner's and "Claude" for Claude's. Saved with the map; not undone.
+var marks := {}
+
+## What stands in the world and is not a block (ObjectRegistry): the cell of its lowest corner
+## (least x, y and z) -> {id: its name, turn: 0 to 3}. No two share a cell, nor a block and an
+## object. Saved with the map; changed by edit().
+var objects := {}
+var _object_cells := {}                              ## each cell one is in -> where that is in `objects`
+
 ## What Undo and Redo go through (Godot's UndoRedo): the edits made in Build and God
 ## mode (edit, regenerate). New and Open start it afresh, and it keeps the last 500.
 var history := UndoRedo.new()
@@ -35,6 +54,10 @@ func _ready() -> void:
 		clear_world()
 		MapGenerator.generate(self, params)
 		_save_to(SAVE_PATH)
+	else:
+		_deepen()
+		_take_objects(VoxelSave.last_meta["objects"])
+		_take_marks(VoxelSave.last_meta["marks"])
 	current_path = SAVE_PATH
 	map_changed.emit(display_name())
 
@@ -47,6 +70,7 @@ func clear_world() -> void:
 	for ck in _chunk_nodes:
 		_chunk_nodes[ck].queue_free()
 	_chunk_nodes.clear()
+	blocks_changed.emit()
 	_chunks = {}                                     # a new one: the history may hold the old (regenerate)
 
 func display_name() -> String:
@@ -56,21 +80,19 @@ func display_name() -> String:
 
 # --- File operations (driven by the menu bar) ---------------------------------
 
-## Blank buildable canvas: a flat grass platform centered on the origin.
-func new_map(half_extent: int = 24) -> void:
+## A new map, as MapGenParams.for_map has it.
+func generate_map(params: MapGenParams) -> void:
 	history.clear_history()
 	clear_world()
-	var grass := Blocks.of("cube", "grass")
-	var dirt := Blocks.of("cube", "dirt")
-	for z in range(-half_extent, half_extent):
-		for x in range(-half_extent, half_extent):
-			# grass surface plus 4 layers of sub-floor (floor -1 fully solid)
-			for y in range(-5, -1):
-				set_block_no_rebuild(x, y, z, dirt)
-			set_block_no_rebuild(x, -1, z, grass)
-	rebuild_all()
+	_take_objects({})
+	_take_objects(MapGenerator.generate(self, params))
+	_take_marks({})
 	current_path = ""
 	map_changed.emit(display_name())
+
+## Flat grass, centered on the origin.
+func new_map(half_extent: int = 24) -> void:
+	generate_map(MapGenParams.for_map([], half_extent * 2, 0))
 
 func load_map(path: String) -> Error:
 	# read the file BEFORE destroying the current world, so a corrupt or missing
@@ -83,6 +105,9 @@ func load_map(path: String) -> Error:
 	history.clear_history()
 	clear_world()
 	VoxelSave.put_in(self, save_data)
+	_deepen()
+	_take_objects(VoxelSave.last_meta["objects"])
+	_take_marks(VoxelSave.last_meta["marks"])
 	current_path = path
 	map_changed.emit(display_name())
 	return OK
@@ -103,6 +128,9 @@ func _save_to(path: String) -> void:
 	VoxelSave.save_world(self, path, {
 		"gen_version": MapGenerator.GEN_VERSION,
 		"params_hash": _get_params().hash_value(),
+		"marks": marks,
+		"objects": objects,
+		"depth": Floors.LOWEST_Y,
 	})
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -111,11 +139,159 @@ func _unhandled_input(event: InputEvent) -> void:
 			save_as_requested.emit()  # untitled — menu bar opens Save As
 		get_viewport().set_input_as_handled()
 
+# --- Deep ground --------------------------------------------------------------
+
+## A map from before 2026-12-30 has a crust of 5 blocks and nothing under it: give it the
+## rock that new ones have.
+func _deepen() -> void:
+	if int(VoxelSave.last_meta.get("depth", 0)) > Floors.LOWEST_Y and not _chunks.is_empty():
+		fill_under()
+		rebuild_all()
+
+## Stone under everything that is ground, down to Floors.LOWEST_Y. The ground is the
+## rectangle of columns whose lowest block is a full one, not leaves, near the surface. What is there stays.
+func fill_under() -> void:
+	const NEAR := 8                                   # a hill's crust begins no higher
+	const USUAL := -9                                 # where there is a hole, stone begins here
+	var size := ChunkData.SIZE
+	var cube := ShapeRegistry.get_id("cube")
+	var leaves := MaterialRegistry.get_id("leaves")
+	var stone := MaterialRegistry.get_id("stone")
+	var from_ck := 0                                  # the lowest layer of chunks there is
+	var stacks := {}
+	for ck: Vector3i in _chunks:
+		stacks[Vector2i(ck.x, ck.z)] = true
+		from_ck = mini(from_ck, ck.y)
+	var lowest := {}                                  # column -> its lowest block
+	var from := Vector2i.MAX
+	var to := Vector2i.MIN
+	for stack: Vector2i in stacks:
+		var chunks: Array[ChunkData] = []              # of this stack, from the lowest up
+		for cy in range(from_ck, NEAR / size + 1):
+			chunks.append(_chunks.get(Vector3i(stack.x, cy, stack.y)))
+		for x in size:
+			for z in size:
+				var y := from_ck * size
+				for chunk in chunks:
+					if not chunk:
+						y += size
+						continue
+					var i := x + z * size
+					var shapes := chunk.shapes
+					while i < ChunkData.VOLUME and shapes[i] == ShapeRegistry.AIR:
+						i += size * size
+						y += 1
+					if i < ChunkData.VOLUME:
+						if y <= NEAR and shapes[i] == cube and chunk.mats[i] != leaves:
+							var at := stack * size + Vector2i(x, z)
+							lowest[at] = y
+							from = from.min(at)
+							to = to.max(at)
+						break
+	if lowest.is_empty():
+		return
+	var ground := Rect2i(from, to - from + Vector2i.ONE)
+
+	var rock := ChunkData.rock(stone)
+	var bottom := floori(float(Floors.LOWEST_Y) / size)
+	var first := Vector2i((Vector2(ground.position) / size).floor())
+	var last := Vector2i((Vector2(ground.end - Vector2i.ONE) / size).floor())
+	for cx in range(first.x, last.x + 1):
+		for cz in range(first.y, last.y + 1):
+			var area := Rect2i(Vector2i(cx, cz) * size, Vector2i.ONE * size)
+			var whole := ground.encloses(area)
+			for cy in range(bottom, floori(float(NEAR) / size) + 1):
+				var ck := Vector3i(cx, cy, cz)
+				var chunk := _chunks.get(ck) as ChunkData
+				if not chunk:
+					if cy * size + size - 1 > USUAL and cy >= 0:
+						continue
+					chunk = ChunkData.new()
+					if whole and cy * size + size - 1 < from_ck * size:
+						chunk.shapes = rock.shapes.duplicate()        # its own: = would share one, and what
+						chunk.mats = rock.mats.duplicate()            # is dug in one chunk be dug in all
+						_chunks[ck] = chunk
+						continue
+				for x in size:
+					for z in size:
+						var at := area.position + Vector2i(x, z)
+						if not ground.has_point(at):
+							continue
+						for y in range(cy * size, mini((cy + 1) * size, lowest.get(at, USUAL + 1))):
+							var i := x + z * size + posmod(y, size) * size * size
+							if chunk.shapes[i] == ShapeRegistry.AIR:
+								chunk.shapes[i] = cube
+								chunk.mats[i] = stone
+				if not chunk.is_empty():
+					_chunks[ck] = chunk
+
+# --- Marks --------------------------------------------------------------------
+
+func _take_marks(from_file: Dictionary) -> void:
+	marks = from_file
+	marks_changed.emit()
+
+## Its number is one more than the highest there is.
+func add_mark(at: Vector3i, mark_name: String = "", by: String = "") -> int:
+	var id: int = marks.keys().max() + 1 if marks else 1
+	marks[id] = {"at": at, "name": mark_name, "by": by}
+	marks_changed.emit()
+	return id
+
+func name_mark(id: int, mark_name: String) -> void:
+	if marks[id]["name"] != mark_name:
+		marks[id]["name"] = mark_name
+		marks_changed.emit()
+
+func remove_mark(id: int) -> void:
+	marks.erase(id)
+	marks_changed.emit()
+
+## Mark a block, or take away the mark it has.
+func toggle_mark(at: Vector3i) -> void:
+	for id: int in marks:
+		if marks[id]["at"] == at:
+			remove_mark(id)
+			return
+	add_mark(at)
+
+# --- Objects ------------------------------------------------------------------
+
+func _take_objects(now: Dictionary) -> void:
+	objects = now
+	_object_cells = {}
+	for at: Vector3i in objects:
+		for cell in ObjectRegistry.cells_of(at, objects[at]):
+			_object_cells[cell] = at
+	objects_changed.emit()
+
+## Where the object in this cell is in `objects`, or null.
+func object_at(cell: Vector3i) -> Variant:
+	return _object_cells.get(cell)
+
+## Whether there is nothing where an object would be.
+func has_room(at: Vector3i, object: Dictionary) -> bool:
+	return ObjectRegistry.cells_of(at, object).all(func(cell: Vector3i) -> bool:
+		return object_at(cell) == null and cell.y >= Floors.LOWEST_Y and get_block(cell.x, cell.y, cell.z) == Blocks.AIR)
+
+func remove_object(step_name: String, at: Vector3i) -> void:
+	edit(step_name, {}, {at: {}})
+
 # --- Edits that Undo takes back -----------------------------------------------
 
 ## Change blocks as one step of the history. `cells`: where -> what, a
-## Vector3i(shape, material, rot).
-func edit(step_name: String, cells: Dictionary) -> void:
+## Vector3i(shape, material, rot). Anything put in a cell of an object, air too, takes the
+## object away. `new_objects`: where -> an object as in `objects`, or {} to take one away.
+func edit(step_name: String, cells: Dictionary, new_objects: Dictionary = {}) -> void:
+	var objects_after := objects.duplicate()
+	if objects:
+		for at: Vector3i in cells:
+			if _object_cells.has(at):
+				objects_after.erase(_object_cells[at])
+	for at: Vector3i in new_objects:
+		objects_after.erase(at)
+		if new_objects[at]:
+			objects_after[at] = new_objects[at]
 	var before := {}
 	var after := {}
 	for at: Vector3i in cells:
@@ -124,11 +300,14 @@ func edit(step_name: String, cells: Dictionary) -> void:
 		if was != cells[at]:
 			before[at] = was
 			after[at] = cells[at]
-	if after.is_empty():
+	if after.is_empty() and objects_after == objects:
 		return
 	history.create_action(step_name)
 	history.add_do_method(_put_cells.bind(after))
 	history.add_undo_method(_put_cells.bind(before))
+	if objects_after != objects:
+		history.add_do_method(_take_objects.bind(objects_after))
+		history.add_undo_method(_take_objects.bind(objects))
 	history.commit_action()
 
 func _put_cells(cells: Dictionary) -> void:
@@ -136,8 +315,21 @@ func _put_cells(cells: Dictionary) -> void:
 	for at: Vector3i in cells:
 		var put: Vector3i = cells[at]
 		set_block_no_rebuild(at.x, at.y, at.z, Vector2i(put.x, put.y), put.z)
-		touched[_world_to_chunk_key(at.x, at.y, at.z)] = true
+		_touch(at, touched)
 	rebuild_keys(touched.keys())
+
+## The chunks to build again after a block changed: its own, and those it is right beside,
+## whose blocks it may have hidden or laid bare.
+func _touch(at: Vector3i, touched: Dictionary) -> void:
+	var ck := _world_to_chunk_key(at.x, at.y, at.z)
+	touched[ck] = true
+	var local := at - ck * ChunkData.SIZE
+	for axis in 3:
+		if local[axis] == 0 or local[axis] == ChunkData.SIZE - 1:
+			var beside := ck
+			beside[axis] += 1 if local[axis] else -1
+			if _chunks.has(beside):
+				touched[beside] = true
 
 ## The whole world made again from a seed, as one step of the history. The world it
 ## replaces is kept as it is, not copied: steps are taken back in order, so by the
@@ -150,15 +342,17 @@ func regenerate(world_seed: int) -> void:
 	clear_world()
 	MapGenerator.generate(self, params)
 	history.create_action("Regenerate World")
-	history.add_do_method(_put_world.bind(_chunks, world_seed))
-	history.add_undo_method(_put_world.bind(old_chunks, old_seed))
+	history.add_do_method(_put_world.bind(_chunks, world_seed, {}))
+	history.add_undo_method(_put_world.bind(old_chunks, old_seed, objects))
+	_take_objects({})
 	history.commit_action(false)                     # done already
 
-func _put_world(chunks: Dictionary, world_seed: int) -> void:
+func _put_world(chunks: Dictionary, world_seed: int, its_objects: Dictionary) -> void:
 	_get_params().world_seed = world_seed            # a save says which seed made it
 	clear_world()
 	_chunks = chunks
 	rebuild_all()
+	_take_objects(its_objects)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
@@ -173,7 +367,7 @@ func rebuild_keys(keys: Array) -> void:
 ## Highest y at (x,z) holding a collidable block, or NO_SURFACE if the column
 ## is empty within the scanned range.
 const NO_SURFACE := -2147483648
-func surface_y(wx: int, wz: int, y_top: int = 40, y_bottom: int = -20) -> int:
+func surface_y(wx: int, wz: int, y_top: int = 40, y_bottom: int = Floors.LOWEST_Y) -> int:
 	for y in range(y_top, y_bottom - 1, -1):
 		if Blocks.is_solid(get_block(wx, y, wz)):
 			return y
@@ -205,7 +399,9 @@ func set_block(wx: int, wy: int, wz: int, block: Vector2i, rot: int = 0) -> void
 		_chunks[ck] = chunk
 	var local := _world_to_local(wx, wy, wz)
 	chunk.set_block(local.x, local.y, local.z, block, rot)
-	_rebuild_chunk(ck)
+	var touched := {}
+	_touch(Vector3i(wx, wy, wz), touched)
+	rebuild_keys(touched.keys())
 
 func set_block_no_rebuild(wx: int, wy: int, wz: int, block: Vector2i, rot: int = 0) -> void:
 	var ck := _world_to_chunk_key(wx, wy, wz)
@@ -232,7 +428,13 @@ func get_chunk_data(ck: Vector3i) -> ChunkData:
 func set_chunk_data(ck: Vector3i, data: ChunkData) -> void:
 	_chunks[ck] = data
 
+## What can be bumped into, for whoever works on it on another thread: for each chunk
+## [where it is, its groups], a group as in the chunk node's `solids`.
+func solid_blocks() -> Array:
+	return _chunk_nodes.values().map(func(node: Node3D) -> Array: return [node.position, node.solids])
+
 func _rebuild_chunk(ck: Vector3i) -> void:
+	blocks_changed.emit()
 	var chunk := _chunks.get(ck) as ChunkData
 
 	if _chunk_nodes.has(ck):
@@ -248,9 +450,27 @@ func _rebuild_chunk(ck: Vector3i) -> void:
 	node.chunk_key = ck
 	node.data = chunk
 	node.position = Vector3(ck.x * ChunkData.SIZE, ck.y * ChunkData.SIZE, ck.z * ChunkData.SIZE)
+	for side in 6:
+		var beside: Vector3i = ck + node.SIDES[side]
+		node.around[side] = _chunks[beside] if _chunks.has(beside) else node.OUTSIDE if _is_outside(beside) else null
 	node.build()
+	if node.get_child_count() == 0:                  # deep in the rock: nothing to draw or to touch
+		node.free()
+		return
 	add_child(node)
 	_chunk_nodes[ck] = node
+
+## Under the map, or beside it below the crust: nothing there will ever be seen from. A cavern
+## that fills a chunk leaves none behind either, but it has others above or below it.
+func _is_outside(ck: Vector3i) -> bool:
+	if ck.y * ChunkData.SIZE < Floors.LOWEST_Y:
+		return true
+	if ck.y >= -1:
+		return false
+	for y in range(Floors.LOWEST_Y / ChunkData.SIZE, 0):
+		if _chunks.has(Vector3i(ck.x, y, ck.z)):
+			return false
+	return true
 
 func _world_to_chunk_key(wx: int, wy: int, wz: int) -> Vector3i:
 	return Vector3i(

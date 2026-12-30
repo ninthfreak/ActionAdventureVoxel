@@ -39,6 +39,7 @@ func _make_tools() -> Array[GodTool]:
 		WallTool.new(_world),
 		RegenerateTool.new(_world),
 		ScatterTool.new(_world),
+		MarkTool.new(_world, _camera),
 	]
 	return tools
 
@@ -61,6 +62,8 @@ func set_active(v: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not active:
 		return
+	if event is InputEventMouseButton and event.pressed:
+		get_viewport().gui_release_focus()              # done typing a mark's name
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var hit := _raycast()
 		_tools[_tool_idx].on_primary(hit)
@@ -86,7 +89,7 @@ func _raycast() -> Dictionary:
 	var cut := 1e9 if _slice_floor > Floors.MAX_FLOOR else float(Floors.top_of(_slice_floor))
 	var from := origin
 	for _i in 32:
-		var query := PhysicsRayQueryParameters3D.create(from, origin + dir * 500.0)
+		var query := PhysicsRayQueryParameters3D.create(from, origin + dir * 500.0, 1)   # the blocks, not people
 		var hit := space.intersect_ray(query)
 		if hit.is_empty():
 			return hit
@@ -99,14 +102,10 @@ func _apply_slice() -> void:
 	# hard slice (not the in-game translucent cutaway): plan view for editing,
 	# discard-based so it runs in the fast opaque pipeline
 	MaterialRegistry.set_translucent_pipeline(false)
-	RenderingServer.global_shader_parameter_set("voxel_cut_soft", 0.0)
 	if _slice_floor > Floors.MAX_FLOOR:
-		RenderingServer.global_shader_parameter_set("voxel_cutaway", 0.0)
-		RenderingServer.global_shader_parameter_set("voxel_cut_height", 100000.0)
+		Cutaway.none()
 	else:
-		RenderingServer.global_shader_parameter_set("voxel_cutaway", 1.0)
-		RenderingServer.global_shader_parameter_set("voxel_cut_height", float(Floors.top_of(_slice_floor)))
-		RenderingServer.global_shader_parameter_set("voxel_cut_radius", 1e6)
+		Cutaway.cut(1.0, float(Floors.top_of(_slice_floor)), 1e6, false, Vector3.ZERO, 0.0)
 	if _floor_label:
 		_floor_label.text = "All" if _slice_floor > Floors.MAX_FLOOR else str(_slice_floor)
 

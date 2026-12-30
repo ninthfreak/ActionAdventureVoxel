@@ -44,27 +44,64 @@ var _tops: Array[Vector2i] = []                      ## the ground's block, by c
 var _occupied: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 var _detail := FastNoiseLite.new()
+var _wobble := FastNoiseLite.new()                   ## the river's
 
-static func generate(world: Node, params: MapGenParams = null) -> void:
+var mine: MineMaker                                  ## null: there is none
+var caves: CaveMaker                                 ## the same
+var _objects := {}
+var _foot_ways: AStarGrid2D
+
+## Gives the objects that stand in it, as VoxelWorld.objects.
+static func generate(world: Node, params: MapGenParams = null) -> Dictionary:
 	var g := MapGenerator.new()
 	g.p = params if params else MapGenParams.new()
 	g._run(world)
+	return g._objects
 
 func _run(world: Node) -> void:
 	half = p.world_size / 2
 	_rng.seed = p.world_seed
 	_detail.seed = p.world_seed + 1
 	_detail.frequency = p.detail_frequency
+	_wobble.seed = p.world_seed + 2
+	_wobble.frequency = 0.03
 	_compute_road_lines()
 	_build_height_map()
 	_carve_river()
 	_mark_surfaces()
 	_emit_terrain(world)
 	_emit_road_ramps(world)
+	_choose_under_ground()
 	_emit_town(world)
-	_emit_boulders(world)
+	_mark_area(0, 0, 1)                              # clear, for who begins there
+	if p.boulders_enabled:
+		_emit_boulders(world)
 	_emit_trees(world)
+	world.fill_under()
+	if mine:
+		_objects = mine.dig(world)
+	if caves:
+		caves.dig(world)
 	world.rebuild_all()
+
+## Where the mine and the cave go. On a small map the mine may take the only place for a cave:
+## then it has to go elsewhere.
+func _choose_under_ground() -> void:
+	for i in 5:
+		if p.mine_enabled:
+			mine = mine if mine else MineMaker.new(self)
+			if not mine.choose():
+				push_warning("no place for a mine on this map")
+				mine = null
+		if not p.caves_enabled:
+			return
+		caves = CaveMaker.new(self)
+		if caves.choose():
+			return
+		caves = null
+		if mine == null:
+			break
+	push_warning("no place for a cave on this map")
 
 ## The block a building style has for a part; air if it has none.
 func _part(style: Dictionary, part: String) -> Vector2i:
@@ -89,6 +126,38 @@ func _get_h(x: int, z: int) -> int:
 		return 0
 	return _heights[_idx(x, z)]
 
+## Whether this column is paved: a road, a sidewalk or a way.
+func is_road(c: Vector2i) -> bool:
+	return _in_bounds(c.x, c.y) and _tops[_idx(c.x, c.y)] in [Blocks.of("cube", "gravel"), Blocks.of("cube", "stone-block"),
+		Blocks.of("cube", "asphalt"), Blocks.of("cube", "concrete")]
+
+## Where a path can go: not in water, not where it is steep, in town only on the roads.
+func foot_ways() -> AStarGrid2D:
+	if _foot_ways:
+		return _foot_ways
+	var grid := AStarGrid2D.new()
+	grid.region = Rect2i(-half, -half, half * 2, half * 2)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
+	grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
+	grid.update()
+	for z in range(-half, half):
+		for x in range(-half, half):
+			var c := Vector2i(x, z)
+			var h := _get_h(x, z)
+			var town := p.town_enabled and maxi(absi(x), absi(z)) <= p.town_half_extent
+			var steps := 0
+			var steep := false
+			for by: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var other := absi(_get_h(x + by.x, z + by.y) - h) if _in_bounds(x + by.x, z + by.y) else 0
+				steps += int(other > 0)
+				steep = steep or other > 1
+			var road := is_road(c)
+			grid.set_point_solid(c, h < 0 or steep and not road or town and not road)
+			grid.set_point_weight_scale(c, 1.0 if road else 1.5 + steps)
+	_foot_ways = grid
+	return grid
+
 func _build_height_map() -> void:
 	var big := FastNoiseLite.new()
 	big.seed = p.world_seed
@@ -104,6 +173,8 @@ func _build_height_map() -> void:
 		for x in range(-half, half):
 			var h := big.get_noise_2d(x, z) * p.hill_amplitude \
 				+ _detail.get_noise_2d(x, z) * p.detail_amplitude
+			if p.hill_lift > 0.0:
+				h = maxf(h + p.hill_lift, 0.0) * _from_shore(x, z)
 			if p.town_enabled:
 				var town_d := maxf(absf(float(x)), absf(float(z)))
 				if town_d < p.town_half_extent:
@@ -118,15 +189,25 @@ func _build_height_map() -> void:
 					h = minf(h, -1.0 - 2.0 * lake)
 			_heights[_idx(x, z)] = clampi(roundi(h), p.min_height, p.max_height)
 
+## 0 at the water, 1 where the hills are as they are.
+func _from_shore(x: int, z: int) -> float:
+	const OVER := 9.0                                 # meters
+	var out := 1.0
+	if p.lake_enabled:
+		out = clampf((((Vector2(x, z) - Vector2(p.lake_center)) / p.lake_radius).length() - 1.0) * p.lake_radius.y / OVER, 0.0, 1.0)
+	if p.river_enabled:
+		out = minf(out, clampf((absi(x - _river_at(z)) - p.river_half_width) / OVER, 0.0, 1.0))
+	return out
+
+## The middle of the river, x.
+func _river_at(z: int) -> int:
+	return roundi(p.river_x + p.river_wander * sin(float(z) * 0.06) + 4.0 * _wobble.get_noise_2d(0.0, float(z)))
+
 func _carve_river() -> void:
 	if not p.river_enabled:
 		return
-	var wobble := FastNoiseLite.new()
-	wobble.seed = p.world_seed + 2
-	wobble.frequency = 0.03
 	for z in range(-half, half):
-		var xc := roundi(p.river_x + p.river_wander * sin(float(z) * 0.06) \
-			+ 4.0 * wobble.get_noise_2d(0.0, float(z)))
+		var xc := _river_at(z)
 		for dx in range(-p.river_half_width, p.river_half_width + 1):
 			var x := xc + dx
 			if _in_bounds(x, z):
@@ -203,7 +284,8 @@ func _emit_terrain(world: Node) -> void:
 					world.set_block_no_rebuild(x, y, z, water)
 				continue
 			# solid column: surface block plus 4 layers of sub-floor, so the
-			# band below ground level (floor -1) is fully solid and diggable
+			# band below ground level (floor -1) is fully solid and diggable; the rock
+			# under it is VoxelWorld.fill_under's
 			for y in range(h - 5, h - 1):
 				world.set_block_no_rebuild(x, y, z, dirt)
 			world.set_block_no_rebuild(x, h - 1, z, _tops[_idx(x, z)])

@@ -1,0 +1,79 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "telephone",
+	"name": "Telephone",
+	"size": {
+		"across": 1,
+		"deep": 1,
+		"tall": 1
+	},
+	"roles": [
+		"body",
+		"dial"
+	],
+	"first_palette": "black",
+	"palettes": {
+		"black": {
+			"body": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
+			"dial": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			}
+		},
+		"red": {
+			"body": {
+				"color": "red 2",
+				"value": "#b33831"
+			},
+			"dial": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			}
+		}
+	},
+	"pieces": [
+		{
+			"name": "Dial",
+			"on": "",
+			"path": "Dial",
+			"pivot": [
+				0.0,
+				0.114583,
+				-0.058333
+			],
+			"motion": "spin",
+			"axis": [
+				0.0,
+				1.0,
+				0.0
+			]
+		}
+	],
+	"spots": [
+		{
+			"name": "Caller",
+			"kind": "stand",
+			"on": "",
+			"path": "Caller",
+			"place": [
+				0.0,
+				0.0,
+				-0.833333
+			],
+			"facing": 180.0
+		}
+	],
+	"clips": [
+		{
+			"name": "Dial",
+			"length": 1.5,
+			"loop": false,
+			"pieces": [
+				"Dial"
+			]
+		}
+	]
+}

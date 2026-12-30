@@ -448,8 +448,52 @@ drops. A full jump reaches the top of a 3-block wall, not of a 4-block one. Thir
 only. There are no clips made for it: Godot's `TwoBoneIK3D` puts the hands on the edge
 (`scripts/ledge_hands.gd`), `scripts/hanging_legs.gd` lets the legs dangle over `idle`,
 and the end of `hard_landing` gets the player up. `hang_clip` and `get_up_clip` on the
-player take clips made for it; with a hanging clip, `hanging_legs.gd` can go. Not built:
-moving along an edge. Left: a head leans into the wall as it falls beside one.
+player take clips made for it; with a hanging clip, `hanging_legs.gd` can go. See below for moving
+along an edge.
+
+**A big fall is rolled out of (2026-12-30).** Landing from more than `hard_fall_height`
+(2.5 m) while steering plays the rolling part of `falling_to_roll` (0.1 to 1.15 s of it) at
+twice its speed, and goes on into the run. It rolls the way the player faces, at 4 m/s or
+more, and turns less than a run does; a jump ends it. Not steering, or in first person, the
+hard landing is as it was. A cape or a ponytail goes into the floor for a moment.
+
+**The camera follows smoothly (2026-12-30).** It was locked to the player, so that the world
+went down when the player jumped. Now it keeps the height of the floor jumped from, eases
+to a new one, and never lets the player near the top or bottom of the screen; over the
+ground it trails by 0.1 s. A player put somewhere else is gone to at once. Three sliders in
+the Camera Tuner (L), one a look ahead that is off, save to `scenes/camera_follow.tres`.
+`Camera3D` has no smoothing of Godot's to use (`Camera2D` has), so `camera_rig.gd` does it.
+
+**People walk about town (2026-12-30).** Twelve villagers, rolled from the starter game
+file's "villager" archetype, others each time the game starts. Each goes to a place within
+32 m of the middle of town, stands there 2 to 8 seconds and goes to another, at 0.9 to
+1.5 m/s. How many, which kind and how far are set on `Townsfolk` in `scenes/main.tscn`.
+
+- The way there and keeping clear of each other are Godot's: `scripts/walkable.gd` bakes a
+  navigation mesh from the blocks when the game starts and after they change, off the main
+  thread, and each person has a `NavigationAgent3D` (`scripts/townsperson.gd`).
+- They wait for the player to get out of the way, and cannot be walked through. They are on
+  physics layer 2: what looks for blocks (an edge to grab, the building tools) asks for
+  layer 1 only.
+- Somebody walled in, or on ground that is taken away, is put somewhere else in town.
+- They are built on other threads, and cost about 1 ms a tick for all twelve on the cloud
+  container. Drawing them was not measured: it has no graphics card.
+- `tools/townsfolk_test.gd` follows them for 90 seconds of the game. The people are left out
+  of `walk_test.gd`.
+- Not built: talking, homes, a day's routine, opening the way for somebody in a doorway.
+
+**Along an edge, and up beside a wall (2026-12-30).** Hanging, steering along the edge moves
+along it at 0.75 m/s, hand over hand (`LedgeHands.follow`), as far as the edge goes on as
+high with room to stand on it, and around square corners, outside and inside ones. The edge is
+a line that bends there, and the body and both hands go along it (`Ledge.point`, `hang`);
+holding one key goes all the way around a house. It slows at an outside corner to 40 %, and
+hangs closer and 8 cm higher, for the arms to reach around. A cut as small as a chamfered
+block's is reached across; it stops at deeper ones and slanted faces (`cross`), and where the
+next wall is higher or lower. The villager archetypes' hands were not measured; the elder's
+come up to 11 cm off the edge at an outside corner. What was steered as the edge was caught still means "climb" until it changes, so that running at a wall aslant
+climbs. In the air facing a wall, the player stretches up along it with its hands on it
+(`_stretch_up` in `player.gd`): the hunched jump and fall put its head half a meter into
+the wall. Left: standing pressed against a wall, the face is still up to 14 cm in it.
 
 Kept as it was: movement and acceleration, `floor_max_angle`/`floor_snap_length`,
 the `_try_step_up` ledge climb, first/third-person switching, the cutaway and

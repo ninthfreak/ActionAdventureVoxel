@@ -65,6 +65,7 @@ func set_mode(m: int) -> void:
 			_player.control_enabled = false
 			_player.set_body_visible(false)
 			_reset_shader_globals()
+			_player._show_dark(0.0, 1.0)
 			if _god:
 				_god.set_active(true)
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -82,12 +83,15 @@ func set_frozen(frozen: bool) -> void:
 	else:
 		_player.control_enabled = (mode != Mode.GOD)
 
+## In the middle of a new map, on its ground.
+func put_player_at_start() -> void:
+	if _player:
+		_player.start_at_middle()
+
 func _reset_shader_globals() -> void:
-	RenderingServer.global_shader_parameter_set("voxel_cutaway", 0.0)
+	Cutaway.none()
 	RenderingServer.global_shader_parameter_set("voxel_water_reveal", 0.0)
-	RenderingServer.global_shader_parameter_set("voxel_cut_height", 100000.0)
-	RenderingServer.global_shader_parameter_set("voxel_cut_radius", 10.0)
-	RenderingServer.global_shader_parameter_set("voxel_cut_soft", 1.0)
+	RenderingServer.global_shader_parameter_set("voxel_dark", 0.0)     # for God mode; the player sets it
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("mode_explore"):

@@ -1,0 +1,162 @@
+extends SceneTree
+## The people about town: they come, walk about on the ground, and keep out of walls, each other
+## and the player. Headless:  godot --headless --fixed-fps 60 --path . --script tools/townsfolk_test.gd
+
+var _failed := 0
+var _world: Node
+var _player: CharacterBody3D
+var _folk: Townsfolk
+
+func _init() -> void:
+	_run.call_deferred()
+
+func _expect(ok: bool, what: String) -> void:
+	print("  ok      " if ok else "  FAILED  ", what)
+	if not ok:
+		_failed += 1
+
+func _ticks(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+func _run() -> void:
+	seed(7)
+	var main := (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	_world = main.get_node("VoxelWorld")
+	_player = main.get_node("Player")
+	_folk = main.get_node("Townsfolk")
+	await _come(main.get_node("Walkable"))
+	await _walk_about()
+	await _meet_player()
+	await _world_changes(main.get_node("Walkable"))
+	print("townsfolk: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
+	quit(mini(_failed, 1))
+
+func _come(walkable: Walkable) -> void:
+	await walkable.ready_to_walk
+	var from := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - from < 20000 and not _folk.people.all(_is_here):
+		await process_frame
+	_expect(_folk.people.size() == _folk.count and _folk.people.all(_is_here), "%d people come" % _folk.people.size())
+	var looks := {}
+	for who in _folk.people:
+		looks[who.name] = true
+	_expect(looks.size() == _folk.count, "each somebody else")
+
+func _is_here(who: Townsperson) -> bool:
+	return who._cycle > 0.0 and who._character.visible
+
+## A minute and a half of the game.
+func _walk_about() -> void:
+	var walked := {}
+	var last := {}
+	var worst := {"in a wall": 0, "off the ground": 0, "in each other": 0}
+	var fastest := 0.0
+	for who in _folk.people:
+		walked[who] = 0.0
+		last[who] = who.global_position
+	for i in 540:
+		await _ticks(10)
+		for who in _folk.people:
+			var at := who.global_position
+			walked[who] += Vector2(at.x - last[who].x, at.z - last[who].z).length()
+			fastest = maxf(fastest, at.distance_to(last[who]) * 6.0)
+			last[who] = at
+			worst["in a wall"] += int(_in_wall(at))
+			worst["off the ground"] += int(absf(_ground_at(at) - at.y) > 0.3)
+			for other in _folk.people:
+				if other != who and other.global_position.distance_to(at) < 0.45:
+					worst["in each other"] += 1
+	var least: float = walked.values().min()
+	_expect(least > 10.0, "everybody walks about in 90 s: %.0f m the least, %.0f the most" % [least, walked.values().max()])
+	for what: String in worst:
+		_expect(worst[what] == 0, "nobody %s (%d of %d looks)" % [what, worst[what], 540 * _folk.count])
+	_expect(fastest < 3.5, "nobody jumps about (%.1f m/s the fastest)" % fastest)
+
+## In a block, at the knees or the chest.
+func _in_wall(at: Vector3) -> bool:
+	var ball := SphereShape3D.new()
+	ball.radius = 0.12
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = ball
+	query.collision_mask = 1
+	query.exclude = [_player.get_rid()]
+	for up in [0.8, 1.3]:
+		query.transform.origin = at + Vector3.UP * up
+		if not _world.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
+			return true
+	return false
+
+func _ground_at(at: Vector3) -> float:
+	var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.8, at + Vector3.DOWN * 3.0, 1, [_player.get_rid()])
+	var hit: Dictionary = _world.get_world_3d().direct_space_state.intersect_ray(query)
+	return hit.position.y if hit else -INF
+
+## Somebody sent straight at the player, who stands still; and the player run at somebody.
+func _meet_player() -> void:
+	var who := _folk.people[0]
+	_player.global_position = Vector3(0.5, 1.0, 0.5)
+	_player.velocity = Vector3.ZERO
+	await _ticks(60)
+	var stood := _player.global_position
+	who.put(stood + Vector3(3.0, _player._feet_height(), 0.0))
+	who._stand = 0.0
+	who._agent.target_position = who.global_position + Vector3(-6.0, 0.0, 0.0)
+	var nearest := INF
+	for i in 400:
+		await _ticks(1)
+		nearest = minf(nearest, Vector2(who.global_position.x - stood.x, who.global_position.z - stood.z).length())
+	_expect(_player.global_position.distance_to(stood) < 0.05, "nobody pushes the player (%.2f m off at the nearest)" % nearest)
+
+	who.put(stood + Vector3(3.0, _player._feet_height(), 0.0))
+	who._stand = 100.0
+	Input.action_press("move_right")
+	Input.action_press("run")
+	var bumped := INF
+	for i in 50:
+		await _ticks(1)
+		bumped = minf(bumped, Vector2(who.global_position.x - _player.global_position.x, who.global_position.z - _player.global_position.z).length())
+	Input.action_release("move_right")
+	Input.action_release("run")
+	_expect(bumped > 0.6 and bumped < 0.8, "the player bumps into somebody, not through (%.2f m)" % bumped)
+	await _ticks(60)
+	_player.global_position = stood
+	_player.velocity = Vector3.ZERO
+	_player.reset_physics_interpolation()
+	await _ticks(20)
+	Input.action_press("move_right")
+	Input.action_press("run")
+	await _ticks(25)
+	Input.action_press("jump")
+	var hung := false
+	var close := INF
+	for i in 90:
+		await _ticks(1)
+		hung = hung or _player._ledge != null
+		close = minf(close, Vector2(who.global_position.x - _player.global_position.x, who.global_position.z - _player.global_position.z).length())
+	for action: String in ["move_right", "run", "jump"]:
+		Input.action_release(action)
+	_expect(not hung, "the player does not hang from somebody's head (%.2f m near)" % close)
+	who._stand = 1.0
+
+## A block put on somebody, then another map.
+func _world_changes(walkable: Walkable) -> void:
+	var who := _folk.people[1]
+	who.stop()
+	who._stand = 100.0
+	var at := Vector3i(Orientations.cell_at(who.global_position))
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			for y in 3:
+				_world.set_block(at.x + x, at.y + y, at.z + z, Blocks.of("cube", "stone"))
+	await walkable.ready_to_walk
+	await _ticks(5)
+	_expect(not _in_wall(who.global_position), "walled in, they are put somewhere else")
+	who._stand = 1.0
+	_world.regenerate(7)
+	await walkable.ready_to_walk
+	await _ticks(120)
+	var wrong := _folk.people.filter(func(each: Townsperson) -> bool:
+		return _in_wall(each.global_position) or absf(_ground_at(each.global_position) - each.global_position.y) > 0.3)
+	_expect(wrong.is_empty() and _folk.people.size() == _folk.count, "in another town, all on the ground (%d not)" % wrong.size())

@@ -9,6 +9,9 @@ class_name VoxelSave
 ##   chunks         Vector3i -> the chunk's shapes (ChunkData.shapes)
 ##   mats           Vector3i -> its materials (ChunkData.mats)
 ##   rots           Vector3i -> how each block is turned (ChunkData.rots)
+##   marks          number -> {at, name, by} (voxel_world.gd); none in a map from before 2026-12-30
+##   objects        cell -> {id, turn} (voxel_world.gd); none in a map from before 2026-12-30
+##   depth          how far down its rock goes; none in a map from before 2026-12-30, which had a thin crust
 ##   gen_version, params_hash   which map generator made it (voxel_world.gd)
 ##
 ## Version 2 (until 2026-12-29) had one palette of "material.shape" names, and the blocks'
@@ -117,6 +120,9 @@ static func put_in(world: Node, save_data: Dictionary) -> void:
 	last_meta = {
 		"gen_version": int(save_data.get("gen_version", 0)),
 		"params_hash": int(save_data.get("params_hash", 0)),
+		"marks": _marks_in(save_data.get("marks")),
+		"objects": _objects_in(save_data.get("objects")),
+		"depth": int(save_data.get("depth", 0)),
 	}
 	var shape_ids := PackedInt32Array()               # by the file's id; -1 for one there is no more
 	var mat_ids := PackedInt32Array()
@@ -154,6 +160,23 @@ static func put_in(world: Node, save_data: Dictionary) -> void:
 			_name_at(save_data["shape_palette"], was.x), _name_at(save_data["mat_palette"], was.y)])
 
 	world.rebuild_all()
+
+static func _marks_in(found: Variant) -> Dictionary:
+	var out := {}
+	for id: Variant in found if found is Dictionary else {}:
+		var mark: Variant = found[id]
+		if id is int and mark is Dictionary and mark.get("at") is Vector3i and mark.get("name") is String and mark.get("by") is String:
+			out[id] = mark
+	return out
+
+## One of a name there is no more stays in the map, and is drawn as a magenta box.
+static func _objects_in(found: Variant) -> Dictionary:
+	var out := {}
+	for at: Variant in found if found is Dictionary else {}:
+		var object: Variant = found[at]
+		if at is Vector3i and object is Dictionary and object.get("id") is String and object.get("turn") is int:
+			out[at] = {"id": object["id"], "turn": posmod(object["turn"], 4)}
+	return out
 
 static func _name_at(palette: Array, id: int) -> String:
 	return palette[id] if id < palette.size() else "number %d" % id
