@@ -32,7 +32,7 @@ func _check_mines(part: String) -> void:
 		var began := Time.get_ticks_msec()
 		var bad: Array[String] = []
 		var many: int = 30 if kind[1] < 256 else 8
-		var longest := 0
+		var full := 0
 		for number in many:
 			var features: Array[String] = []
 			features.assign(kind[0])
@@ -44,9 +44,14 @@ func _check_mines(part: String) -> void:
 			if wrong:
 				bad.append("seed %d: %s" % [number, wrong])
 			else:
-				longest = maxi(longest, maker.mine._covered)
+				var mine := maker.mine
+				full += int(mine.stairs.size() == mine.levels and mine.loops.size() == mine.levels and _rooms_everywhere(mine))
+				if mine.stairs.size() < mine.levels:
+					bad.append("seed %d: %d levels of %d" % [number, mine.stairs.size(), mine.levels])
+				elif not _has_ore(world, mine):
+					bad.append("seed %d: a room without ore" % number)
 			world.free()
-		_expect(bad.is_empty(), "%d mines, %d m, %s: all to be walked, sheds up to %d m, %d ms each %s" % [many, kind[1], ", ".join(kind[0]), longest, (Time.get_ticks_msec() - began) / many, bad.slice(0, 4)])
+		_expect(bad.is_empty(), "%d mines, %d m, %s: all to be walked, %d with a loop and a room on each level, %d ms each %s" % [many, kind[1], ", ".join(kind[0]), full, (Time.get_ticks_msec() - began) / many, bad.slice(0, 4)])
 
 func _walk(world: Node, maker: MapGenerator) -> String:
 	var solid := func(at: Vector3i) -> bool: return Blocks.is_solid(world.get_block(at.x, at.y, at.z))
@@ -54,8 +59,12 @@ func _walk(world: Node, maker: MapGenerator) -> String:
 		return solid.call(at + Vector3i.DOWN) and not solid.call(at + Vector3i.UP) and world.get_block(at.x, at.y, at.z).x in [ShapeRegistry.AIR,
 			ShapeRegistry.get_id("stairs-4"), ShapeRegistry.get_id("ramp")]
 	var ends := {}
-	for one: Array in maker.mine.tunnels:
+	for one: Array in maker.mine.tunnels + maker.mine.stairs:
+		ends[one[0]] = true
 		ends[one[1]] = true
+	for middle: Vector3i in maker.mine.rooms:
+		for corner: Vector3i in [Vector3i(-3, 0, -2), Vector3i(3, 0, -2), Vector3i(-2, 0, 3), Vector3i(2, 0, 3)]:
+			ends[middle + corner] = true
 	var first := Vector3i(0, maker._get_h(0, 0), 0)
 	var seen := {first: true}
 	var next: Array[Vector3i] = [first]
@@ -89,3 +98,16 @@ func _walk(world: Node, maker: MapGenerator) -> String:
 		if Vector2(at.x - foot.x, at.z - foot.z).length() > 22.0 + maker.mine.start.y:
 			return "a torch far in, %s" % at
 	return ""
+
+func _rooms_everywhere(mine: MineMaker) -> bool:
+	return range(mine.levels).all(func(level: int) -> bool:
+		return mine.rooms.any(func(at: Vector3i) -> bool: return at.y == MineMaker.DEEP - level * MineMaker.APART))
+
+func _has_ore(world: Node, mine: MineMaker) -> bool:
+	return mine.rooms.all(func(middle: Vector3i) -> bool:
+		for x in range(-4, 5):
+			for z in range(-4, 5):
+				for y in range(-1, 5):
+					if MaterialRegistry.get_name_of(world.get_block(middle.x + x, middle.y + y, middle.z + z).y).begins_with("stone-flecked"):
+						return true
+		return false)

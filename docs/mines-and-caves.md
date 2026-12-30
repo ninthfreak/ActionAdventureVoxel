@@ -1,7 +1,7 @@
 # Mines and caves: the plan
 
-Owner, 2026-12-30: "Plan mines and caves". For File > New (`scripts/new_map_dialog.gd`). **Step 1
-is built** (`addons/voxel_engine/mine_maker.gd`, checked over 128 maps by `tools/mine_test.gd`); the rest is a plan.
+Owner, 2026-12-30: "Plan mines and caves". For File > New (`scripts/new_map_dialog.gd`). **Steps 1
+and 2 are built** (`addons/voxel_engine/mine_maker.gd`, checked over 128 maps by `tools/mine_test.gd`); the rest is a plan.
 
 ## In short
 
@@ -18,8 +18,9 @@ With both checked they meet in one place.
 |---|---|
 | Entrance | Outside the town, 12 m or more from water. Down stairs under a timber shed. The generator's hills are too low to go straight into: on them the shed only comes out shorter. A gravel path to a road, or to the middle of a map without a town |
 | Levels | 1 on a small map, 2 on a medium one, 3 on a large one, 12 m apart, joined by stairs |
-| Each level | One main tunnel, 3 wide and 3 high; 3 to 6 side tunnels off it at T intersections; one loop, so that not every way back is the way in |
-| Ends | A dead end, or a dug-out room with ore in its walls: coal and iron high up, copper and gold deep |
+| Each level | One main tunnel, 3 wide and 3 high; 3 to 6 side tunnels off it at T intersections; one loop, so that not every way back is the way in. The stairs to the next level go down from the end of a tunnel |
+| Ends | A dead end, or a dug-out room, 7 by 7 and 4 high: one or two on each level |
+| Ore | Much in the rooms, a little in the tunnels: coal and iron high up, copper and gold deep. **Decoration only** (owner, 2026-12-30: "ore isn't going to be a thing in this game like in Minecraft, it'll more be just decoration for mines"): it is never mined, collected or used up |
 | Timber | A frame every 4 m |
 | Light | Torches at the doorway, down the stairs and along the first 15 m; dark beyond (owner, 2026-12-30: of near the entrance, all the way or none, "1 is fine") |
 
@@ -62,11 +63,11 @@ Not measured: the frame rate on the owner's graphics card, with torches.
 | | What | Difficulty | Confidence |
 |---|---|---|---|
 | 1 | **Built.** A mine of one level: entrance, main tunnel, side tunnels, light. The checkbox | Medium | High |
-| 2 | More levels, the loop, rooms and ore | Low to medium | High |
+| 2 | **Built.** More levels, the loop, rooms and ore | Low to medium | High |
 | 3 | Caves | Medium to high | Medium |
 | 4 | Mine and caves meet | Low | High |
 
-After step 1 the owner plays it: that is the test of the frame rate and of the view underground.
+The owner plays the mine before the caves are begun: that is the test of the frame rate and of the view underground.
 
 ## What may go wrong
 

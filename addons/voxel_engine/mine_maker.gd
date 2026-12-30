@@ -1,11 +1,15 @@
 class_name MineMaker
 extends RefCounted
-## A mine for MapGenerator (docs/mines-and-caves.md): a timber shed over stairs down, a main
-## tunnel and side tunnels off it, torches as far as the main tunnel's beginning and dark
-## beyond, and a gravel path to a road, or to the middle of a map without one. It is dug by the
-## steps Claude digs with (MapEdit). First choose(), while the ground is bare; then dig().
+## A mine for MapGenerator (docs/mines-and-caves.md): a timber shed over stairs down, one to
+## three levels of a main tunnel with others off it, rooms and ore, torches as far as the first
+## main tunnel's beginning and dark beyond, and a gravel path to a road, or to the middle of a
+## map without one. It is dug by the steps Claude digs with (MapEdit). First choose(), while the
+## ground is bare; then dig().
 
-const DEEP := -12                                     ## the floor of the tunnels
+const DEEP := -12                                     ## the floor of the first level
+const APART := 12                                     ## and how much deeper each next one is
+const ROOM := 3                                       ## a room goes so far each way from its middle
+const LAYOUTS := 60                                   ## tries
 const TRIES := 600
 const FROM_WATER := 12
 const LEVEL := 2                                      ## the way is level this far at both ends of the stairs (MapEdit's)
@@ -14,11 +18,16 @@ const LIT := 15                                       ## how far down the main t
 ## Where a mine went, for who asks.
 var start := Vector3i.ZERO                            ## the doorway, where the feet are
 var way := Vector3i.ZERO                              ## the way in
-var tunnels: Array = []                               ## each [from, to], the main one's parts first
+var tunnels: Array = []                               ## each [from, to]; of a level, the main one's parts first
+var stairs: Array = []                                ## for each level [from, to], the first from the doorway
+var loops: Array = []                                 ## those of the tunnels that join two others
+var rooms: Array = []                                 ## the middles of their floors
+var levels := 1                                       ## how many it was to have
 
 var _g: MapGenerator
 var _from_edge := 0                                   ## or the outside of the map is in view down there
 var _rng := RandomNumberGenerator.new()
+var _mains: Array = []                                ## for each level, how many parts its main tunnel has
 var _covered := 0                                     ## how far in the ground closes over the stairs
 var _path: Array[Vector2i] = []
 
@@ -189,13 +198,21 @@ func dig(world: Node) -> Dictionary:
 	var foot := start + way * (start.y - DEEP + 2 * LEVEL)           # of the stairs
 	foot.y = DEEP
 	_lay_out(foot)
-	var steps := [{"do": "tunnel", "path": [_list(start), _list(foot)] + tunnels.slice(0, _main).map(
-		func(one: Array) -> Array: return _list(one[1])), "supports": 4}]
-	for one: Array in tunnels.slice(_main):
-		steps.append({"do": "tunnel", "path": [_list(one[0]), _list(one[1])], "supports": 4})
+	var steps := []
+	for level in stairs.size():
+		var its := _on_level(level)
+		var path := [stairs[level][0], stairs[level][1]] + its.slice(0, _mains[level]).map(func(one: Array) -> Vector3i: return one[1])
+		steps.append({"do": "tunnel", "path": path.map(_list), "supports": 4})
+		for one: Array in its.slice(_mains[level]):
+			steps.append({"do": "tunnel", "path": one.map(_list), "supports": 4})
+	for middle: Vector3i in rooms:
+		steps.append({"do": "box", "from": _list(middle - Vector3i(ROOM, 0, ROOM)), "to": _list(middle + Vector3i(ROOM, 3, ROOM)), "material": "air"})
+		for post: Vector3i in [Vector3i(-ROOM, 0, -ROOM), Vector3i(ROOM, 0, -ROOM), Vector3i(-ROOM, 0, ROOM), Vector3i(ROOM, 0, ROOM)]:
+			steps.append({"do": "box", "from": _list(middle + post), "to": _list(middle + post + Vector3i.UP * 3), "material": "wood"})
 	var edit := MapEdit.new(world)
 	var fine := edit.run(steps)
 	if fine:
+		_put_ore(edit)
 		_build_shed(edit)
 		fine = edit.run(_torches(foot))
 	if not fine:
@@ -211,37 +228,117 @@ func dig(world: Node) -> Dictionary:
 static func _list(at: Vector3i) -> Array:
 	return [at.x, at.y, at.z]
 
-var _main := 1                                        ## how many of the tunnels are the main one's parts
+func _on_level(level: int) -> Array:
+	return tunnels.filter(func(one: Array) -> bool: return one[0].y == DEEP - level * APART)
 
-## The main tunnel, straight on from the stairs and maybe round a corner, and those off it.
+## One level on a small map, two on a medium one and three on a large one: the best of some
+## tries, as not every one has the room for all its levels, a loop and a room on each.
 func _lay_out(foot: Vector3i) -> void:
-	var side := Vector3i(-way.z, 0, way.x)
-	var most := _room(foot, way)
-	var length := mini(most, _rng.randi_range(34, 56) if _g.half > 48 else _rng.randi_range(24, 36))
-	tunnels = [[foot, foot + way * length]]
-	var corner: Vector3i = tunnels[0][1]
+	levels = 1 if _g.half <= 48 else 2 if _g.half <= 80 else 3
+	var best := []
+	var most := -1
+	for i in LAYOUTS:
+		tunnels = []
+		stairs = [[start, foot]]
+		loops = []
+		rooms = []
+		_mains = []
+		var good := 0
+		for level in levels:
+			good += 100 + _lay_level(level)
+			if level + 1 < levels and not _lay_stairs(level):
+				break
+		for level in stairs.size():
+			good += _lay_rooms(level)
+		if good > most:
+			most = good
+			best = [tunnels, stairs, loops, rooms, _mains]
+		if good == levels * 120:
+			break
+	tunnels = best[0]
+	stairs = best[1]
+	loops = best[2]
+	rooms = best[3]
+	_mains = best[4]
+
+## The main tunnel, straight on from the stairs and maybe round a corner, those off it, and
+## one between two of them, so that there is another way back. 10 if there was room for that.
+func _lay_level(level: int) -> int:
+	var foot: Vector3i = stairs[level][1]
+	var on_way := _way_of(stairs[level])
+	var side := Vector3i(-on_way.z, 0, on_way.x)
+	var length := mini(_room(foot, on_way), _rng.randi_range(34, 56) if _g.half > 48 else _rng.randi_range(24, 36))
+	var mains := [[foot, foot + on_way * length]]
+	var corner: Vector3i = mains[0][1]
 	var turn := side * (1 if _rng.randf() < 0.5 else -1)
 	if _room(corner, turn) < 16:
 		turn = -turn
 	var on := mini(_room(corner, turn), _rng.randi_range(16, 34))
 	if on >= 12:
-		tunnels.append([corner, corner + turn * on])
-	_main = tunnels.size()
-	for part: Array in tunnels.duplicate():
-		var along: Vector3i = (part[1] - part[0]).sign()
-		var across := Vector3i(-along.z, 0, along.x)
+		mains.append([corner, corner + turn * on])
+	tunnels.append_array(mains)
+	_mains.append(mains.size())
+	var off := []                                     # [the part it goes off, the way it goes, itself]
+	for part: Array in mains:
+		var along := _way_of(part)
+		var hand := Vector3i(-along.z, 0, along.x) * (1 if _rng.randf() < 0.5 else -1)
 		var at := _rng.randi_range(7, 11)
 		while at < _length(part) - 9:
 			var from: Vector3i = part[0] + along * at
-			var to_side := across * (1 if _rng.randf() < 0.5 else -1)
+			var to_side := hand if _rng.randf() < 0.65 else -hand
 			for each: Vector3i in [to_side, -to_side]:
 				var reach := mini(_room(from, each), _rng.randi_range(9, 24))
-				while reach >= 8 and not _is_free(from, each, reach, part):
+				while reach >= 8 and not _is_free([from + each * 3, from + each * reach], 1, [part]):
 					reach -= 4
 				if reach >= 8:
 					tunnels.append([from, from + each * reach])
+					off.append([part, each, tunnels[-1]])
 					break
 			at += _rng.randi_range(8, 14)
+	for i in off.size():
+		for k in range(i + 1, off.size()):
+			if off[i][0] != off[k][0] or off[i][1] != off[k][1]:
+				continue
+			var far := mini(_length(off[i][2]), _length(off[k][2]))
+			var link := [off[i][2][0] + off[i][1] * far, off[k][2][0] + off[k][1] * far]
+			if _is_free(link, 1, [off[i][2], off[k][2]]):
+				tunnels.append(link)
+				loops.append(link)
+				return 10
+	return 0
+
+## Down to the next level from the end of a tunnel, on or to a side. False if none has the room.
+func _lay_stairs(level: int) -> bool:
+	var found := []
+	for one: Array in _on_level(level):
+		var along := _way_of(one)
+		for each: Vector3i in [along, Vector3i(-along.z, 0, along.x), Vector3i(along.z, 0, -along.x)]:
+			var foot: Vector3i = one[1] + each * (APART + 2 * LEVEL)
+			if not one in loops and _room(foot, each) >= 24 and not _goes_on(one) and _is_free([one[1] + each * 3, foot], 1, [one]):
+				found.append([one[1], foot + Vector3i.DOWN * APART])
+	if found.is_empty():
+		return false
+	stairs.append(found[_rng.randi_range(0, found.size() - 1)])
+	return true
+
+## Dug-out rooms at one or two ends. 10 if there is one.
+func _lay_rooms(level: int) -> int:
+	var ends := _on_level(level).filter(func(one: Array) -> bool: return not one in loops and not _goes_on(one))
+	var many := 0
+	while ends and many < 2:
+		var one: Array = ends.pop_at(_rng.randi_range(0, ends.size() - 1))
+		if _is_free([one[1], one[1]], ROOM, [one]):
+			rooms.append(one[1])
+			many += 1
+	return mini(many, 1) * 10
+
+## Whether something else goes on from the end of a tunnel.
+func _goes_on(one: Array) -> bool:
+	return (tunnels + stairs + loops).any(func(other: Array) -> bool: return other != one and one[1] in other)
+
+static func _way_of(one: Array) -> Vector3i:
+	var by: Vector3i = one[1] - one[0]
+	return Vector3i(signi(by.x), 0, signi(by.z))
 
 static func _length(one: Array) -> int:
 	var by: Vector3i = (one[1] - one[0]).abs()
@@ -252,18 +349,45 @@ func _room(from: Vector3i, along: Vector3i) -> int:
 	var out := _g.half - _from_edge
 	return out - (from.x * along.x + from.z * along.z)
 
-## Whether a tunnel off `part` keeps three blocks from all the others, and the stairs.
-func _is_free(from: Vector3i, along: Vector3i, reach: int, part: Array) -> bool:
-	var its := _area([from + along * 3, from + along * reach], 1)
-	for other: Array in tunnels + [[start, tunnels[0][0]]]:
-		if other != part and its.intersects(_area(other, 4)):
+## Whether something so much wider than its line to each side keeps from all else on its level,
+## but for what it belongs to.
+func _is_free(line: Array, wider: int, but: Array) -> bool:
+	var y: int = line[0].y
+	var its := _area(line, wider)
+	for other: Array in tunnels + stairs:
+		if (other[0].y == y or other[1].y == y) and not other in but and its.intersects(_area(other, 4)):
 			return false
-	return true
+	return rooms.all(func(at: Vector3i) -> bool: return at.y != y or not its.intersects(_area([at, at], ROOM + 3)))
 
 static func _area(one: Array, wider: int) -> Rect2i:
 	var from := Vector2i(one[0].x, one[0].z)
 	var to := Vector2i(one[1].x, one[1].z)
 	return Rect2i(from.min(to), (to - from).abs() + Vector2i.ONE).grow(wider)
+
+## Ore in the rock that is laid bare: much in the rooms, a little in the tunnels. It is only to
+## be looked at (owner, 2026-12-30: "just decoration for mines"): nothing is ever mined.
+func _put_ore(edit: MapEdit) -> void:
+	var stone := Blocks.of("cube", "stone")
+	var veins := FastNoiseLite.new()
+	veins.seed = _g.p.world_seed + 5
+	veins.frequency = 0.16
+	var kinds := [["coal", "iron"], ["iron", "copper"], ["copper", "gold"]]
+	if levels == 2:
+		kinds.remove_at(1)
+	for at: Vector3i in edit.cells.keys():
+		if at.y > DEEP + 3 or edit.cells[at] != Vector3i.ZERO:
+			continue
+		var level := mini(ceili((DEEP - at.y) / float(APART)), levels - 1)
+		var in_room := rooms.any(func(middle: Vector3i) -> bool:
+			return middle.y <= at.y and at.y < middle.y + 4 and maxi(absi(at.x - middle.x), absi(at.z - middle.z)) <= ROOM)
+		for by: Vector3i in [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.UP, Vector3i.DOWN, Vector3i.FORWARD, Vector3i.BACK]:
+			var rock := at + by
+			if edit.cells.has(rock) or edit.get_block(rock.x, rock.y, rock.z) != stone:
+				continue
+			var much := veins.get_noise_3dv(rock)
+			if absf(much) > (0.12 if in_room else 0.42):
+				var ore := Blocks.of("cube", "stone-flecked-" + kinds[level][int(much > 0)])
+				edit.cells[rock] = Vector3i(ore.x, ore.y, 0)
 
 ## Planks and a pitched roof over the stairs, as far as the ground does not cover them. Where
 ## a hill does already, there is nothing of it.
@@ -319,6 +443,6 @@ func _torches(foot: Vector3i) -> Array:
 			break
 	return out
 
-## Whether another tunnel than the first is dug here.
+## Whether another tunnel than the first is dug here, on the first level.
 func _is_open(at: Vector3i) -> bool:
-	return tunnels.slice(1).any(func(one: Array) -> bool: return _area(one, 1).has_point(Vector2i(at.x, at.z)))
+	return _on_level(0).slice(1).any(func(one: Array) -> bool: return _area(one, 1).has_point(Vector2i(at.x, at.z)))
