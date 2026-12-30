@@ -1,7 +1,8 @@
 extends SceneTree
 ## Checks that the player can walk what is made to be walked on: stairs, ramps, gables and
 ## slabs, up and down, each way round, walking and running, no faster than it should,
-## every staircase in the generated town, and stopping and turning round in a run. It drives the game's own player with its
+## every staircase in the generated town, and stopping and turning round in a run,
+## and jumps. It drives the game's own player with its
 ## own input. From this project's folder:
 ##
 ##   godot --headless --fixed-fps 60 --path . --script res://tools/walk_test.gd
@@ -39,6 +40,7 @@ func _run() -> void:
 			await _check_beside_wall(shape, running)
 	await _check_wall()
 	await _check_run_ends()
+	await _check_jumps()
 	for town in TOWNS:
 		await _check_town(town)
 	print("walking: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
@@ -167,6 +169,88 @@ func _check_run_ends() -> void:
 	Input.action_release("move_left")
 	Input.action_release("run")
 	await _ticks(60)
+
+## Held and tapped, pressed a little early and a little late, and landed in a run.
+func _check_jumps() -> void:
+	_ground()
+	for x in range(0, 15):                           # a drop of 4 m at the middle
+		for z in range(-14, 15):
+			_world.set_block_no_rebuild(x + FAR, -1, z + FAR, Blocks.AIR, 0)
+			_put(Vector3i(x, -5, z), "cube", 0)
+	_world.rebuild_all()
+	var movement: MovementSettings = _player.movement
+	var held := await _jump(60)
+	var tapped := await _jump(1)
+	var between := await _jump(8)
+	_expect(absf(held - movement.jump_height) < 0.15 and absf(tapped - movement.tap_height) < 0.15
+		and between > tapped + 0.1 and between < held - 0.1,
+		"a jump held rises %.2f m, tapped %.2f, let go part way up %.2f" % [held, tapped, between])
+
+	await _stand(-8.0)
+	Input.action_press("jump")
+	await _ticks(2)
+	Input.action_release("jump")
+	while _player.velocity.y > 0.0 or _player.global_position.y + _feet > 0.3:
+		await _ticks(1)
+	Input.action_press("jump")
+	var again := false
+	for i in 15:
+		await _ticks(1)
+		again = again or _player.velocity.y > 1.0
+	Input.action_release("jump")
+	await _ticks(60)
+	_expect(again, "pressed just before landing, it still jumps")
+
+	for late in [4, 12]:
+		await _stand(-4.0)
+		Input.action_press("move_right")
+		Input.action_press("run")
+		while _player.is_on_floor():
+			await _ticks(1)
+		await _ticks(late)
+		Input.action_press("jump")
+		await _ticks(2)
+		var up: bool = _player.velocity.y > 1.0
+		Input.action_release("jump")
+		Input.action_release("move_right")
+		Input.action_release("run")
+		await _ticks(90)
+		_expect(up == (late == 4), "pressed %.2f s after running off an edge, it %s" % [late / 60.0,
+			"still jumps" if late == 4 else "does not"])
+
+	await _stand(-13.0)
+	Input.action_press("move_right")
+	Input.action_press("run")
+	await _ticks(20)
+	Input.action_press("jump")
+	await _ticks(2)
+	Input.action_release("jump")
+	while not _player.is_on_floor():
+		await _ticks(1)
+	await _ticks(2)
+	_expect(_player._clip == _player._clips.run, "landing in a run, it runs on")
+	Input.action_release("move_right")
+	Input.action_release("run")
+	await _ticks(60)
+
+## How high the feet get with the jump button down for so many ticks.
+func _jump(ticks: int) -> float:
+	await _stand(-8.0)
+	var top := 0.0
+	Input.action_press("jump")
+	for i in 80:
+		if i == ticks:
+			Input.action_release("jump")
+		await physics_frame
+		top = maxf(top, _player.global_position.y + _feet)
+	Input.action_release("jump")
+	return top
+
+func _stand(x: float) -> void:
+	_player.velocity = Vector3.ZERO
+	_player.global_position = Vector3(FAR + x, 0.02 - _feet, FAR)
+	_player.reset_physics_interpolation()
+	await _ticks(20)
 
 ## At full speed to the right, from 8 m left of the middle.
 func _run_right() -> void:

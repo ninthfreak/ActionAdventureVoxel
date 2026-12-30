@@ -431,8 +431,15 @@ panel. Past about 6 m/s the legs hurry again; that wants a recorded sprint.
 Let go of a run and the character skids to a stand (`run_to_stop`); steer back the way it
 came and it braces with the start of that clip, still facing ahead, then spins and pushes
 off (`Skid` in `scripts/player.gd`). Steering ends a stop at once, and a jump ends any of
-them. Walking has none of this, nor has first person. The air uses the same rates.
+them. Walking has none of this, nor has first person.
 `tools/walk_test.gd` checks all three.
+
+**The jump (2026-12-30).** Held, it rises 2.1 m as before; let go on the way up, gravity
+is stronger until the top, and a tap reaches 1.1 m, enough for one block. The button
+counts 0.12 s before landing and 0.1 s after running off an edge. Steering in the air has
+its own rate. Landing while steering goes straight on into the walk or run: the landing
+clip slid along for 2 m before (a hard landing's for 10 m; now cut after 0.4 s). Not
+built: a long jump, a side flip out of the turnaround; both want clips of their own.
 
 Kept as it was: movement and acceleration, `floor_max_angle`/`floor_snap_length`,
 the `_try_step_up` ledge climb, first/third-person switching, the cutaway and

@@ -49,6 +49,13 @@ var first_person := false
 ## Time in the air before it counts: shorter hops (a frame off the floor on a
 ## slope, a step down) neither show the fall clip nor land.
 const AIR_GRACE := 0.12
+## The jump button counts this long (seconds) before the player lands, and this long after
+## it walks off an edge.
+const JUMP_EARLY := 0.12
+const JUMP_LATE := 0.1
+## Steering ends a landing's clip at once, and a hard landing's after this long: the player
+## moves on all the same, and would slide along in it.
+const HARD_LAND_TIME := 0.4
 ## Slower than this (m/s), a skid is over and a run has not begun.
 const BARELY_MOVING := 1.0
 ## A push off that gets nowhere (a wall) is over after this long.
@@ -64,8 +71,15 @@ var _character: GameCharacter
 var _clips := {}
 var _clip := ""
 var _is_jumping := false
+## The jump button let go on the way up: this jump rises no further than it must.
+var _jump_let_go := false
+## Since the jump button was pressed, and since the player last stood on the floor.
+var _since_press := INF
+var _since_floor := INF
 var _air_time := 0.0
 var _landing := false
+var _hard := false
+var _land_time := 0.0
 ## Where the player last stood on the floor: how far a landing dropped.
 var _floor_y := 0.0
 ## horizontal speed over the ground, from how far the player really moved
@@ -210,23 +224,32 @@ func _physics_process(delta: float) -> void:
 	var target := Vector3.ZERO if _skid == Skid.BRAKE else input_dir * speed
 
 	var change := movement.slow_down if target.is_zero_approx() else movement.speed_up
+	if not is_on_floor():
+		change = movement.air_steer
 	over_ground = over_ground.move_toward(target, change * delta)
 	velocity.x = over_ground.x
 	velocity.z = over_ground.z
 
+	_since_press = 0.0 if Input.is_action_just_pressed("jump") else _since_press + delta
 	if is_on_floor():
-		if _is_jumping:
-			_is_jumping = false
+		_is_jumping = false
+		_since_floor = 0.0
 		velocity.y = 0.0
-		if Input.is_action_just_pressed("jump"):
-			velocity.y = movement.jump_speed()
-			_is_jumping = true
 	else:
-		velocity.y -= movement.gravity * delta
+		_since_floor += delta
+	var jumped := _since_press <= JUMP_EARLY and _since_floor <= JUMP_LATE and not _is_jumping
+	if jumped:
+		velocity.y = movement.jump_speed()
+		_is_jumping = true
+		_jump_let_go = false
+		_since_press = INF
+	elif not is_on_floor():
+		_jump_let_go = _jump_let_go or not Input.is_action_pressed("jump")
+		var short := _is_jumping and _jump_let_go and velocity.y > 0.0
+		velocity.y -= (movement.let_go_gravity() if short else movement.gravity) * delta
 
 	var pre_xz := Vector2(global_position.x, global_position.z)
 	var intended := Vector2(velocity.x, velocity.z)
-	var jumped := velocity.y > 0.0 and _is_jumping and is_on_floor()
 	move_and_slide()
 
 	# A slab or a curb is a vertical riser that floor_max_angle can't climb; if we
@@ -257,7 +280,7 @@ func _physics_process(delta: float) -> void:
 		var quick := 2.0 if _skid == Skid.PUSH else 1.0
 		rotation.y = lerp_angle(rotation.y, desired_yaw, clampf(movement.turn_speed * quick * delta, 0.0, 1.0))
 
-	_update_animation(delta, jumped)
+	_update_animation(delta, jumped, not input_dir.is_zero_approx())
 	_update_cutaway(delta)
 
 ## Whether the player skids now (Skid), by where it steers and how it goes over the ground.
@@ -356,7 +379,7 @@ func _update_cutaway(delta: float) -> void:
 ## fall), then on into idle, walk or run.
 ## Walk and run play at the pace the player really moves, so the foot on the
 ## ground stays put (GameCharacter.cycle_distance).
-func _update_animation(delta: float, jumped: bool) -> void:
+func _update_animation(delta: float, jumped: bool, steers: bool) -> void:
 	if not _character:
 		return
 	if jumped:
@@ -373,12 +396,17 @@ func _update_animation(delta: float, jumped: bool) -> void:
 			_play(_clips.fall, 0.25)
 	else:
 		if _air_time >= AIR_GRACE:
-			_landing = true
-			_clip = ""            # from its start, even if a landing was still playing
-			var dropped := _floor_y - global_position.y
-			_play(_clips.hard_land if dropped >= hard_fall_height else _clips.land, 0.08)
+			_hard = _floor_y - global_position.y >= hard_fall_height
+			_landing = _hard or not steers
+			_land_time = 0.0
+			if _landing:
+				_clip = ""        # from its start, even if a landing was still playing
+				_play(_clips.hard_land if _hard else _clips.land, 0.08)
 		_air_time = 0.0
 		_floor_y = global_position.y
+		_land_time += delta
+		if steers and (not _hard or _land_time >= HARD_LAND_TIME):
+			_landing = false
 		if not _landing:
 			if _skid != Skid.NONE:
 				_play(_clips.stop, 0.1)
