@@ -43,6 +43,9 @@ Switch with the keys, or in the **Mode** menu.
 | Copy the block or object you look at | Hold Tab |
 | Turn the block | R |
 | Choose which way is up | Hold R, then the arrow keys |
+| Start or stop flying | Double-tap Space (gamepad: A) |
+| Up / down, while flying | Hold Space / C (gamepad: A / B) |
+| Faster, while flying | Hold Shift |
 | Free the mouse for the menus | Esc |
 
 **God**
