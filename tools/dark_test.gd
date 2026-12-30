@@ -45,6 +45,14 @@ func _run() -> void:
 		last = light
 	_expect(falls and last == 0.0, "less the further down, and none at the bottom")
 	_expect(_light(0, -40, 0) == 0.0 and _light(0, -300, 0) == 0.0, "none in the rock")
+	_world.new_map(48)
+	_world.edit("a hole", {Vector3i(3, -50, 3): Vector3i.ZERO})
+	var holes := 0                                    # the rock's chunks once shared one array, and all had it
+	for ck: Vector3i in _world.get_chunk_keys():
+		if ck.y < -1:
+			holes += _world.get_chunk_data(ck).shapes.count(ShapeRegistry.AIR)
+	_expect(holes == 1, "one block dug deep down is one hole (%d)" % holes)
+	_world.new_map(24)
 	var whole := {}                                    # a chunk that is all dug has no blocks, and is not rock
 	for x in range(-16, 0):
 		for y in range(-48, -32):

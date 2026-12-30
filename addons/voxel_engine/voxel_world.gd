@@ -207,9 +207,9 @@ func fill_under() -> void:
 					if cy * size + size - 1 > USUAL and cy >= 0:
 						continue
 					chunk = ChunkData.new()
-					if whole and cy * size + size - 1 < from_ck * size:      # packed arrays are copied when written to
-						chunk.shapes = rock.shapes
-						chunk.mats = rock.mats
+					if whole and cy * size + size - 1 < from_ck * size:
+						chunk.shapes = rock.shapes.duplicate()        # its own: = would share one, and what
+						chunk.mats = rock.mats.duplicate()            # is dug in one chunk be dug in all
 						_chunks[ck] = chunk
 						continue
 				for x in size:
