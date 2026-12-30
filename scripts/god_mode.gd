@@ -102,14 +102,10 @@ func _apply_slice() -> void:
 	# hard slice (not the in-game translucent cutaway): plan view for editing,
 	# discard-based so it runs in the fast opaque pipeline
 	MaterialRegistry.set_translucent_pipeline(false)
-	RenderingServer.global_shader_parameter_set("voxel_cut_soft", 0.0)
 	if _slice_floor > Floors.MAX_FLOOR:
-		RenderingServer.global_shader_parameter_set("voxel_cutaway", 0.0)
-		RenderingServer.global_shader_parameter_set("voxel_cut_height", 100000.0)
+		Cutaway.none()
 	else:
-		RenderingServer.global_shader_parameter_set("voxel_cutaway", 1.0)
-		RenderingServer.global_shader_parameter_set("voxel_cut_height", float(Floors.top_of(_slice_floor)))
-		RenderingServer.global_shader_parameter_set("voxel_cut_radius", 1e6)
+		Cutaway.cut(1.0, float(Floors.top_of(_slice_floor)), 1e6, false, Vector3.ZERO, 0.0)
 	if _floor_label:
 		_floor_label.text = "All" if _slice_floor > Floors.MAX_FLOOR else str(_slice_floor)
 

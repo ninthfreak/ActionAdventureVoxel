@@ -21,9 +21,18 @@ signal blocks_changed
 ## Fired when a mark is put, named or taken away.
 signal marks_changed
 
+## Fired when an object is put or taken away.
+signal objects_changed
+
 ## Numbered spots to talk about (scripts/marks.gd): number -> {at: Vector3i, name, by}, "by"
 ## being "" for the owner's and "Claude" for Claude's. Saved with the map; not undone.
 var marks := {}
+
+## What stands in the world and is not a block (ObjectRegistry): the cell of its lowest corner
+## (least x, y and z) -> {id: its name, turn: 0 to 3}. No two share a cell, nor a block and an
+## object. Saved with the map; changed by edit().
+var objects := {}
+var _object_cells := {}                              ## each cell one is in -> where that is in `objects`
 
 ## What Undo and Redo go through (Godot's UndoRedo): the edits made in Build and God
 ## mode (edit, regenerate). New and Open start it afresh, and it keeps the last 500.
@@ -47,6 +56,7 @@ func _ready() -> void:
 		_save_to(SAVE_PATH)
 	else:
 		_deepen()
+		_take_objects(VoxelSave.last_meta["objects"])
 		_take_marks(VoxelSave.last_meta["marks"])
 	current_path = SAVE_PATH
 	map_changed.emit(display_name())
@@ -84,6 +94,7 @@ func new_map(half_extent: int = 24) -> void:
 			set_block_no_rebuild(x, -1, z, grass)
 	fill_under()
 	rebuild_all()
+	_take_objects({})
 	_take_marks({})
 	current_path = ""
 	map_changed.emit(display_name())
@@ -100,6 +111,7 @@ func load_map(path: String) -> Error:
 	clear_world()
 	VoxelSave.put_in(self, save_data)
 	_deepen()
+	_take_objects(VoxelSave.last_meta["objects"])
 	_take_marks(VoxelSave.last_meta["marks"])
 	current_path = path
 	map_changed.emit(display_name())
@@ -122,6 +134,7 @@ func _save_to(path: String) -> void:
 		"gen_version": MapGenerator.GEN_VERSION,
 		"params_hash": _get_params().hash_value(),
 		"marks": marks,
+		"objects": objects,
 		"depth": Floors.LOWEST_Y,
 	})
 
@@ -247,11 +260,43 @@ func toggle_mark(at: Vector3i) -> void:
 			return
 	add_mark(at)
 
+# --- Objects ------------------------------------------------------------------
+
+func _take_objects(now: Dictionary) -> void:
+	objects = now
+	_object_cells = {}
+	for at: Vector3i in objects:
+		for cell in ObjectRegistry.cells_of(at, objects[at]):
+			_object_cells[cell] = at
+	objects_changed.emit()
+
+## Where the object in this cell is in `objects`, or null.
+func object_at(cell: Vector3i) -> Variant:
+	return _object_cells.get(cell)
+
+## Whether there is nothing where an object would be.
+func has_room(at: Vector3i, object: Dictionary) -> bool:
+	return ObjectRegistry.cells_of(at, object).all(func(cell: Vector3i) -> bool:
+		return object_at(cell) == null and cell.y >= Floors.LOWEST_Y and get_block(cell.x, cell.y, cell.z) == Blocks.AIR)
+
+func remove_object(step_name: String, at: Vector3i) -> void:
+	edit(step_name, {}, {at: {}})
+
 # --- Edits that Undo takes back -----------------------------------------------
 
 ## Change blocks as one step of the history. `cells`: where -> what, a
-## Vector3i(shape, material, rot).
-func edit(step_name: String, cells: Dictionary) -> void:
+## Vector3i(shape, material, rot). Anything put in a cell of an object, air too, takes the
+## object away. `new_objects`: where -> an object as in `objects`, or {} to take one away.
+func edit(step_name: String, cells: Dictionary, new_objects: Dictionary = {}) -> void:
+	var objects_after := objects.duplicate()
+	if objects:
+		for at: Vector3i in cells:
+			if _object_cells.has(at):
+				objects_after.erase(_object_cells[at])
+	for at: Vector3i in new_objects:
+		objects_after.erase(at)
+		if new_objects[at]:
+			objects_after[at] = new_objects[at]
 	var before := {}
 	var after := {}
 	for at: Vector3i in cells:
@@ -260,11 +305,14 @@ func edit(step_name: String, cells: Dictionary) -> void:
 		if was != cells[at]:
 			before[at] = was
 			after[at] = cells[at]
-	if after.is_empty():
+	if after.is_empty() and objects_after == objects:
 		return
 	history.create_action(step_name)
 	history.add_do_method(_put_cells.bind(after))
 	history.add_undo_method(_put_cells.bind(before))
+	if objects_after != objects:
+		history.add_do_method(_take_objects.bind(objects_after))
+		history.add_undo_method(_take_objects.bind(objects))
 	history.commit_action()
 
 func _put_cells(cells: Dictionary) -> void:
@@ -299,15 +347,17 @@ func regenerate(world_seed: int) -> void:
 	clear_world()
 	MapGenerator.generate(self, params)
 	history.create_action("Regenerate World")
-	history.add_do_method(_put_world.bind(_chunks, world_seed))
-	history.add_undo_method(_put_world.bind(old_chunks, old_seed))
+	history.add_do_method(_put_world.bind(_chunks, world_seed, {}))
+	history.add_undo_method(_put_world.bind(old_chunks, old_seed, objects))
+	_take_objects({})
 	history.commit_action(false)                     # done already
 
-func _put_world(chunks: Dictionary, world_seed: int) -> void:
+func _put_world(chunks: Dictionary, world_seed: int, its_objects: Dictionary) -> void:
 	_get_params().world_seed = world_seed            # a save says which seed made it
 	clear_world()
 	_chunks = chunks
 	rebuild_all()
+	_take_objects(its_objects)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:

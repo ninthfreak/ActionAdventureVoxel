@@ -118,7 +118,11 @@ func _map_info() -> String:
 		_list_marks()])
 
 func _list_blocks() -> String:
-	return "Shapes: %s\nMaterials: %s (water, and what else can be walked through: %s)" % [", ".join(MapEdit._shapes()),
+	var objects := ObjectRegistry.names().map(func(id: String) -> String:
+		var size := ObjectRegistry.size_of(id, 2)
+		return "%s (%d x %d x %d: x, y, z, facing south)" % [id, size.x, size.y, size.z])
+	return "Shapes: %s\nObjects, for the step object: %s\nMaterials: %s (water, and what else can be walked through: %s)" % [", ".join(MapEdit._shapes()),
+		", ".join(objects) if objects else "none yet",
 		", ".join(MapEdit._materials()), ", ".join(range(1, MaterialRegistry.count()).filter(
 			func(id: int) -> bool: return not MaterialRegistry.collides(id)).map(MaterialRegistry.get_name_of))]
 
@@ -158,6 +162,12 @@ func _read_blocks(args: Dictionary) -> Dictionary:
 	for what: Vector3i in signs:
 		legend.append("%s %s %s%s" % [signs[what], MaterialRegistry.get_name_of(what.y), ShapeRegistry.get_name_of(what.x),
 			"" if ShapeRegistry.is_full_cube(what.x) else " rot %d" % what.z])
+	for at: Vector3i in _world.objects:
+		var object: Dictionary = _world.objects[at]
+		var its := ObjectRegistry.cells_of(at, object)
+		if its.any(box.has):
+			legend.append("object %s, in %s to %s (shown as air), faces %s" % [object["id"], _text(its[0]), _text(its[-1]),
+				ObjectRegistry.FACES[object["turn"]]])
 	return _good("Each row is a z (the number before it), north at the top; its letters are x %d to %d.\n%s\n\n%s" % [
 		box.position.x, last.x, "\n".join(legend), "\n".join(layers)])
 
@@ -238,12 +248,11 @@ func _picture(args: Dictionary) -> Dictionary:
 ## mode hides now.
 func _slice(above: float) -> void:
 	MaterialRegistry.set_translucent_pipeline(false)
-	var set_to := RenderingServer.global_shader_parameter_set
-	set_to.call("voxel_cutaway", 0.0 if above == INF else 1.0)
-	set_to.call("voxel_cut_height", 100000.0 if above == INF else above + 1.0)
-	set_to.call("voxel_cut_radius", 1e6)
-	set_to.call("voxel_cut_soft", 0.0)
-	set_to.call("voxel_dark", 0.0)
+	if above == INF:
+		Cutaway.none()
+	else:
+		Cutaway.cut(1.0, above + 1.0, 1e6, false, Vector3.ZERO, 0.0)
+	RenderingServer.global_shader_parameter_set("voxel_dark", 0.0)
 
 ## Back to what the mode hides. In Explore and Build the player sets it every frame.
 func _unslice() -> void:
@@ -259,6 +268,7 @@ func _edit_map(args: Dictionary) -> Dictionary:
 	var edit := MapEdit.new(_world)
 	var done := edit.run(args["steps"])
 	var cells := edit.cells
+	var objects := edit.objects
 	var error := edit.error
 	edit.free()
 	if not done:
@@ -272,21 +282,34 @@ func _edit_map(args: Dictionary) -> Dictionary:
 			changed += 1
 			low = low.min(at)
 			high = high.max(at)
-	if changed == 0:
-		return _good("Nothing to change: the map was like that already.")
+	var before: Dictionary = _world.objects
 	var step_name: String = str(args.get("name", "")).left(40)
-	_world.edit(MINE + (step_name if step_name else "Edit"), cells)
+	_world.edit(MINE + (step_name if step_name else "Edit"), cells, objects)
+	var gone := before.keys().filter(func(at: Vector3i) -> bool: return not _world.objects.has(at)).size()
+	if changed == 0 and objects.is_empty() and gone == 0:
+		return _good("Nothing to change: the map was like that already.")
 	var freed := _free_player()
-	return _good("Changed %d blocks, between %s and %s. It is one step for undo_edit, and for Ctrl+Z in the game. Not saved: that is up to the person (Ctrl+S).%s" % [
-		changed, _text(low), _text(high), " The player was inside it, and was put on top." if freed else ""])
+	var what := "Changed %d blocks, between %s and %s." % [changed, _text(low), _text(high)] if changed else "Changed no blocks."
+	if objects:
+		what += " Put %d objects." % objects.size()
+	if gone:
+		what += " %d objects that stood there are gone." % gone
+	return _good("%s It is one step for undo_edit, and for Ctrl+Z in the game. Not saved: that is up to the person (Ctrl+S).%s" % [
+		what, " The player was inside it, and was put on top." if freed else ""])
 
 ## Put the player on top if there is a block where it stands now.
 func _free_player() -> bool:
 	var feet: Vector3 = _player.global_position + Vector3.UP * (_player._feet_height() + 0.1)
 	var at := Orientations.cell_at(feet)
-	if not Blocks.is_solid(_world.get_block(at.x, at.y, at.z)) and not Blocks.is_solid(_world.get_block(at.x, at.y + 1, at.z)):
+	var in_object: Variant = null
+	for cell: Vector3i in [at, at + Vector3i.UP]:
+		if _world.object_at(cell) != null and PlacedObjects.collision_of(_world.objects[_world.object_at(cell)]["id"])[1]:
+			in_object = _world.object_at(cell)
+	if in_object == null and not Blocks.is_solid(_world.get_block(at.x, at.y, at.z)) and not Blocks.is_solid(_world.get_block(at.x, at.y + 1, at.z)):
 		return false
 	var top: int = _world.surface_y(at.x, at.z, MapEdit.HIGHEST, MapEdit.LOWEST)
+	if in_object != null:
+		top = maxi(top, in_object.y + ObjectRegistry.size_of(_world.objects[in_object]["id"]).y - 1)
 	_player._put_feet(Vector3(feet.x, top + 1.02, feet.z))
 	_player.reset_physics_interpolation()
 	return true

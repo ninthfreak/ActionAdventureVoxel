@@ -8,6 +8,8 @@ extends Node
 ## R taps spin the pending block 90°; holding R opens an orientation picker
 ## covering all 24 orientations: Up/Down arrows choose which way the block's
 ## top faces, Left/Right spin it, release R to confirm.
+## The selector has objects too (ObjectRegistry). One stands upright, so R only turns it; and
+## against a wall it turns its back to that. Where there is no room its ghost is dark.
 
 enum Tool { PLACE, DELETE }
 
@@ -20,6 +22,8 @@ var active := false
 var aim_from_center := false
 var tool: int = Tool.PLACE
 var selected := Blocks.AIR
+var selected_object := ""                            ## placed instead of the block, if there is one
+var object_turn := 0
 var cursor_rot := 0
 
 var _world: Node
@@ -29,6 +33,9 @@ var _sfx: BlockSfx
 
 var _ghost: MultiMeshInstance3D                      ## of one block, as a block's material rides on a MultiMesh
 var _outline: MeshInstance3D
+var _object_ghost: Node3D
+var _object_fits := false
+var _ghost_look := StandardMaterial3D.new()          ## of an object with no room: dark, whatever its colors
 
 # hold-R orientation picker (all 24 orientations)
 var _rotate_held := false
@@ -53,12 +60,14 @@ var _copy_labels: Array[Label] = []
 var _copy_choice := 2
 var _copy_block := Blocks.AIR
 var _copy_rot := 0
-const COPY_OPTIONS := ["Copy Block", "Copy Orientation", "Copy Block + Orientation"]
+var _copy_object := ""
+const COPY_OPTIONS := ["Copy It", "Copy Orientation", "Copy Both"]
 
 signal editor_toggled(is_active: bool)
 signal block_selected(block: Vector2i)
 signal tool_changed(tool: int)
 signal selector_requested
+signal fits_changed                                   ## whether the object has room where it is aimed
 
 func _ready() -> void:
 	_world = get_node(voxel_world_path)
@@ -87,6 +96,10 @@ func _ready() -> void:
 	_outline.mesh = _build_outline_mesh()
 	get_tree().root.add_child.call_deferred(_outline)
 
+	_ghost_look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_ghost_look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_ghost_look.albedo_color = Color(0.0, 0.0, 0.0, 0.6)
+
 	_build_picker_ui()
 	_build_copy_ui()
 	_refresh_ghost_mesh()
@@ -100,6 +113,8 @@ func set_active(v: bool) -> void:
 			_ghost.visible = false
 		if _outline:
 			_outline.visible = false
+		if _object_ghost:
+			_object_ghost.visible = false
 		_close_picker()
 		_close_copy()
 	editor_toggled.emit(active)
@@ -107,8 +122,27 @@ func set_active(v: bool) -> void:
 func set_camera(cam: Camera3D) -> void:
 	_camera = cam
 
+func select_object(object: String) -> void:
+	selected_object = object
+	if _object_ghost:
+		_object_ghost.queue_free()
+	_object_ghost = ObjectRegistry.make(object)
+	_object_ghost.visible = false
+	_object_ghost.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	for found: Array in ObjectRegistry.meshes(_object_ghost):
+		found[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		found[0].transparency = 0.35
+	add_child(_object_ghost)
+	_object_fits = true
+	set_tool(Tool.PLACE)
+	block_selected.emit(selected)
+
 func select_block(block: Vector2i) -> void:
 	selected = block
+	selected_object = ""
+	if _object_ghost:
+		_object_ghost.queue_free()
+		_object_ghost = null
 	set_tool(Tool.PLACE)
 	_refresh_ghost_mesh()
 	block_selected.emit(block)
@@ -135,7 +169,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_close_picker()
 		elif _rotate_held:
 			# short tap: next spin around the current up axis
-			_set_rot(Orientations.make(Orientations.up_index(cursor_rot), Orientations.spin(cursor_rot) + 1))
+			if _is_placing_object():
+				object_turn = (object_turn + 1) % 4
+			else:
+				_set_rot(Orientations.make(Orientations.up_index(cursor_rot), Orientations.spin(cursor_rot) + 1))
 		_rotate_held = false
 		get_viewport().set_input_as_handled()
 		return
@@ -216,7 +253,7 @@ func _process(delta: float) -> void:
 	if not active:
 		return
 
-	if _rotate_held and not _picker_open:
+	if _rotate_held and not _picker_open and not _is_placing_object():
 		_rotate_hold_time += delta
 		if _rotate_hold_time >= HOLD_THRESHOLD:
 			_open_picker()
@@ -227,7 +264,14 @@ func _process(delta: float) -> void:
 			_try_open_copy()
 
 	var result := _raycast_cursor()
-	if tool == Tool.PLACE:
+	if _object_ghost:
+		_object_ghost.visible = false
+	if _is_placing_object():
+		_ghost.visible = false
+		_outline.visible = false
+		if not result.is_empty():
+			_show_object_ghost(result)
+	elif tool == Tool.PLACE:
 		_outline.visible = false
 		if result.is_empty():
 			_ghost.visible = false
@@ -241,10 +285,16 @@ func _process(delta: float) -> void:
 			_outline.visible = false
 			return
 		var pos := _get_remove_position(result)
-		if _world.get_block(pos.x, pos.y, pos.z) == Blocks.AIR:
+		var object: Variant = _world.object_at(pos)
+		if object == null and _world.get_block(pos.x, pos.y, pos.z) == Blocks.AIR:
 			_outline.visible = false
 			return
 		_outline.position = Vector3(pos)
+		_outline.scale = Vector3.ONE
+		if object != null:                            # around all of it
+			var size := ObjectRegistry.size_of(_world.objects[object]["id"], _world.objects[object]["turn"])
+			_outline.scale = Vector3(size)
+			_outline.position = Vector3(object) + Vector3(size.x - 1, 0, size.z - 1) * 0.5
 		_outline.visible = true
 
 # --- editing -------------------------------------------------------------
@@ -253,7 +303,15 @@ func _place_block() -> void:
 	var result := _raycast_cursor()
 	if result.is_empty():
 		return
+	if _is_placing_object():
+		var wanted := _object_place(result)
+		if _object_has_room(wanted[0], wanted[1]):
+			_world.edit("Place %s" % ObjectRegistry.label(selected_object), {}, {wanted[0]: {"id": selected_object, "turn": wanted[1]}})
+			_sfx.play_place(ObjectRegistry.transform_of(selected_object, wanted[0], wanted[1]).origin + BLOCK_MIDDLE)
+		return
 	var pos := _get_place_position(result)
+	if _world.object_at(pos) != null:
+		return
 	_world.edit("Place Block", {pos: Vector3i(selected.x, selected.y, cursor_rot)})
 	_sfx.play_place(Vector3(pos) + BLOCK_MIDDLE)
 
@@ -262,9 +320,59 @@ func _delete_block() -> void:
 	if result.is_empty():
 		return
 	var pos := _get_remove_position(result)
-	if _world.get_block(pos.x, pos.y, pos.z) != Blocks.AIR:
+	var object: Variant = _world.object_at(pos)
+	if object != null:
+		_world.remove_object("Delete %s" % ObjectRegistry.label(_world.objects[object]["id"]), object)
+		_sfx.play_break(Vector3(pos) + BLOCK_MIDDLE)
+	elif _world.get_block(pos.x, pos.y, pos.z) != Blocks.AIR:
 		_world.edit("Delete Block", {pos: Vector3i.ZERO})
 		_sfx.play_break(Vector3(pos) + BLOCK_MIDDLE)
+
+func _is_placing_object() -> bool:
+	return tool == Tool.PLACE and selected_object != ""
+
+## [the cell of its lowest corner, its turn] for the object where the view points: standing in
+## the middle of what is pointed at, or with its back against a wall.
+func _object_place(result: Dictionary) -> Array:
+	var at := _get_place_position(result)
+	var out := at - _get_remove_position(result)      # away from the face that was hit
+	var turn := object_turn
+	if out.y == 0:
+		turn = {Vector3i.FORWARD: 0, Vector3i.LEFT: 1, Vector3i.BACK: 2, Vector3i.RIGHT: 3}[out]
+	var size := ObjectRegistry.size_of(selected_object, turn)
+	for axis: int in [0, 2]:
+		if out[axis] == 0:
+			at[axis] -= (size[axis] - 1) / 2
+		elif out[axis] < 0:
+			at[axis] -= size[axis] - 1
+	if out.y < 0:
+		at.y -= size.y - 1
+	return [at, turn]
+
+## Room in the world, and the player not in the way.
+func _object_has_room(at: Vector3i, turn: int) -> bool:
+	if not _world.has_room(at, {"id": selected_object, "turn": turn}):
+		return false
+	var player: Node3D = _mode_manager._player if _mode_manager else null
+	if not player or not PlacedObjects.collision_of(selected_object)[1]:
+		return true
+	var feet: Vector3 = player.global_position + Vector3.UP * player._feet_height()
+	return not AABB(Vector3(at) - Vector3(0.5, 0.0, 0.5), Vector3(ObjectRegistry.size_of(selected_object, turn))).intersects(
+		AABB(feet - Vector3(0.35, 0.0, 0.35), Vector3(0.7, 1.7, 0.7)))
+
+func _show_object_ghost(result: Dictionary) -> void:
+	var wanted := _object_place(result)
+	_object_ghost.transform = ObjectRegistry.transform_of(selected_object, wanted[0], wanted[1])
+	_object_ghost.visible = true
+	var fits := _object_has_room(wanted[0], wanted[1])
+	for found: Array in ObjectRegistry.meshes(_object_ghost):
+		found[0].material_override = null if fits else _ghost_look
+	if fits != _object_fits:
+		_object_fits = fits
+		fits_changed.emit()
+
+func object_fits() -> bool:
+	return _object_fits
 
 func _raycast_cursor() -> Dictionary:
 	if not _camera:
@@ -274,7 +382,8 @@ func _raycast_cursor() -> Dictionary:
 	var origin := _camera.project_ray_origin(screen)
 	var direction := _camera.project_ray_normal(screen)
 	var space := _camera.get_world_3d().direct_space_state
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 200.0, 1)   # the blocks, not people
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 200.0,
+		1 | PlacedObjects.LARGE | PlacedObjects.SMALL)   # not people
 	var result := space.intersect_ray(query)
 	if not result.is_empty():
 		result["dir"] = direction
@@ -289,7 +398,7 @@ func _get_remove_position(result: Dictionary) -> Vector3i:
 	var dir: Vector3 = result.get("dir", -n)
 	var inside := hit + dir * 0.02 - n * 0.03
 	var cell := Orientations.cell_at(inside)
-	if _world.get_block(cell.x, cell.y, cell.z) != Blocks.AIR:
+	if _world.get_block(cell.x, cell.y, cell.z) != Blocks.AIR or _world.object_at(cell) != null:
 		return cell
 	# grazing hit fell just outside — fall back to the half-normal step
 	return Orientations.cell_at(hit - n * 0.5)
@@ -357,19 +466,27 @@ func _try_open_copy() -> void:
 		return
 	var pos := _get_remove_position(result)
 	var block: Vector2i = _world.get_block(pos.x, pos.y, pos.z)
-	if block == Blocks.AIR:
+	var object: Variant = _world.object_at(pos)
+	if object == null and block == Blocks.AIR:
 		return
+	_copy_object = _world.objects[object]["id"] if object != null else ""
 	_copy_block = block
-	_copy_rot = _world.get_rot(pos.x, pos.y, pos.z)
+	_copy_rot = _world.objects[object]["turn"] if object != null else _world.get_rot(pos.x, pos.y, pos.z)
 	_copy_choice = 2  # block + orientation is the common case
 	_copy_open = true
-	_copy_title.text = Blocks.label(block)
+	_copy_title.text = ObjectRegistry.label(_copy_object) if _copy_object else Blocks.label(block)
 	_update_copy_labels()
 	_copy_layer.visible = true
 	if _mode_manager:
 		_mode_manager.set_frozen(true)  # arrows navigate the menu
 
 func _apply_copy() -> void:
+	if _copy_object:
+		if _copy_choice != 0:
+			object_turn = _copy_rot
+		if _copy_choice != 1:
+			select_object(_copy_object)
+		return
 	match _copy_choice:
 		0:
 			select_block(_copy_block)

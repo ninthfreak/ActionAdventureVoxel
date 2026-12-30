@@ -91,12 +91,17 @@ way a ramp or stairs-4 goes up ("rot", 0 to 23, for any other turning; read_bloc
     frame every so many blocks (0: none). "floor": a material for the floor. To branch off an
     older tunnel, begin the path at a point in its middle, at the same y.
 {"do": "cave", "center": [x,y,z], "size": [30,12,24]}  an uneven hollow. center is the middle of its floor.
+{"do": "object", "object": "telephone", "at": [x,y,z], "faces": "south"}  stands something that is not a
+    block, on the block under it; list_blocks names them and their sizes. at is the middle of
+    its floor. All its cells have to be air. A lamp or anything else that hangs on a wall faces
+    away from it. Whatever is put in an object's cells later, air too, takes it away: to remove
+    one, "cells" with "material": "air" on one of them.
 {"do": "trees", "at": [[x,z], ...], "kind": "oak"}  oak or birch, on the ground there.
 """
 
 TOOLS = [
     ("map_info", "The open map: its name and extent, where the player is, and the marks. Start here.", schema()),
-    ("list_blocks", "The names of all block shapes and materials.", schema()),
+    ("list_blocks", "The names of all block shapes, materials and objects.", schema()),
     ("picture", "A picture of the map as it is now, marks included. The best way to check a place or your work.",
      schema(["at"], at=spot("What is in the middle"),
             **{"from": say("string", "Where it is seen from: above is a plan, the others look down at a slant",

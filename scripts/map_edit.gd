@@ -10,9 +10,12 @@ const MOST_CELLS := 300000
 const REACH := 512
 const LOWEST := Floors.LOWEST_Y
 const HIGHEST := 100
+## In `cells`, where a new object is: air, until a later step puts something else there.
+const TAKEN := Vector3i(0, 0, -1)
 const SIDES: Array[String] = ["east", "north", "west", "south"]   # the turns 0 to 3 of a ramp
 
 var cells := {}                                       ## where -> Vector3i(shape, material, rot)
+var objects := {}                                     ## the new ones: as VoxelWorld.objects
 var error := ""                                       ## what was wrong, if something was
 var _world: Node
 var _turn := 0                                        # what is put is turned so, about (0, 0),
@@ -38,7 +41,16 @@ func run(steps: Array) -> bool:
 			return false
 		for at: Vector3i in cells:                       # the next step may look above this one
 			_top = maxi(_top, at.y)
+	for at: Vector3i in objects.keys():
+		if not _is_whole(at):                            # a later step built over it
+			objects.erase(at)
+	for at: Vector3i in cells:
+		if cells[at] == TAKEN:
+			cells[at] = Vector3i.ZERO
 	return true
+
+func _is_whole(at: Vector3i) -> bool:
+	return ObjectRegistry.cells_of(at, objects[at]).all(func(cell: Vector3i) -> bool: return cells.get(cell) == TAKEN)
 
 func _step(step: Dictionary) -> void:
 	match step.get("do", ""):
@@ -54,7 +66,8 @@ func _step(step: Dictionary) -> void:
 		"tunnel": _do_tunnel(step)
 		"cave": _do_cave(step)
 		"trees": _do_trees(step)
-		_: error = "is no kind of step: use box, cells, wall, cylinder, replace, copy, ground, hill, house, trees, tunnel or cave"
+		"object": _do_object(step)
+		_: error = "is no kind of step: use box, cells, wall, cylinder, replace, copy, ground, hill, house, trees, tunnel, cave or object"
 
 # --- What the generator asks of a world ---------------------------------------
 
@@ -63,7 +76,7 @@ func get_block(x: int, y: int, z: int) -> Vector2i:
 	return Vector2i(found.x, found.y)
 
 func set_block_no_rebuild(x: int, y: int, z: int, block: Vector2i, rot: int = 0) -> void:
-	var now := rot if ShapeRegistry.is_full_cube(block.x) or block == Blocks.AIR else turned(rot, _turn)
+	var now := 0 if block == Blocks.AIR else rot if ShapeRegistry.is_full_cube(block.x) else turned(rot, _turn)
 	cells[_placed(Vector3i(x, y, z))] = Vector3i(block.x, block.y, now)
 
 func _placed(at: Vector3i) -> Vector3i:
@@ -184,10 +197,20 @@ func _do_copy(step: Dictionary) -> void:
 				var found := _at(box.position + Vector3i(x, y, z))
 				if found.x != ShapeRegistry.AIR or step.get("with_air", false):
 					taken[Vector3i(x, y, z)] = found
+	var also := {}                                      # the objects that are in it whole
+	for list: Dictionary in [_world.objects, objects]:
+		for at: Vector3i in list:
+			if ObjectRegistry.cells_of(at, list[at]).all(func(cell: Vector3i) -> bool:
+					return box.has(cell) and (cells.get(cell) == TAKEN if list == objects else not cells.has(cell))):
+				also[at] = list[at]
 	_place_at(box.size, to, turns)
 	for at: Vector3i in taken:
 		var put: Vector3i = taken[at]
 		set_block_no_rebuild(at.x, at.y, at.z, Vector2i(put.x, put.y), put.z)
+	for at: Vector3i in also:
+		var object := {"id": also[at]["id"], "turn": (also[at]["turn"] + turns) % 4}
+		var far := at + ObjectRegistry.size_of(also[at]["id"], also[at]["turn"]) - Vector3i.ONE
+		_stand(_placed(at - box.position).min(_placed(far - box.position)), object)
 	_place_at(Vector3i.ONE, Vector3i.ZERO, 0)
 
 ## From here on, what is put at (0, 0, 0) and up is turned, with its lowest corner at `to`.
@@ -250,7 +273,8 @@ func _do_hill(step: Dictionary) -> void:
 func _column(x: int, z: int, y: int, top: int, under: int) -> void:
 	var cube := ShapeRegistry.get_id("cube")
 	for above in range(y + 1, _top + 1):
-		if _at(Vector3i(x, above, z)).x != ShapeRegistry.AIR:
+		var at := Vector3i(x, above, z)
+		if _at(at).x != ShapeRegistry.AIR or cells.get(at) == TAKEN or _world.object_at(at) != null:
 			cells[Vector3i(x, above, z)] = Vector3i.ZERO
 	cells[Vector3i(x, y, z)] = Vector3i(cube, top, 0)
 	var solid := y - 4                                 # nothing below: a crust 4 thick
@@ -294,6 +318,35 @@ func _do_house(step: Dictionary) -> void:
 	maker.p = MapGenParams.new()
 	maker._place_building(self, 0, 0, size.x, size.z, floors, style)
 	_place_at(Vector3i.ONE, Vector3i.ZERO, 0)
+
+## Something that is not a block, stood in the middle of `at`.
+func _do_object(step: Dictionary) -> void:
+	var at := _spot(step.get("at"), "at")
+	var id := str(step.get("object", ""))
+	var turn := ObjectRegistry.FACES.find(str(step.get("faces", "south")))
+	if not error and not ObjectRegistry.has(id):
+		error = "needs an object there is: %s" % (", ".join(ObjectRegistry.names()) if ObjectRegistry.names() else "there are none yet")
+	if not error and turn < 0:
+		error = "faces north, west, south or east, not %s" % step.get("faces")
+	if error:
+		return
+	var size := ObjectRegistry.size_of(id, turn)
+	_stand(at - Vector3i((size.x - 1) / 2, 0, (size.z - 1) / 2), {"id": id, "turn": turn})
+
+func _stand(at: Vector3i, object: Dictionary) -> void:
+	var its := ObjectRegistry.cells_of(at, object)
+	for cell in its:
+		var there: Variant = _world.object_at(cell)
+		var stays: bool = there != null and ObjectRegistry.cells_of(there, _world.objects[there]).all(
+			func(each: Vector3i) -> bool: return not cells.has(each))
+		if stays or cells.get(cell) == TAKEN or _at(cell).x != ShapeRegistry.AIR or cell.y < LOWEST:
+			error = "has no room for the %s, which is %d x %d x %d (x, y, z) there: %s is taken" % [object["id"],
+				ObjectRegistry.size_of(object["id"], object["turn"]).x, ObjectRegistry.size_of(object["id"], object["turn"]).y,
+				ObjectRegistry.size_of(object["id"], object["turn"]).z, cell]
+			return
+	for cell in its:
+		cells[cell] = TAKEN
+	objects[at] = object
 
 ## A way dug along a path of points, each where the feet are in the middle of it. Between two
 ## points it goes straight north, south, east or west, with stairs where it goes up or down,
@@ -511,6 +564,9 @@ class AABB3i:
 		position = a.min(b)
 		end = a.max(b) + Vector3i.ONE
 		size = end - position
+
+	func has(at: Vector3i) -> bool:
+		return at.clamp(position, end - Vector3i.ONE) == at
 
 	func volume() -> int:
 		return size.x * size.y * size.z

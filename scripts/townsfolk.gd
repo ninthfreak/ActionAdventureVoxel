@@ -21,6 +21,7 @@ var _walkable: Walkable
 func _ready() -> void:
 	if count <= 0:
 		return
+	add_to_group("cut_away")
 	_walkable = get_node(walkable_path)
 	_walkable.ready_to_walk.connect(_on_walkable)
 
@@ -44,11 +45,17 @@ func _on_walkable() -> void:
 		add_child(who)
 		who.put(at)
 	for who in people:
-		if _can_reach(who.global_position) and not who.is_walled_in():
+		if _can_reach(who.global_position) and not who.is_walled_in() \
+				and not _walkable.is_in_object(who.global_position + Vector3.UP * 0.5):
 			continue
 		var at := _place(middle, roam)
 		if at != Vector3.INF:
 			who.put(at)
+
+## Somebody above what is cut away is not in view (Cutaway).
+func apply_cut() -> void:
+	for who in people:
+		who.visible = not Cutaway.hides(who.global_position)
 
 ## A place to walk to, this far away at most, in town, on the ground and not on a roof nobody
 ## can get up to. Vector3.INF if a few tries find none.

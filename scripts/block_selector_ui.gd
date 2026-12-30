@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Tab in Build mode: the block picker, with the Delete tool at its top. Picking a shape
+## Tab in Build mode: the picker of blocks and objects, with the Delete tool at its top. Picking a shape
 ## or a material selects the block and switches to the Place tool.
 
 @export var editor_path: NodePath
@@ -19,6 +19,7 @@ func _ready() -> void:
 	_picker = BlockPicker.new()
 	_picker.visible = false
 	_picker.chosen.connect(_editor.select_block)
+	_picker.object_chosen.connect(_editor.select_object)
 	_picker.popup_hide.connect(_on_closed)
 	var delete := Button.new()
 	delete.text = "✖ Delete Tool"
@@ -28,6 +29,7 @@ func _ready() -> void:
 		_editor.set_tool(1)  # Tool.DELETE
 		_picker.hide())
 	_picker.add_action(delete)
+	_picker.add_objects()
 	add_child(_picker)
 
 func _open() -> void:
@@ -35,6 +37,7 @@ func _open() -> void:
 		_mode_manager.set_frozen(true)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_picker.block = _editor.selected
+	_picker.show_object(_editor.selected_object)
 	_picker.popup_centered()
 
 func _on_closed() -> void:

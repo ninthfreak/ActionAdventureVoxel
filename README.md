@@ -38,8 +38,8 @@ Switch with the keys, or in the **Mode** menu.
 | | |
 |---|---|
 | Place or remove a block | Left click |
-| Choose a block, or the Delete tool | Tab |
-| Copy the block you look at | Hold Tab |
+| Choose a block or an object, or the Delete tool | Tab |
+| Copy the block or object you look at | Hold Tab |
 | Turn the block | R |
 | Choose which way is up | Hold R, then the arrow keys |
 | Free the mouse for the menus | Esc |
@@ -75,6 +75,7 @@ After that:
 - Your marks are blue. Claude's are yellow and say "Claude".
 - God mode's **Marks** tool lists them: name one, fly to it, or take it away.
 - Ctrl+Z takes back what Claude did. Claude cannot save: Ctrl+S is yours.
+- It can stand objects there too: "Put a telephone on the table at mark 4".
 - The ground is solid stone down to y -128. Say "dig a mine entrance at mark 1", then "take it deeper and end in a T".
 
 How it works is in `docs/claude-map-editing.md`.

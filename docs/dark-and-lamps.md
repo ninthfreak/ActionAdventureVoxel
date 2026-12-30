@@ -30,6 +30,6 @@ Wanted from the editor, for an object that gives light (its SPEC.md 7.10 has not
 3. **A wall torch** is made in a space of 1 x 1 x 1 with its back on the back of the space, so that
    the game can hang it on a wall by turning it.
 
-Then in this repo, not begun: objects read from `objects/`, put down and taken away in Build mode
-with Undo, saved with the map, and a step for Claude. How many lamps with shadows can burn at
-once is to be measured on the owner's graphics card.
+Objects can be put in the world already (`objects.md`); their lights are to be read once the editor
+exports them. How many lamps with shadows can burn at once is to be measured on the owner's
+graphics card.

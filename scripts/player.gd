@@ -619,13 +619,10 @@ func _update_cutaway(delta: float) -> void:
 	# transparent pipeline costs real frame time — only pay it while an
 	# effect is actually visible
 	MaterialRegistry.set_translucent_pipeline(_cutaway > 0.001 and not hard)
-	RenderingServer.global_shader_parameter_set("voxel_cutaway", _cutaway)
 	RenderingServer.global_shader_parameter_set("voxel_water_reveal", _water_reveal)
 	# slice plane: keep the wall row at chest height, hide everything above.
 	# Snapped to the block grid so the cut lands exactly on block tops.
-	RenderingServer.global_shader_parameter_set("voxel_cut_height", floorf(global_position.y + 0.1) + 1.0)
-	RenderingServer.global_shader_parameter_set("voxel_cut_radius", cut_radius())
-	RenderingServer.global_shader_parameter_set("voxel_cut_soft", 0.0 if hard else 1.0)
+	Cutaway.cut(_cutaway, floorf(global_position.y + 0.1) + 1.0, cut_radius(), not hard, global_position, Cutaway.OVER)
 
 func cut_radius() -> float:
 	return 60.0 if _under > 0.0 else 10.0

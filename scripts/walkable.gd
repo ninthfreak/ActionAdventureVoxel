@@ -23,6 +23,9 @@ func _ready() -> void:
 	_world.blocks_changed.connect(func() -> void:
 		_changed = true
 		_wait = settle)
+	_world.objects_changed.connect(func() -> void:
+		_changed = true
+		_wait = settle)
 
 func _process(delta: float) -> void:
 	_wait -= delta
@@ -37,10 +40,10 @@ func _process(delta: float) -> void:
 				# a box's collision has no mesh of its own; another shape's is around its drawn mesh
 				var is_box := ShapeRegistry.get_collision(group[0]) is BoxShape3D
 				_faces[group[0]] = (BoxMesh.new() if is_box else ShapeRegistry.get_mesh(group[0])).get_faces()
-	_task = WorkerThreadPool.add_task(_gather.bind(chunks, _faces.duplicate()))
+	_task = WorkerThreadPool.add_task(_gather.bind(chunks, _faces.duplicate(), PlacedObjects.faces_in(_world.objects)))
 
 ## On another thread: every block's triangles, in the world.
-func _gather(chunks: Array, faces: Dictionary) -> void:
+func _gather(chunks: Array, faces: Dictionary, objects: Array) -> void:
 	var source := NavigationMeshSourceGeometryData3D.new()
 	for chunk: Array in chunks:
 		var at: Vector3 = chunk[0]
@@ -50,6 +53,8 @@ func _gather(chunks: Array, faces: Dictionary) -> void:
 			for i: int in group[2]:
 				source.add_faces(shape, Transform3D(turned.basis,
 					at + turned.origin + Vector3(i & 15, i >> 8, (i >> 4) & 15)))
+	for object: Array in objects:
+		source.add_faces(object[0], object[1])
 	_bake.call_deferred(source)
 
 func _bake(source: NavigationMeshSourceGeometryData3D) -> void:
@@ -68,6 +73,11 @@ func _use(mesh: NavigationMesh) -> void:
 	await NavigationServer3D.map_changed             # the map takes it at its next step
 	_busy = false
 	ready_to_walk.emit()
+
+## Whether this is in a cell of something large that stands about.
+func is_in_object(at: Vector3) -> bool:
+	var found: Variant = _world.object_at(Orientations.cell_at(at))
+	return found != null and PlacedObjects.collision_of(_world.objects[found]["id"])[1]
 
 func _finish_task() -> void:
 	if _task != -1:

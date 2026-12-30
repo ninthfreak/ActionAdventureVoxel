@@ -84,11 +84,8 @@ func set_frozen(frozen: bool) -> void:
 		_player.control_enabled = (mode != Mode.GOD)
 
 func _reset_shader_globals() -> void:
-	RenderingServer.global_shader_parameter_set("voxel_cutaway", 0.0)
+	Cutaway.none()
 	RenderingServer.global_shader_parameter_set("voxel_water_reveal", 0.0)
-	RenderingServer.global_shader_parameter_set("voxel_cut_height", 100000.0)
-	RenderingServer.global_shader_parameter_set("voxel_cut_radius", 10.0)
-	RenderingServer.global_shader_parameter_set("voxel_cut_soft", 1.0)
 	RenderingServer.global_shader_parameter_set("voxel_dark", 0.0)     # for God mode; the player sets it
 
 func _unhandled_input(event: InputEvent) -> void:
