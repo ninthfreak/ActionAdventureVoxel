@@ -1,4 +1,4 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=25 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_camrig"]
@@ -17,6 +17,8 @@
 [ext_resource type="Resource" path="res://scenes/camera_follow.tres" id="15_follow"]
 [ext_resource type="Script" path="res://scripts/walkable.gd" id="16_walkable"]
 [ext_resource type="Script" path="res://scripts/townsfolk.gd" id="17_townsfolk"]
+[ext_resource type="Script" path="res://scripts/marks.gd" id="18_marks"]
+[ext_resource type="Script" path="res://scripts/map_link.gd" id="19_maplink"]
 
 [sub_resource type="Resource" id="GenParams"]
 script = ExtResource("7_genparams")
@@ -135,6 +137,21 @@ mode_manager_path = NodePath("../ModeManager")
 [node name="BlockEditorUI" type="CanvasLayer" parent="."]
 script = ExtResource("6_editor_ui")
 editor_path = NodePath("../BlockEditor")
+
+[node name="Marks" type="Node3D" parent="."]
+physics_interpolation_mode = 2
+script = ExtResource("18_marks")
+voxel_world_path = NodePath("../VoxelWorld")
+god_path = NodePath("../GodMode")
+player_path = NodePath("../Player")
+
+[node name="MapLink" type="Node" parent="."]
+script = ExtResource("19_maplink")
+voxel_world_path = NodePath("../VoxelWorld")
+player_path = NodePath("../Player")
+mode_manager_path = NodePath("../ModeManager")
+god_camera_path = NodePath("../GodCamera")
+marks_path = NodePath("../Marks")
 
 [node name="GodMode" type="Node" parent="."]
 script = ExtResource("9_god")

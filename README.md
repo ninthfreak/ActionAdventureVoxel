@@ -55,8 +55,28 @@ Switch with the keys, or in the **Mode** menu.
 | Fly speed | Mouse wheel, while flying |
 | Hide the floors above | Page Up / Page Down |
 
-**Any mode:** Ctrl+S saves the map. The File menu has New, Open and Save As.
+**Any mode:** K marks the block you point at, or takes its mark away. Ctrl+S saves the map. The File menu has New, Open and Save As.
 Ctrl+Z undoes, and Ctrl+Shift+Z redoes.
+
+## Editing the map with Claude Desktop
+
+Set up once, in this folder. Then quit Claude Desktop fully and start it again:
+
+```bash
+python3 tools/map_mcp.py --setup
+```
+
+After that:
+
+1. Start the game from Godot, then talk to Claude Desktop.
+2. Point at a block and press **K**. It gets a number.
+3. Say what you want: "Put a well at mark 1", "Build a wall from mark 2 to mark 3".
+
+- Your marks are blue. Claude's are yellow and say "Claude".
+- God mode's **Marks** tool lists them: name one, fly to it, or take it away.
+- Ctrl+Z takes back what Claude did. Claude cannot save: Ctrl+S is yours.
+
+How it works is in `docs/claude-map-editing.md`.
 
 ## Where things are
 
@@ -80,7 +100,7 @@ Each prints "all checks passed" at the end.
 godot --headless --fixed-fps 60 --path . --script res://tools/walk_test.gd
 ```
 
-`map_file_test.gd` and `paint_test.gd` run the same way. `block_shader_test.gd` draws, so
+`map_file_test.gd`, `paint_test.gd` and `map_link_test.gd` run the same way. `block_shader_test.gd` draws, so
 it needs a screen: leave out `--headless`.
 
 ## What comes next, roughly in build order

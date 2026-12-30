@@ -23,6 +23,13 @@ func _ready() -> void:
 	rotation = Vector3(_pitch, _yaw, 0.0)
 	set_process(false)
 
+## Go where a spot is in full view, from the south and above.
+func look_at_spot(spot: Vector3, away: float = 14.0) -> void:
+	_yaw = 0.0
+	_pitch = -0.7
+	rotation = Vector3(_pitch, _yaw, 0.0)
+	global_position = spot + Vector3.UP * 0.5 + global_transform.basis.z * away
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not enabled:
 		return

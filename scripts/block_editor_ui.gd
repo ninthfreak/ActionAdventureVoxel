@@ -57,7 +57,7 @@ func _build_ui() -> void:
 	vbox.add_child(_block_label)
 
 	var help := Label.new()
-	help.text = "Tab: blocks (hold: copy)  R: rotate (hold: orient)  LMB: apply  Ctrl+Z: undo  L: camera"
+	help.text = "Tab: blocks (hold: copy)  R: rotate (hold: orient)  LMB: apply  K: mark  Ctrl+Z: undo  L: camera"
 	help.theme_type_variation = "BuildHelp"
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(help)

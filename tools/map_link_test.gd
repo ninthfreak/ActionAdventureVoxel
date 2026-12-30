@@ -1,0 +1,166 @@
+extends SceneTree
+## Checks what Claude can do to the map (scripts/map_link.gd, map_edit.gd) and the marks,
+## over the same connection the bridge uses. From this project's folder:
+##
+##   godot --headless --fixed-fps 60 --path . --script res://tools/map_link_test.gd
+
+const PORT := 47811                                   # not the game's own, which may be running
+const FILE := "user://map_link_test.vxel"
+
+var _world: Node
+var _link: MapLink
+var _player: Node3D
+var _failed := 0
+
+func _init() -> void:
+	_run.call_deferred()
+
+func _run() -> void:
+	var main := (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	main.get_node("Townsfolk").count = 0
+	root.add_child(main)
+	await process_frame
+	_world = main.get_node("VoxelWorld")
+	_link = main.get_node("MapLink")
+	_player = main.get_node("Player")
+	_world.new_map(24)
+	_expect(_link.listen(PORT) == OK, "it listens")
+
+	await _check_line()
+	await _check_steps()
+	await _check_house()
+	await _check_mistakes()
+	await _check_undo()
+	await _check_marks()
+	await _check_player()
+	print("map link: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
+	quit(mini(_failed, 1))
+
+func _expect(ok: bool, what: String) -> void:
+	print("  ok      " if ok else "  FAILED  ", what)
+	if not ok:
+		_failed += 1
+
+func _ask(tool: String, args: Dictionary = {}) -> Dictionary:
+	# there and back through JSON, as from the bridge: its numbers are all floats
+	return await _link.answer_to(tool, JSON.parse_string(JSON.stringify(args)))
+
+func _edit(steps: Array) -> Dictionary:
+	return await _ask("edit_map", {"name": "Test", "steps": steps})
+
+func _is(x: int, y: int, z: int, shape: String, material: String = "", rot: int = 0) -> bool:
+	var block: Vector2i = _world.get_block(x, y, z)
+	return block == Blocks.AIR if shape == "air" else block == Blocks.of(shape, material) and _world.get_rot(x, y, z) == rot
+
+func _check_line() -> void:
+	var got := []
+	for sent: String in ["GET / HTTP/1.1\r\n\r\n", JSON.stringify({"tool": "map_info", "args": {}}) + "\n"]:
+		var peer := StreamPeerTCP.new()
+		peer.connect_to_host("127.0.0.1", PORT)
+		var heard := PackedByteArray()
+		var put := false
+		for i in 120:
+			await process_frame
+			OS.delay_msec(1)
+			peer.poll()
+			if peer.get_status() == StreamPeerTCP.STATUS_CONNECTED:
+				if not put:
+					peer.put_data(sent.to_utf8_buffer())
+					put = true
+				if peer.get_available_bytes():
+					heard.append_array(peer.get_data(peer.get_available_bytes())[1])
+		got.append(heard.get_string_from_utf8())
+	_expect(got[0] == "", "what is not the bridge gets no answer")
+	var answer: Variant = JSON.parse_string(got[1])
+	_expect(answer is Dictionary and answer["ok"] and "Untitled" in answer["text"], "a line asked, a line answered")
+
+func _check_steps() -> void:
+	await _edit([{"do": "box", "from": [4, 2, 4], "to": [0, 0, 0], "material": "brick", "part": "walls"},
+		{"do": "box", "from": [0, 0, 0], "to": [4, 0, 4], "material": "sand", "only": "air"},
+		{"do": "cells", "at": [[2, 0, 0], [2, 1, 0]], "material": "air"},
+		{"do": "cells", "at": [[2, 0, 5]], "material": "wood", "shape": "stairs-4", "rises": "north"}])
+	_expect(_is(0, 0, 0, "cube", "brick") and _is(4, 2, 4, "cube", "brick") and _is(2, 0, 2, "cube", "sand")
+		and _is(2, 1, 2, "air") and _is(2, 1, 0, "air") and _is(2, 0, 5, "stairs-4", "wood", 1), "boxes and cells")
+	await _edit([{"do": "copy", "from": [0, 0, 0], "to": [4, 2, 5], "to_corner": [10, 0, 0], "turn": 1},
+		{"do": "replace", "from": [10, 0, 0], "to": [15, 2, 4], "old_material": "brick", "material": "stone"}])
+	# a turn to the left: what was at the south end is at the east one, the gap in the north is in the west
+	_expect(_is(15, 0, 2, "stairs-4", "wood", 2) and _is(10, 1, 2, "air") and _is(10, 1, 0, "cube", "stone")
+		and _is(12, 0, 2, "cube", "sand") and _is(0, 0, 0, "cube", "brick"), "a copy turned, then changed by the next step")
+	await _edit([{"do": "ground", "from": [-20, -20], "to": [-10, -10], "y": 2, "material": "stone"},
+		{"do": "hill", "center": [-15, 10], "radius": 6, "height": 4},
+		{"do": "trees", "at": [[-15, -15]]}, {"do": "wall", "from": [-22, 0, 10], "to": [-8, 0, 10], "height": 1, "material": "wood", "on_ground": true}])
+	_expect(_is(-15, 2, -15, "cube", "stone") and _is(-15, 0, -15, "cube", "dirt") and _is(-15, 3, -15, "octagon-full", "wood"), "ground, with a tree on it")
+	_expect(_is(-15, 3, 10, "cube", "grass") and _is(-15, 4, 10, "cube", "wood") and _is(-22, 0, 10, "cube", "wood"), "a hill, with a wall over it")
+	await _edit([{"do": "ground", "from": [-15, 9], "heights": [[-1, 0], [1, 5]]}, {"do": "cylinder", "center": [-15, 6, -4], "radius": 3, "height": 2, "material": "stone", "hollow": true}])
+	_expect(_is(-15, 0, 9, "air") and _is(-14, 0, 9, "cube", "grass") and _is(-14, 5, 10, "cube", "grass") and _is(-14, 6, 10, "air"), "ground from heights")
+	_expect(_is(-12, 7, -4, "cube", "stone") and _is(-15, 6, -4, "air"), "a hollow cylinder")
+	var read: Dictionary = await _ask("read_blocks", {"from": [0, 0, 0], "to": [4, 0, 5]})
+	_expect("   0 ##.##" in read["text"] and "   1 #aaa#" in read["text"] and "wood stairs-4 rot 1" in read["text"], "blocks read as text")
+	var heights: Dictionary = await _ask("read_heights", {"from": [0, 0], "to": [2, 1]})
+	_expect("   0   2a   2a   2a" in heights["text"] and "   1   2a   0b   0b" in heights["text"], "heights read as text")
+
+func _check_house() -> void:
+	for door: String in ["south", "east", "north", "west"]:
+		var answer: Dictionary = await _edit([{"do": "box", "from": [-9, 0, -9], "to": [14, 14, 14], "material": "air"},
+			{"do": "house", "corner": [0, 0, 0], "size_x": 9, "size_z": 9, "floors": 2, "door": door}])
+		var at: Vector3i = {"south": Vector3i(4, 0, 8), "north": Vector3i(4, 0, 0), "east": Vector3i(8, 0, 4), "west": Vector3i(0, 0, 4)}[door]
+		var out := []
+		for cell: Vector3i in [Vector3i(4, 0, 8), Vector3i(4, 0, 0), Vector3i(8, 0, 4), Vector3i(0, 0, 4)]:
+			if _is(cell.x, 0, cell.z, "air"):
+				out.append(cell)
+		_expect(answer["ok"] and out == [at] and not _is(0, 7, 0, "air") and _is(-1, 0, 0, "air") and _is(9, 0, 0, "air"), "a house, its only door to the " + door)
+
+func _check_mistakes() -> void:
+	var steps_before: int = _world.history.get_history_count()
+	var good := {"do": "box", "from": [0, 0, 0], "to": [1, 1, 1], "material": "ice"}
+	for wrong: Variant in [{"do": "box", "from": [0, 0], "to": [1, 1, 1], "material": "ice"}, {"do": "box", "from": [0, 0, 0], "to": [1, 1, 1], "material": "cheese"},
+			{"do": "box", "from": [0, 0, 0], "to": [1, 1, 1]}, {"do": "dance"}, "box", {"do": "cells", "at": 5, "material": "ice"}, {"do": "cells", "at": [["a", 1, 2]], "material": "ice"},
+			{"do": "box", "from": [-500, 0, -500], "to": [500, 50, 500], "material": "ice"}, {"do": "box", "from": [0, 0, 0], "to": [99999, 1, 1], "material": "ice"},
+			{"do": "house", "corner": [0, 0, 0], "size_x": 2, "size_z": 9}, {"do": "ground", "from": [0, 0], "heights": [["x"]]}, {"do": "ground", "from": [0, 0], "heights": [3]},
+			{"do": "trees", "at": [[400, 400]]}, {"do": "trees", "at": [[0, 0]], "kind": "palm"}, {"do": "cylinder", "center": [0, 0, 0], "material": "ice"}, {"do": "copy", "from": [0, 0, 0], "to": [1, 1, 1]}]:
+		var answer := await _edit([good, wrong])
+		if answer["ok"] or not answer["text"].begins_with("Step 2"):
+			_expect(false, "refused: %s: %s" % [wrong, answer["text"]])
+	_expect(_world.history.get_history_count() == steps_before, "a mistake in any step: told which, and nothing changes")
+	for wrong: Array in [["read_blocks", {}], ["read_blocks", {"from": [-500, 0, -500], "to": [500, 9, 500]}], ["read_heights", {"from": 3}], ["put_mark", {}],
+			["remove_mark", {"number": "x"}], ["show_place", {"at": [1]}], ["edit_map", {}], ["picture", {"at": [0, 0, 0]}], ["nothing", {}]]:
+		var answer: Dictionary = await _ask(wrong[0], wrong[1])
+		if answer["ok"]:
+			_expect(false, "%s takes %s" % wrong)
+
+func _check_undo() -> void:
+	await _edit([{"do": "box", "from": [20, 0, 20], "to": [21, 1, 21], "material": "ice"}])
+	_expect("Claude: Test" == _world.history.get_action_name(_world.history.get_current_action()), "the Undo menu says whose it was")
+	_world.edit("Wall", {Vector3i(20, 5, 20): Vector3i(ShapeRegistry.get_id("cube"), MaterialRegistry.get_id("ice"), 0)})
+	var answer: Dictionary = await _ask("undo_edit")
+	_expect(not answer["ok"] and _is(20, 5, 20, "cube", "ice"), "it does not take back the owner's step")
+	_world.history.undo()
+	answer = await _ask("undo_edit")
+	_expect(answer["ok"] and _is(20, 0, 20, "air"), "and its own it does")
+
+func _check_marks() -> void:
+	_world.toggle_mark(Vector3i(3, -1, 3))
+	_world.toggle_mark(Vector3i(5, -1, 5))
+	_world.name_mark(2, "Well")
+	await _ask("put_mark", {"at": [7, -1, 7], "name": "Here?"})
+	var text: String = (await _ask("list_marks"))["text"]
+	_expect("1, put by the person: block [3, -1, 3], which is oak-plank cube" in text and "2 \"Well\"" in text and "3 \"Here?\", put by you" in text, "marks, the owner's and Claude's")
+	var answer: Dictionary = await _ask("remove_mark", {"number": 1})
+	_expect(not answer["ok"] and _world.marks.has(1), "it does not take away the owner's")
+	_world.toggle_mark(Vector3i(3, -1, 3))
+	_expect(not _world.marks.has(1) and _world.marks.size() == 2, "marked again, a mark is gone")
+	_world.save_map(FILE)
+	_world.new_map(8)
+	_expect(_world.marks.is_empty(), "a new map has none")
+	_world.load_map(FILE)
+	_expect(_world.marks.size() == 2 and _world.marks[2]["name"] == "Well" and _world.marks[3]["at"] == Vector3i(7, -1, 7), "they are saved with the map")
+	DirAccess.remove_absolute(FILE)
+	await _ask("show_place", {"at": [7, -1, 7]})
+	var camera := root.get_camera_3d()
+	var seen := camera.unproject_position(Vector3(7, -0.5, 7))
+	_expect(camera.name == "GodCamera" and seen.distance_to(root.get_visible_rect().size * 0.5) < 5.0, "a place shown is in the middle of the view")
+
+func _check_player() -> void:
+	_player.global_position = Vector3(0, 1, 0)
+	await _edit([{"do": "box", "from": [-1, 0, -1], "to": [1, 4, 1], "material": "stone"}])
+	_expect(_player.global_position.y + _player._feet_height() > 4.9, "built over, the player is put on top")

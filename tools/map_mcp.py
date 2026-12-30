@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Lets Claude Desktop see and change the map of the running game.
+
+    python3 tools/map_mcp.py --setup     adds this to Claude Desktop, once
+
+Claude Desktop then starts it by itself and talks to it over stdin and stdout (MCP, the
+Model Context Protocol). It passes each call on to the game (scripts/map_link.gd), which
+does the work. Plain Python 3.8 or newer, nothing to install.
+"""
+import json
+import os
+import shutil
+import socket
+import sys
+
+PORT = int(os.environ.get("VOXEL_MAP_PORT", "47810"))   # PORT in scripts/map_link.gd
+NEW = "2026-07-28"                                    # no handshake, each request says its version
+OLD = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]   # those that begin with "initialize"
+
+INSTRUCTIONS = """\
+You are helping a person edit the map of their voxel game, live, while it runs.
+
+Coordinates: a block is 1 meter, named [x, y, z] in whole numbers. x grows to the east, z to
+the south, y up. The town's ground is y -1, so what stands on it starts at y 0. The player is
+1.7 m tall; a storey is 4 blocks; doors are 1 wide and 2 tall.
+
+Marks are how you and the person point at places. They press K on a block to mark it; "at
+mark 2" means what list_marks says. To check a place, use put_mark (and show_place) and ask.
+If they name a place you cannot find for sure, ask them to mark it. A mark is the block itself:
+to build on top of it, start one higher.
+
+Before changing something, look: picture, read_heights, read_blocks. After a change, take a
+picture and check it. Put everything that belongs together in one edit_map, with a short name:
+it is then one step to undo. Nothing is saved until the person presses Ctrl+S in the game.
+"""
+
+
+def schema(required=(), **properties):
+    return {"type": "object", "properties": properties, "required": list(required)}
+
+
+def say(kind, text, **more):
+    return dict({"type": kind, "description": text}, **more)
+
+
+def spot(text):
+    return say("array", text + ", as [x, y, z]", items={"type": "integer"}, minItems=3, maxItems=3)
+
+
+def column(text):
+    return say("array", text + ", as [x, z]", items={"type": "integer"}, minItems=2, maxItems=2)
+
+
+STEPS = """\
+Change the map: a list of steps, done in order, each seeing what the ones before it did. All of
+it is one step to undo; if any step is wrong, nothing changes and you are told why.
+
+A block is given by "material" (a name from list_blocks, or "air" to take blocks away), "shape"
+(default "cube") and, for shapes that have a direction, "rises": north, east, south or west, the
+way a ramp or stairs-4 goes up ("rot", 0 to 23, for any other turning; read_blocks shows it).
+
+{"do": "box", "from": [x,y,z], "to": [x,y,z], material...}  both corners included.
+    "part": "all" (default), "walls" (the four sides only) or "shell" (floor and ceiling too).
+    "only": "any" (default), "air" (leave what is there) or "blocks" (leave the air).
+{"do": "cells", "at": [[x,y,z], ...], material...}
+{"do": "wall", "from": [x,y,z], "to": [x,y,z], "height": 3, material...}  a straight line, slanted
+    too. "on_ground": true follows the ground instead of from's y (fences, town walls).
+{"do": "cylinder", "center": [x,y,z], "radius": 4, "height": 6, "hollow": false, material...}
+    center is the middle of the lowest layer.
+{"do": "replace", "from": [x,y,z], "to": [x,y,z], "old_material": ..., "old_shape": ..., "material":
+    ..., "shape": ...}  leave out old_ ones to match any, and new ones to keep them.
+{"do": "copy", "from": [x,y,z], "to": [x,y,z], "to_corner": [x,y,z], "turn": 0}  to_corner is where the
+    copy's lowest x, y and z go. turn: quarter turns to the left, 0 to 3. "with_air": true
+    copies air as well.
+{"do": "ground", "from": [x,z], "to": [x,z], "y": -1, "material": "grass", "under": "dirt"}  level ground
+    with its top block at y. Clears EVERYTHING above it, and fills below. Instead of to and y,
+    "heights": rows of numbers, a row for each z from from's, a number for each x.
+{"do": "hill", "center": [x,z], "radius": 12, "height": 5}  a round hill, or a hollow if height is below
+    0. Clears what stands on it, buildings too.
+{"do": "house", "corner": [x,y,z], "size_x": 9, "size_z": 7, "floors": 2, "door": "south", "walls":
+    "brick", "roof": "pitched"}  a house like the town's, with floors, stairs, windows. corner is its
+    lowest x and z, and y is the first block above the ground. walls: brick, brick-yellow,
+    brick-gray, stone-block, concrete-block, steel-corrugated (always flat). roof: pitched or
+    flat. Level the ground first. More than one floor needs 8 along the door's side and 6 deep.
+{"do": "trees", "at": [[x,z], ...], "kind": "oak"}  oak or birch, on the ground there.
+"""
+
+TOOLS = [
+    ("map_info", "The open map: its name and extent, where the player is, and the marks. Start here.", schema()),
+    ("list_blocks", "The names of all block shapes and materials.", schema()),
+    ("picture", "A picture of the map as it is now, marks included. The best way to check a place or your work.",
+     schema(["at"], at=spot("What is in the middle"),
+            **{"from": say("string", "Where it is seen from: above is a plan, the others look down at a slant",
+                           enum=["above", "south", "east", "north", "west"], default="south")},
+            across=say("number", "How many blocks fit across the picture, 4 to 200", default=30),
+            hide_above=say("integer", "Leave out all blocks above this y, to look inside a building"))),
+    ("read_heights", "How high the ground is over an area, and what is on top. Over 64 across, every few blocks.",
+     schema(["from", "to"], **{"from": column("One corner"), "to": column("The opposite corner")})),
+    ("read_blocks", "Every block in a box, layer by layer from the top. At most 30000 blocks.",
+     schema(["from", "to"], **{"from": spot("One corner"), "to": spot("The opposite corner")})),
+    ("edit_map", STEPS,
+     schema(["name", "steps"], name=say("string", "What this does, in a few words; shown in the game's Undo"),
+            steps=say("array", "The steps", items={"type": "object"}, minItems=1))),
+    ("undo_edit", "Take back your last edit_map. Refused if the person changed the map since.", schema()),
+    ("list_marks", "All marks on the map, the person's and yours.", schema()),
+    ("put_mark", "Mark a block, to ask the person whether it is the right one or to show them something.",
+     schema(["at"], at=spot("The block"), name=say("string", "A short label, shown in the game"))),
+    ("remove_mark", "Take away one of your own marks once it has served.",
+     schema(["number"], number=say("integer", "The mark's number"))),
+    ("show_place", "Move the person's view in the game to a place. It switches the game to God mode.",
+     schema(["at"], at=spot("The place"))),
+]
+READS = {"map_info", "list_blocks", "picture", "read_heights", "read_blocks", "list_marks"}
+
+
+def tool_list():
+    return [{"name": name, "description": text, "inputSchema": shape,
+             "annotations": {"readOnlyHint": name in READS, "destructiveHint": name == "edit_map", "openWorldHint": False}}
+            for name, text, shape in TOOLS]
+
+
+def ask_game(tool, args):
+    """The game's answer, and whether it went well."""
+    try:
+        with socket.create_connection(("127.0.0.1", PORT), timeout=5) as link:
+            link.settimeout(120)
+            link.sendall(json.dumps({"tool": tool, "args": args}).encode() + b"\n")
+            with link.makefile("rb") as answers:
+                line = answers.readline()
+        if not line:
+            raise OSError("no answer")
+        return json.loads(line)
+    except (ConnectionRefusedError, socket.timeout) as why:
+        if isinstance(why, ConnectionRefusedError):
+            return {"ok": False, "text": "The game is not running. Ask the person to start it (from Godot, not an exported game), then try again."}
+        return {"ok": False, "text": "The game did not answer in time. It may be busy, or its window hidden. "
+                                     "If this was an edit, look at the map before trying again."}
+    except (OSError, ValueError) as why:
+        return {"ok": False, "text": "Lost the game while asking (%s). If this was an edit, look at the map before trying again." % why}
+
+
+def call(params):
+    name, args = params.get("name"), params.get("arguments") or {}
+    if name not in [tool[0] for tool in TOOLS]:
+        return None
+    answer = ask_game(name, args)
+    content = [{"type": "text", "text": answer.get("text", "")}]
+    if answer.get("image"):
+        content.append({"type": "image", "data": answer["image"], "mimeType": "image/jpeg"})
+    return {"resultType": "complete", "content": content, "isError": not answer.get("ok")}
+
+
+def answer_to(message):
+    """The result of a request, or the (code, message, data) of an error."""
+    method, params = message.get("method"), message.get("params") or {}
+    about = {"capabilities": {"tools": {}}, "instructions": INSTRUCTIONS}
+    me = {"name": "voxel-map", "version": "1.0.0"}
+    fresh = {"resultType": "complete", "ttlMs": 0, "cacheScope": "private"}   # what NEW wants; older ones skip it
+    if method == "initialize":
+        wanted = params.get("protocolVersion")
+        return dict(about, protocolVersion=wanted if wanted in OLD else OLD[0], serverInfo=me)
+    version = (params.get("_meta") or {}).get("io.modelcontextprotocol/protocolVersion")
+    if version and version != NEW and version not in OLD:
+        return -32022, "Unsupported protocol version", {"supported": [NEW], "requested": version}
+    if method == "server/discover":
+        return dict(about, supportedVersions=[NEW], _meta={"io.modelcontextprotocol/serverInfo": me}, **fresh)
+    if method == "ping":
+        return {}
+    if method == "tools/list":
+        return dict(fresh, tools=tool_list())
+    if method == "tools/call":
+        return call(params) or (-32602, "Unknown tool: %s" % params.get("name"), None)
+    return -32601, "Method not found", None
+
+
+def serve():
+    for line in sys.stdin.buffer:
+        if not line.strip():
+            continue
+        out = {"jsonrpc": "2.0", "id": None}
+        try:
+            message = json.loads(line)
+        except ValueError:
+            out["error"] = {"code": -32700, "message": "Parse error"}
+        else:
+            if not isinstance(message, dict) or "id" not in message or "method" not in message:
+                continue                              # a notification: nothing to say
+            out["id"] = message["id"]
+            result = answer_to(message)
+            if isinstance(result, tuple):
+                out["error"] = {"code": result[0], "message": result[1]}
+                if result[2]:
+                    out["error"]["data"] = result[2]
+            else:
+                out["result"] = result
+        sys.stdout.buffer.write(json.dumps(out).encode() + b"\n")
+        sys.stdout.buffer.flush()
+
+
+def setup():
+    """Add this to Claude Desktop's list of servers, keeping what is there."""
+    if sys.platform == "darwin":
+        folder = os.path.expanduser("~/Library/Application Support/Claude")
+    elif os.name == "nt":
+        folder = os.path.join(os.environ["APPDATA"], "Claude")
+    else:
+        folder = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "Claude")
+    path = os.path.join(folder, "claude_desktop_config.json")
+    config = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as file:
+            text = file.read()
+        try:
+            config = json.loads(text) if text.strip() else {}
+            config.setdefault("mcpServers", {})["voxel-map"] = None
+        except (ValueError, AttributeError, TypeError):
+            sys.exit("Nothing was changed: %s is not in order. Mend it first." % path)
+        shutil.copyfile(path, path + ".before-voxel-map")
+    elif not os.path.isdir(folder):
+        print("Note: there is no %s yet. Is Claude Desktop installed, and was it started once?" % folder)
+    os.makedirs(folder, exist_ok=True)
+    config.setdefault("mcpServers", {})["voxel-map"] = {"command": sys.executable, "args": [os.path.abspath(__file__)]}
+    with open(path, "w", encoding="utf-8") as file:
+        json.dump(config, file, indent=2)
+    print("Added voxel-map to %s\nNow quit Claude Desktop completely and start it again." % path)
+
+
+if __name__ == "__main__":
+    setup() if "--setup" in sys.argv[1:] else serve()

@@ -18,6 +18,13 @@ signal save_as_requested
 ## Fired for each chunk whose blocks were put, changed or taken away.
 signal blocks_changed
 
+## Fired when a mark is put, named or taken away.
+signal marks_changed
+
+## Numbered spots to talk about (scripts/marks.gd): number -> {at: Vector3i, name, by}, "by"
+## being "" for the owner's and "Claude" for Claude's. Saved with the map; not undone.
+var marks := {}
+
 ## What Undo and Redo go through (Godot's UndoRedo): the edits made in Build and God
 ## mode (edit, regenerate). New and Open start it afresh, and it keeps the last 500.
 var history := UndoRedo.new()
@@ -38,6 +45,8 @@ func _ready() -> void:
 		clear_world()
 		MapGenerator.generate(self, params)
 		_save_to(SAVE_PATH)
+	else:
+		_take_marks(VoxelSave.last_meta["marks"])
 	current_path = SAVE_PATH
 	map_changed.emit(display_name())
 
@@ -73,6 +82,7 @@ func new_map(half_extent: int = 24) -> void:
 				set_block_no_rebuild(x, y, z, dirt)
 			set_block_no_rebuild(x, -1, z, grass)
 	rebuild_all()
+	_take_marks({})
 	current_path = ""
 	map_changed.emit(display_name())
 
@@ -87,6 +97,7 @@ func load_map(path: String) -> Error:
 	history.clear_history()
 	clear_world()
 	VoxelSave.put_in(self, save_data)
+	_take_marks(VoxelSave.last_meta["marks"])
 	current_path = path
 	map_changed.emit(display_name())
 	return OK
@@ -107,6 +118,7 @@ func _save_to(path: String) -> void:
 	VoxelSave.save_world(self, path, {
 		"gen_version": MapGenerator.GEN_VERSION,
 		"params_hash": _get_params().hash_value(),
+		"marks": marks,
 	})
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -114,6 +126,36 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not save_current():
 			save_as_requested.emit()  # untitled — menu bar opens Save As
 		get_viewport().set_input_as_handled()
+
+# --- Marks --------------------------------------------------------------------
+
+func _take_marks(from_file: Dictionary) -> void:
+	marks = from_file
+	marks_changed.emit()
+
+## Its number is one more than the highest there is.
+func add_mark(at: Vector3i, mark_name: String = "", by: String = "") -> int:
+	var id: int = marks.keys().max() + 1 if marks else 1
+	marks[id] = {"at": at, "name": mark_name, "by": by}
+	marks_changed.emit()
+	return id
+
+func name_mark(id: int, mark_name: String) -> void:
+	if marks[id]["name"] != mark_name:
+		marks[id]["name"] = mark_name
+		marks_changed.emit()
+
+func remove_mark(id: int) -> void:
+	marks.erase(id)
+	marks_changed.emit()
+
+## Mark a block, or take away the mark it has.
+func toggle_mark(at: Vector3i) -> void:
+	for id: int in marks:
+		if marks[id]["at"] == at:
+			remove_mark(id)
+			return
+	add_mark(at)
 
 # --- Edits that Undo takes back -----------------------------------------------
 

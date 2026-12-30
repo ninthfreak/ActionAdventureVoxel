@@ -39,6 +39,7 @@ func _make_tools() -> Array[GodTool]:
 		WallTool.new(_world),
 		RegenerateTool.new(_world),
 		ScatterTool.new(_world),
+		MarkTool.new(_world, _camera),
 	]
 	return tools
 
@@ -61,6 +62,8 @@ func set_active(v: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not active:
 		return
+	if event is InputEventMouseButton and event.pressed:
+		get_viewport().gui_release_focus()              # done typing a mark's name
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var hit := _raycast()
 		_tools[_tool_idx].on_primary(hit)
