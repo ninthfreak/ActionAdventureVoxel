@@ -12,6 +12,7 @@ void fragment() {
 	if (left <= 0.0 || (cutout && color.a < 0.5)) {
 		discard;
 	}
+	v_sky = daylight();
 	ALBEDO = for_light(color.rgb);
 	ALPHA = left;
 	ROUGHNESS = 1.0;

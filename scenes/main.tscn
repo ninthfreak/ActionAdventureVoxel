@@ -1,4 +1,4 @@
-[gd_scene load_steps=25 format=3]
+[gd_scene load_steps=26 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_camrig"]
@@ -19,6 +19,7 @@
 [ext_resource type="Script" path="res://scripts/townsfolk.gd" id="17_townsfolk"]
 [ext_resource type="Script" path="res://scripts/marks.gd" id="18_marks"]
 [ext_resource type="Script" path="res://scripts/map_link.gd" id="19_maplink"]
+[ext_resource type="Script" path="res://scripts/sky_light.gd" id="20_skylight"]
 
 [sub_resource type="Resource" id="GenParams"]
 script = ExtResource("7_genparams")
@@ -87,6 +88,10 @@ fov = 75.0
 
 [node name="Walkable" type="NavigationRegion3D" parent="."]
 script = ExtResource("16_walkable")
+world_path = NodePath("../VoxelWorld")
+
+[node name="SkyLight" type="Node" parent="."]
+script = ExtResource("20_skylight")
 world_path = NodePath("../VoxelWorld")
 
 [node name="Townsfolk" type="Node3D" parent="."]

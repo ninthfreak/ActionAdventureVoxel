@@ -54,7 +54,7 @@ caverns can be dug anywhere, by hand or by Claude. Minecraft's goes about as far
 - In Explore, under the ground, all above the player is taken away for 60 m around and the sky is
   black (`player.gd`, `_under`); the soft cutaway of houses left the ground over a mine in the way.
 - God mode's floor slider goes down to the bottom.
-- Not there: lights. The sun lights a mine as it does the town, in Build mode too.
+- It is dark down there: `docs/dark-and-lamps.md`. Claude's pictures show it lit, so that it can see what it digs.
 
 ## Limits
 

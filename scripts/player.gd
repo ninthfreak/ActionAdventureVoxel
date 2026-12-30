@@ -150,6 +150,10 @@ var _push_time := 0.0
 ## Whether the player steers with run held, however fast it goes yet.
 var _wants_run := false
 var _cutaway := 0.0
+## The scene's own ambient light, and how much of it is left where no daylight gets.
+const AMBIENT := 0.4
+const IN_THE_DARK := 0.15
+var _daylight := 1.0
 var _under := 0.0                                     # the same, for under the ground
 var _water_reveal := 0.0
 var _voxel_world: Node
@@ -607,7 +611,11 @@ func _update_cutaway(delta: float) -> void:
 	# in a mine all above is taken away, far around, and not only thinned: the ground over it
 	# would cover the player
 	var hard := _under > 0.0
-	_show_dark(_under)
+	var sky_light := get_node_or_null("../SkyLight") as SkyLight
+	var daylight := sky_light.at(global_position + Vector3.UP) if sky_light else 1.0
+	_daylight = move_toward(_daylight, daylight, delta * 2.0)
+	_show_dark(_under, _daylight)
+	RenderingServer.global_shader_parameter_set("voxel_dark", 1.0)
 	# transparent pipeline costs real frame time — only pay it while an
 	# effect is actually visible
 	MaterialRegistry.set_translucent_pipeline(_cutaway > 0.001 and not hard)
@@ -622,12 +630,15 @@ func _update_cutaway(delta: float) -> void:
 func cut_radius() -> float:
 	return 60.0 if _under > 0.0 else 10.0
 
-## No sky around a mine: 0 the usual sky and mist, 1 black.
-func _show_dark(share: float) -> void:
+## No sky around a mine: `under` 0 the usual sky, 1 black. The mist, and the light on people
+## (the block shader has its own), are as `daylight` where the player is.
+func _show_dark(under: float, daylight: float) -> void:
 	var sky := get_world_3d().environment
-	if sky and sky.background_energy_multiplier != 1.0 - share:
-		sky.background_energy_multiplier = 1.0 - share
-		sky.fog_light_energy = 1.0 - share
+	if not sky:
+		return
+	sky.background_energy_multiplier = 1.0 - under
+	sky.fog_light_energy = minf(1.0 - under, daylight)
+	sky.ambient_light_energy = lerpf(IN_THE_DARK, 1.0, daylight) * AMBIENT
 
 ## The states: idle, walk and run on the ground, and a skid out of a run; jump on the way up from a
 ## jump; fall in the air; land on touching down (a hard landing after a big

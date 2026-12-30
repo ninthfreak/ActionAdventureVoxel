@@ -215,6 +215,7 @@ func _picture(args: Dictionary) -> Dictionary:
 		camera.environment = sky.environment.duplicate()
 		camera.environment.fog_enabled = false
 		camera.environment.background_energy_multiplier = 1.0   # dark while the player is in a mine
+		camera.environment.ambient_light_energy = _modes._player.AMBIENT
 	camera.rotation = Vector3(-PI * 0.5, 0.0, 0.0) if view == "above" else Vector3(deg_to_rad(-40.0), deg_to_rad(VIEWS[view]), 0.0)
 	camera.position = Vector3(at) + Vector3.UP * 0.5 + camera.basis.z * 150.0
 	camera.current = true
@@ -242,6 +243,7 @@ func _slice(above: float) -> void:
 	set_to.call("voxel_cut_height", 100000.0 if above == INF else above + 1.0)
 	set_to.call("voxel_cut_radius", 1e6)
 	set_to.call("voxel_cut_soft", 0.0)
+	set_to.call("voxel_dark", 0.0)
 
 ## Back to what the mode hides. In Explore and Build the player sets it every frame.
 func _unslice() -> void:
