@@ -29,6 +29,7 @@ Switch with the keys, or in the **Mode** menu.
 | Move | WASD or arrow keys | Left stick |
 | Run | Hold Shift | Right trigger |
 | Jump | Space | Bottom button (A) |
+| Flashlight: in hand, or away | F | Top button (Y) |
 | Turn the camera (Explore) | | Right stick |
 | Camera Tuner: angle, zoom, sun | L | |
 | Movement sliders: speed, turning, jump | M | |

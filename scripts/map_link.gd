@@ -120,7 +120,9 @@ func _map_info() -> String:
 func _list_blocks() -> String:
 	var objects := ObjectRegistry.names().map(func(id: String) -> String:
 		var size := ObjectRegistry.size_of(id, 2)
-		return "%s (%d x %d x %d: x, y, z, facing south)" % [id, size.x, size.y, size.z])
+		var places := ObjectRegistry.places_of(id)
+		return "%s (%d x %d x %d: x, y, z, facing south%s)" % [id, size.x, size.y, size.z,
+			"; on: %s" % " or ".join(places) if places else ""])
 	return "Shapes: %s\nObjects, for the step object: %s\nMaterials: %s (water, and what else can be walked through: %s)" % [", ".join(MapEdit._shapes()),
 		", ".join(objects) if objects else "none yet",
 		", ".join(MapEdit._materials()), ", ".join(range(1, MaterialRegistry.count()).filter(
@@ -166,7 +168,8 @@ func _read_blocks(args: Dictionary) -> Dictionary:
 		var object: Dictionary = _world.objects[at]
 		var its := ObjectRegistry.cells_of(at, object)
 		if its.any(box.has):
-			legend.append("object %s, in %s to %s (shown as air), faces %s" % [object["id"], _text(its[0]), _text(its[-1]),
+			legend.append("object %s, in %s to %s (shown as air), faces %s" % [ObjectRegistry.chosen_as(object["id"]) +
+				(" on the %s" % ObjectRegistry.is_on(object["id"]) if ObjectRegistry.is_on(object["id"]) else ""), _text(its[0]), _text(its[-1]),
 				ObjectRegistry.FACES[object["turn"]]])
 	return _good("Each row is a z (the number before it), north at the top; its letters are x %d to %d.\n%s\n\n%s" % [
 		box.position.x, last.x, "\n".join(legend), "\n".join(layers)])

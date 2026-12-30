@@ -167,7 +167,7 @@ static func _warn_short(f: LowpolyFigure, it: GarmentItem, how: String, left: bo
 ## fist (HeldItemShape.close_hand); then carried items, each hanging at its spot on the body (HeldItemShape.add_carried).
 ## How each is held is HeldItemShape.way_of: an item with a second grip in both hands (both_hands), both closed, or, with
 ## CharacterRequest.aiming, aimed (aimed); any item over its shoulder (over_shoulder) if its entry says "over", in the one
-## hand, the other arm free. But for an item simply held in one hand, the arms take a held pose (LowpolyFigure.held_pose),
+## hand, the other arm free; and seated or sneaking (CharacterRequest.stance), otherwise again. But for an item simply held in one hand, the arms take a held pose (LowpolyFigure.held_pose),
 ## and the figure's warnings say if a hand falls short of the item.
 ## One item per hand and per spot: a second for the same one is left out, and the figure's warnings say so.
 static func _hold(f: LowpolyFigure, req: CharacterRequest) -> void:
@@ -191,27 +191,29 @@ static func _hold(f: LowpolyFigure, req: CharacterRequest) -> void:
 		if both:
 			sides[other] = it.name                   # over a shoulder too: it comes back into both hands
 		var colors := _item_colors(req, it, String(e.get("palette", "")))
-		var way := HeldItemShape.way_of(it, req.aiming, bool(e.get("over", false)))
-		var hold := {}                               # worked out before a hand is closed
-		match way:
-			HeldItemShape.AIMED: hold = HeldItemShape.aimed(f, it, side)
-			HeldItemShape.OVER_SHOULDER: hold = HeldItemShape.over_shoulder(f, it, side)
-			HeldItemShape.BOTH_HANDS: hold = HeldItemShape.both_hands(f, it, side)
+		var way := HeldItemShape.way_of(it, req.aiming, bool(e.get("over", false)), req.stance, req.seated_hold)
+		var hold := HeldItemShape.held_in(f, it, side, way)      # worked out before a hand is closed
 		HeldItemShape.close_hand(f, side)
-		if way in [HeldItemShape.AIMED, HeldItemShape.BOTH_HANDS]:
+		if way in HeldItemShape.IN_BOTH:
 			HeldItemShape.close_hand(f, other)
 		HeldItemShape.add_to_figure(f, it, colors, side, hold.get("place", []))
 		f.held_pose.merge(hold.get("pose", {}))
 		var left := side == RegionMap.SIDE_LEFT
 		match way:
-			HeldItemShape.AIMED:
+			HeldItemShape.AIMED, HeldItemShape.AIMED_SEATED:
 				_warn_short(f, it, "aimed, ", left, float(hold["miss"][0]))
 				_warn_short(f, it, "aimed, ", not left, float(hold["miss"][1]))
 			HeldItemShape.OVER_SHOULDER:
 				_warn_short(f, it, "over the shoulder, ", left, float(hold["miss"]))
 				if float(hold["past"]) < 0.0:
 					f.warnings.append("%s: too short to rest on the shoulder, by %.1f units" % [it.name, -float(hold["past"])])
-			HeldItemShape.BOTH_HANDS:
+			HeldItemShape.RAISED:
+				_warn_short(f, it, "held up, ", left, float(hold["miss"]))
+			HeldItemShape.UPRIGHT:
+				_warn_short(f, it, "upright, ", left, float(hold["miss"]))
+			HeldItemShape.LAP, HeldItemShape.CHEST:
+				_warn_short(f, it, "seated, ", not left, float(hold["miss"]))
+			HeldItemShape.BOTH_HANDS, HeldItemShape.SNEAKING:
 				_warn_short(f, it, "", not left, float(hold["miss"]))
 	var spots := {}
 	for entry in req.carried:
@@ -542,6 +544,7 @@ static func _dress(base: LowpolyFigure, layers: Array, uncut: Array = [], mixes:
 	f.head_scale = base.head_scale
 	f.parts = base.parts
 	f.torso = base.torso
+	f.pockets = base.pockets
 	f.warnings = base.warnings
 	f.points = base.points.duplicate()
 	f.points64 = base.points64.duplicate()

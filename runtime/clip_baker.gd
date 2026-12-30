@@ -61,6 +61,10 @@ static func bake(rig: LowpolyRig, id: String) -> Animation:
 	for part in ARMS:
 		_positions(out, part, at, _shoulder(rig, part, made["clavicles"][part.right(1)]))
 	_calls(out, HEARS, id, (c.get("moments", []) as Array) + _footsteps(rig, made, legs, hips))
+	if out.loop_mode == Animation.LOOP_NONE:         # played backward it ends here, of which Godot says nothing
+		var track := out.add_track(Animation.TYPE_METHOD)
+		out.track_set_path(track, HEARS)
+		out.track_insert_key(track, 0.0, {"method": &"on_start", "args": []})
 	return out
 
 
@@ -427,5 +431,6 @@ static func moments_of(a: Animation) -> Array:
 	for track in (a.get_track_count() if a != null else 0):
 		if a.track_get_type(track) == Animation.TYPE_METHOD:
 			for k in a.track_get_key_count(track):
-				out.append([a.track_get_key_time(track, k), a.method_track_get_params(track, k)[0]])
+				if a.method_track_get_name(track, k) == &"on_moment":
+					out.append([a.track_get_key_time(track, k), a.method_track_get_params(track, k)[0]])
 	return out

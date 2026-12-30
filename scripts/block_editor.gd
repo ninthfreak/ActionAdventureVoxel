@@ -34,7 +34,8 @@ var _sfx: BlockSfx
 var _ghost: MultiMeshInstance3D                      ## of one block, as a block's material rides on a MultiMesh
 var _outline: MeshInstance3D
 var _object_ghost: Node3D
-var _object_fits := false
+var _object_trouble := ""                            ## why it cannot go where it is aimed
+var _ghost_id := ""
 var _ghost_look := StandardMaterial3D.new()          ## of an object with no room: dark, whatever its colors
 
 # hold-R orientation picker (all 24 orientations)
@@ -124,8 +125,15 @@ func set_camera(cam: Camera3D) -> void:
 
 func select_object(object: String) -> void:
 	selected_object = object
+	_make_ghost(object)
+	_object_trouble = ""
+	set_tool(Tool.PLACE)
+	block_selected.emit(selected)
+
+func _make_ghost(object: String) -> void:
 	if _object_ghost:
 		_object_ghost.queue_free()
+	_ghost_id = object
 	_object_ghost = ObjectRegistry.make(object)
 	_object_ghost.visible = false
 	_object_ghost.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -133,9 +141,6 @@ func select_object(object: String) -> void:
 		found[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		found[0].transparency = 0.35
 	add_child(_object_ghost)
-	_object_fits = true
-	set_tool(Tool.PLACE)
-	block_selected.emit(selected)
 
 func select_block(block: Vector2i) -> void:
 	selected = block
@@ -305,9 +310,9 @@ func _place_block() -> void:
 		return
 	if _is_placing_object():
 		var wanted := _object_place(result)
-		if _object_has_room(wanted[0], wanted[1]):
-			_world.edit("Place %s" % ObjectRegistry.label(selected_object), {}, {wanted[0]: {"id": selected_object, "turn": wanted[1]}})
-			_sfx.play_place(ObjectRegistry.transform_of(selected_object, wanted[0], wanted[1]).origin + BLOCK_MIDDLE)
+		if _trouble_at(wanted) == "":
+			_world.edit("Place %s" % ObjectRegistry.label(selected_object), {}, {wanted[0]: {"id": wanted[2], "turn": wanted[1]}})
+			_sfx.play_place(ObjectRegistry.transform_of(wanted[2], wanted[0], wanted[1]).origin + BLOCK_MIDDLE)
 		return
 	var pos := _get_place_position(result)
 	if _world.object_at(pos) != null:
@@ -331,7 +336,7 @@ func _delete_block() -> void:
 func _is_placing_object() -> bool:
 	return tool == Tool.PLACE and selected_object != ""
 
-## [the cell of its lowest corner, its turn] for the object where the view points: standing in
+## [the cell of its lowest corner, its turn, its id in the world ("": it cannot be there)] for the object where the view points: standing in
 ## the middle of what is pointed at, or with its back against a wall.
 func _object_place(result: Dictionary) -> Array:
 	var at := _get_place_position(result)
@@ -347,14 +352,21 @@ func _object_place(result: Dictionary) -> Array:
 			at[axis] -= size[axis] - 1
 	if out.y < 0:
 		at.y -= size.y - 1
-	return [at, turn]
+	var on := "wall" if out.y == 0 else "floor" if out.y > 0 else "ceiling"
+	return [at, turn, ObjectRegistry.placed_as(selected_object, on)]
+
+## Why the object cannot go there, or "".
+func _trouble_at(wanted: Array) -> String:
+	if wanted[2] == "":
+		return "goes on: %s" % ", ".join(ObjectRegistry.places_of(selected_object))
+	return "" if _object_has_room(wanted[0], wanted[1]) else "no room here"
 
 ## Room in the world, and the player not in the way.
 func _object_has_room(at: Vector3i, turn: int) -> bool:
 	if not _world.has_room(at, {"id": selected_object, "turn": turn}):
 		return false
 	var player: Node3D = _mode_manager._player if _mode_manager else null
-	if not player or not PlacedObjects.collision_of(selected_object)[1]:
+	if not player or not PlacedObjects.collision_of(_ghost_id)[1]:
 		return true
 	var feet: Vector3 = player.global_position + Vector3.UP * player._feet_height()
 	return not AABB(Vector3(at) - Vector3(0.5, 0.0, 0.5), Vector3(ObjectRegistry.size_of(selected_object, turn))).intersects(
@@ -362,17 +374,20 @@ func _object_has_room(at: Vector3i, turn: int) -> bool:
 
 func _show_object_ghost(result: Dictionary) -> void:
 	var wanted := _object_place(result)
-	_object_ghost.transform = ObjectRegistry.transform_of(selected_object, wanted[0], wanted[1])
+	var id: String = wanted[2] if wanted[2] else ObjectRegistry.placed_as(selected_object, ObjectRegistry.places_of(selected_object)[0])
+	if id != _ghost_id:
+		_make_ghost(id)
+	_object_ghost.transform = ObjectRegistry.transform_of(id, wanted[0], wanted[1])
 	_object_ghost.visible = true
-	var fits := _object_has_room(wanted[0], wanted[1])
+	var trouble := _trouble_at(wanted)
 	for found: Array in ObjectRegistry.meshes(_object_ghost):
-		found[0].material_override = null if fits else _ghost_look
-	if fits != _object_fits:
-		_object_fits = fits
+		found[0].material_override = null if trouble == "" else _ghost_look
+	if trouble != _object_trouble:
+		_object_trouble = trouble
 		fits_changed.emit()
 
-func object_fits() -> bool:
-	return _object_fits
+func object_trouble() -> String:
+	return _object_trouble
 
 func _raycast_cursor() -> Dictionary:
 	if not _camera:
@@ -485,7 +500,7 @@ func _apply_copy() -> void:
 		if _copy_choice != 0:
 			object_turn = _copy_rot
 		if _copy_choice != 1:
-			select_object(_copy_object)
+			select_object(ObjectRegistry.chosen_as(_copy_object))
 		return
 	match _copy_choice:
 		0:

@@ -1,4 +1,4 @@
-[gd_scene load_steps=27 format=3]
+[gd_scene load_steps=28 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_camrig"]
@@ -21,6 +21,7 @@
 [ext_resource type="Script" path="res://scripts/map_link.gd" id="19_maplink"]
 [ext_resource type="Script" path="res://scripts/sky_light.gd" id="20_skylight"]
 [ext_resource type="Script" path="res://scripts/placed_objects.gd" id="21_objects"]
+[ext_resource type="Script" path="res://scripts/inventory.gd" id="22_inventory"]
 
 [sub_resource type="Resource" id="GenParams"]
 script = ExtResource("7_genparams")
@@ -91,6 +92,7 @@ fov = 75.0
 physics_interpolation_mode = 2
 script = ExtResource("21_objects")
 voxel_world_path = NodePath("../VoxelWorld")
+player_path = NodePath("../Player")
 
 [node name="Walkable" type="NavigationRegion3D" parent="."]
 script = ExtResource("16_walkable")
@@ -180,6 +182,11 @@ block_editor_path = NodePath("../BlockEditor")
 [node name="MenuBar" type="CanvasLayer" parent="."]
 script = ExtResource("11_menubar")
 voxel_world_path = NodePath("../VoxelWorld")
+mode_manager_path = NodePath("../ModeManager")
+
+[node name="Inventory" type="CanvasLayer" parent="."]
+script = ExtResource("22_inventory")
+player_path = NodePath("../Player")
 mode_manager_path = NodePath("../ModeManager")
 
 [node name="BlockSelectorUI" type="CanvasLayer" parent="."]

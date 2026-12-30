@@ -159,7 +159,8 @@ var face_instance: MeshInstance3D = null
 ## The hands, open or closed, as a mesh of their own: a hand closes on something without the body being made again.
 var hands_instance: MeshInstance3D = null
 ## What is held and carried: Godot's BoneAttachment3D on the bone it rides, with the item's mesh under it, one mesh for
-## everybody who holds that item in those colors (_item_mesh).
+## everybody who holds that item in those colors (_item_meshes); what glows, what is see-through and the light it gives
+## under that.
 var hung_items: Array[BoneAttachment3D] = []
 ## the polygons a picture is drawn on (a painted full-face mask's front; null when the figure has none): skinned like
 ## the body, in a material of its own that holds the picture
@@ -332,8 +333,8 @@ var world_light := false:
 		for node: MeshInstance3D in [mesh_instance, hands_instance, face_instance]:
 			if node != null:
 				node.material_override = _material
-		for on_bone in hung_items:
-			(on_bone.get_child(0) as MeshInstance3D).material_override = _material
+		if _figure != null:
+			_put_items(_figure.hung)                 # their materials, and the light they give, which is the world's
 		if cloth_instance != null:
 			cloth_instance.material_override = _cloth_material
 		if picture_instance != null:
@@ -366,6 +367,22 @@ static func _shared_material(shader: Shader) -> ShaderMaterial:
 
 static func _glass_material(lit: bool = false) -> ShaderMaterial:
 	return _shared_material(_shader("glass", LIT_GLASS if lit else GLASS_SHADER, lit))
+
+
+## What glows: its own color, whatever light there is.
+const GLOW_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_back;
+SRGB_TO_LINEAR
+
+void fragment() {
+	ALBEDO = shown(COLOR.rgb);
+}
+"""
+
+
+static func _glow_material() -> ShaderMaterial:
+	return _shared_material(_shader("glow", GLOW_SHADER, false))
 
 
 static func _make_material(cull: String, lit: bool = false) -> ShaderMaterial:
@@ -543,6 +560,7 @@ func show_held(held: LowpolyFigure, hands: ArrayMesh, later: Callable) -> void:
 		highlight([])
 	var stood := _figure.held_pose
 	_figure.held_pose = held.held_pose
+	_figure.hung = held.hung
 	_put_hands(hands)
 	_put_items(held.hung)
 	_face_later = later
@@ -562,10 +580,48 @@ func _put_hands(mesh: ArrayMesh) -> void:
 		mesh_instance.skin)
 
 
+## What was lit or put out (set_lit), by the hand ("R", "L") or the carry spot ("hip_L") it is at. By itself an item that
+## gives light is lit in a hand, and out where it hangs on the body. Out, it gives no light, and what glows of it is not
+## drawn.
+var _lit := {}
+## Whether the light of an item in a hand casts shadows. The one who holds it casts none in it: the light is within reach
+## of a big head, whose shadow would cut a beam in two. For that a figure holding a light is drawn on the layer
+## ItemLight.OWN, which its own light leaves out of what casts.
+var light_shadows := false:
+	set(on):
+		if on != light_shadows:
+			light_shadows = on
+			if _figure != null:
+				_put_items(_figure.hung)
+
+
+## Light what a hand ("R", "L") or a carry spot ("hip_L") holds, or put it out.
+func set_lit(where: String, on: bool) -> void:
+	if on == is_lit(where):
+		return
+	_lit[where] = on
+	if _figure != null:
+		_put_items(_figure.hung)
+
+
+func is_lit(where: String) -> bool:
+	return bool(_lit.get(where, where in [RegionMap.SIDE_LEFT, RegionMap.SIDE_RIGHT]))
+
+
+## The lights of what it holds and carries, in the world's light: Godot's own.
+func lights() -> Array[Light3D]:
+	var out: Array[Light3D] = []
+	for on in hung_items:
+		for node in on.find_children("*", "Light3D", true, false):
+			out.append(node as Light3D)
+	return out
+
+
 func _put_items(hung: Array) -> void:
 	for node in hung_items:
 		node.free()
 	hung_items = []
+	var casts := false
 	for h: Dictionary in hung:
 		var on := BoneAttachment3D.new()
 		on.name = "Held_%d" % hung_items.size()
@@ -573,11 +629,53 @@ func _put_items(hung: Array) -> void:
 		on.bone_name = String(h["part"])
 		var shown := MeshInstance3D.new()
 		shown.name = "Item"
-		shown.mesh = _item_mesh(h)
+		var made := _item_meshes(h)
+		shown.mesh = made["mesh"]
 		shown.material_override = _material
 		shown.transform = _rest_global(String(h["part"])).affine_inverse() * _stands(h)
 		on.add_child(shown)
 		hung_items.append(on)
+		var item: GarmentItem = h["item"]
+		var lit := is_lit(String(h["where"]))
+		var glows: Array[Node3D] = []
+		if made["glow"] != null and lit:
+			var glow := MeshInstance3D.new()
+			glow.name = ItemLight.GLOW
+			glow.mesh = made["glow"]
+			glow.material_override = _glow_material()
+			glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			glow.position = made["glow_at"]
+			shown.add_child(glow)
+			glows.append(glow)
+		if made["glass"] != null:
+			var glass := MeshInstance3D.new()
+			glass.name = "Glass"
+			glass.mesh = made["glass"]
+			glass.material_override = _glass_material(world_light and not (lit and not item.light.is_empty()))
+			glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			shown.add_child(glass)
+		if world_light and lit and not item.light.is_empty():
+			var light := ItemLight.make(item.light, light_shadows)
+			var at := LightSettings.place_of(item.light)
+			light.position = FigureAxes.point_to_godot(Vector3(-at.x, at.y, at.z) if bool(h["mirrored"]) else at)
+			shown.add_child(light)
+			ItemLight.flicker(String(item.light["flicker"]), light, glows, shown)
+			if light_shadows:
+				casts = true
+	if casts or _on_holder:
+		_on_holder = casts
+		_set_layer()
+
+
+var _on_holder := false                              ## drawn on the layer ItemLight.OWN
+
+
+## Every mesh of the figure on the layer ItemLight.OWN while its own light casts shadows, else on the first, as they are made.
+func _set_layer() -> void:
+	for node in find_children("*", "MeshInstance3D", true, false):
+		var shown := node as MeshInstance3D
+		if shown.layers == (1 if _on_holder else ItemLight.OWN):
+			shown.layers = ItemLight.OWN if _on_holder else 1
 
 
 ## Where an item stands on the figure at rest, as Godot moves the item's mesh there. (The mirror a left hand holds an
@@ -590,8 +688,10 @@ static func _stands(h: Dictionary) -> Transform3D:
 	return Transform3D(basis, FigureAxes.point_to_godot(Vec64.to_vector3(h["at"])) - basis * FigureAxes.point_to_godot(Vector3.ZERO))
 
 
-## The meshes of held items: [its parts, its colors, mirrored] -> {"arrays", "mesh"}. Under a lock: figures are built on
-## more than one thread (FigureBuilder), where the arrays are worked out; the mesh is made when it is first shown.
+## The meshes of held items: [its parts, its colors, its finishes, mirrored] -> {"arrays": [what is plain, what glows,
+## what is see-through], "glow_at": where the glow's mesh stands, "mesh", "glow", "glass": the meshes, null for none}.
+## Under a lock: figures are built on more than one thread (FigureBuilder), where the arrays are worked out; the meshes
+## are made when they are first shown.
 static var _items := {}
 static var _items_lock := Mutex.new()
 const ITEMS_KEPT := 128
@@ -599,12 +699,25 @@ const ITEMS_KEPT := 128
 
 static func _item_made(h: Dictionary) -> Dictionary:
 	var item: GarmentItem = h["item"]
-	var key := [item.parts, h["colors"], h["mirrored"]]
+	var key := [item.parts, h["colors"], item.finishes, h["mirrored"]]
 	_items_lock.lock()
 	var made: Dictionary = _items.get(key, {})
 	_items_lock.unlock()
 	if made.is_empty():
-		made = {"arrays": _item_arrays(item, h["colors"], h["mirrored"])}
+		var arrays: Array = []
+		for finish in LightSettings.FINISHES:
+			arrays.append(_item_arrays(item, h["colors"], h["mirrored"], finish))
+		made = {"arrays": arrays, "glow_at": Vector3.ZERO}
+		if not (arrays[1] as Array).is_empty():      # its glow shrinks and grows about the middle of its bottom
+			var verts: PackedVector3Array = arrays[1][Mesh.ARRAY_VERTEX]
+			var box := AABB(verts[0], Vector3.ZERO)
+			for v in verts:
+				box = box.expand(v)
+			var base := box.position + Vector3(0.5 * box.size.x, 0.0, 0.5 * box.size.z)
+			for k in verts.size():
+				verts[k] -= base
+			arrays[1][Mesh.ARRAY_VERTEX] = verts
+			made["glow_at"] = base
 		_items_lock.lock()
 		if _items.size() >= ITEMS_KEPT:              # one being drawn in the editor is another at every step
 			_items.clear()
@@ -613,21 +726,30 @@ static func _item_made(h: Dictionary) -> Dictionary:
 	return made
 
 
-static func _item_mesh(h: Dictionary) -> ArrayMesh:
+static func _item_meshes(h: Dictionary) -> Dictionary:
 	var made := _item_made(h)
 	if not made.has("mesh"):
-		made["mesh"] = _mesh_of(made["arrays"])
-	return made["mesh"]
+		var arrays: Array = made["arrays"]
+		made["glow"] = _mesh_of(arrays[1]) if not (arrays[1] as Array).is_empty() else null
+		made["glass"] = _mesh_of(arrays[2]) if not (arrays[2] as Array).is_empty() else null
+		made["mesh"] = _mesh_of(arrays[0])
+	return made
 
 
 ## An item's polygons as it is made, each with its own corners and one shade (an item has no soft edges), turned over
 ## across its middle for the hand and hip that hold it mirrored.
-static func _item_arrays(item: GarmentItem, colors: Dictionary, mirrored: bool) -> Array:
+## `finish`: only the parts whose color role is finished so (LightSettings); what is see-through has its alpha.
+static func _item_arrays(item: GarmentItem, colors: Dictionary, mirrored: bool, finish: String = LightSettings.PLAIN) -> Array:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var shades := PackedColorArray()
 	var indices := PackedInt32Array()
 	for q in HeldItemShape.polygons(item, colors):
+		if LightSettings.finish_of(item, String(item.parts[int(q["part"])]["role"])) != finish:
+			continue
+		var color: Color = q["color"]
+		if finish == LightSettings.GLASS:
+			color.a = LightSettings.GLASS_ALPHA
 		var flat: PackedFloat64Array = q["pts"]
 		var n := flat.size() / 3
 		var points := PackedVector3Array()
@@ -642,7 +764,7 @@ static func _item_arrays(item: GarmentItem, colors: Dictionary, mirrored: bool) 
 		for p in points:
 			verts.push_back(FigureAxes.point_to_godot(p))
 			normals.push_back(out)
-			shades.push_back(q["color"])
+			shades.push_back(color)
 		for c in range(1, n - 1):
 			indices.append_array(PackedInt32Array([base, base + c + 1, base + c]))
 	if verts.is_empty():
@@ -758,6 +880,7 @@ func _swap(node: MeshInstance3D, node_name: String, mesh: ArrayMesh, mat: Materi
 	if node == null:
 		node = MeshInstance3D.new()
 		node.name = node_name
+		node.layers = ItemLight.OWN if _on_holder else 1
 		add_child(node)
 		node.skin = skin
 		node.skeleton = NodePath("../Skeleton")
@@ -906,6 +1029,12 @@ func _read() -> void:
 func on_moment(what: String, clip: String) -> void:
 	if driver != null:
 		driver.on_moment(what, clip)
+
+
+## And this at the start of a clip that does not loop: played backward, it has ended.
+func on_start() -> void:
+	if driver != null:
+		driver.on_start()
 
 
 ## A clip plays from now (RigAnimator).

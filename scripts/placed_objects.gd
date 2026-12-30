@@ -9,10 +9,22 @@ const LARGE := 4
 const SMALL := 8
 const SMALL_SIZE := 0.5                              ## meters across and deep
 
+## A light all around that throws shadows costs about five times one that does not (measured in
+## VoxelCharacterMaker), and one that does not shines through walls. So this many throw them,
+## the nearest to the player, looked for this often (seconds).
+const SHADOWS := 6
+const LOOK_EVERY := 0.25
+## Lamps fade out this far from the camera, over this many meters.
+const FADE_FROM := 60.0
+const FADE_OVER := 15.0
+
 @export var voxel_world_path: NodePath
+@export var player_path: NodePath
 
 var _world: Node
 var _nodes := {}                                     ## cell -> [the object's name, its turn, its node]
+var _lights: Array[Light3D] = []
+var _look_in := 0.0
 static var _collisions := {}                         ## name -> [Shape3D, is it large]
 
 func _ready() -> void:
@@ -42,8 +54,30 @@ func _put_up() -> void:
 		body.add_child(shape)
 		one.add_child(body)
 		add_child(one)
+		for light: Light3D in one.find_children("*", "Light3D", true, false):
+			light.distance_fade_enabled = true
+			light.distance_fade_begin = FADE_FROM
+			light.distance_fade_length = FADE_OVER
 		_nodes[at] = [id, turn, one]
+	_lights.clear()
+	for at: Vector3i in _nodes:
+		for light: Light3D in _nodes[at][2].find_children("*", "Light3D", true, false):
+			_lights.append(light)
+	_look_in = 0.0
 	apply_cut()
+
+func _process(delta: float) -> void:
+	_look_in -= delta
+	if _look_in > 0.0 or _lights.is_empty():
+		return
+	_look_in = LOOK_EVERY
+	var player: Node3D = get_node_or_null(player_path)
+	if player == null:
+		return
+	var near := func(light: Light3D) -> float: return light.global_position.distance_squared_to(player.global_position)
+	_lights.sort_custom(func(a: Light3D, b: Light3D) -> bool: return near.call(a) < near.call(b))
+	for i in _lights.size():
+		_lights[i].shadow_enabled = i < SHADOWS
 
 ## [its shape, just as it looks, and whether it is large]: made once for each object.
 static func collision_of(object: String) -> Array:
@@ -79,4 +113,6 @@ func apply_cut() -> void:
 		if one.get_meta("shown", true) != shown:
 			one.set_meta("shown", shown)
 			for found: Array in ObjectRegistry.meshes(one):
-				found[0].layers = 1 if shown else 0
+				if not found[0].has_meta("layers"):
+					found[0].set_meta("layers", found[0].layers)
+				found[0].layers = found[0].get_meta("layers") if shown else 0

@@ -17,19 +17,25 @@ VoxelCharacterMaker's editor.
 - Any Godot light works on blocks and people: the block shader draws it in six soft steps.
 - `tools/dark_test.gd` checks it.
 
-## Next: lamps
+## The three lights
 
-Wanted from the editor, for an object that gives light (its SPEC.md 7.10 has nothing for it yet):
+Made in VoxelCharacterMaker (its SPEC.md 7.15), in the game since 2026-12-30.
 
-1. **Lights on an object**, kept and placed as its spots are: a name, what it sits on (the body or
-   a piece), a place, a **color** (one of the 64), a **reach** in meters (2 to 16) and **flicker** (yes
-   or no). Exported as an empty node in the `.glb`, and as `"lights"` in the `.json`:
-   `{"name", "on", "node", "place", "color", "value", "reach", "flicker"}`, `value` being the color's.
-2. **A color role that glows**, for a flame or a lamp's glass: `"glows": true` on the role in the
-   `.json`. Without it a flame is as dark as the wall it hangs on.
-3. **A wall torch** is made in a space of 1 x 1 x 1 with its back on the back of the space, so that
-   the game can hang it on a wall by turning it.
+| | Where | Light |
+|---|---|---|
+| Torch | on a wall or the floor | orange, flickers, 5.5 m |
+| Kerosene lamp | on the floor or hung from the ceiling | amber, 3.5 m |
+| Mantle torch | the player's: at the hip, or in the hand (F) | a white beam, 14 m |
 
-Objects can be put in the world already (`objects.md`); their lights are to be read once the editor
-exports them. How many lamps with shadows can burn at once is to be measured on the owner's
-graphics card.
+- The torch and the lamp are placed like objects (`objects.md`), from `placed/`. The export makes a
+  `.glb` for each way they can be there, and the game takes the one for where you point.
+- The mantle torch is in the player's inventory (`scripts/inventory.gd`), which is a list of held
+  items of the game file and a bar with a button for each. Owner, 2026-12: "an inventory item for the
+  player to optionally hold".
+- Its beam starts at the hand but goes where the player faces. By the arm alone it was level in a
+  walk, 32 degrees down in a run, and went all round in a roll.
+- Hanging and climbing take both hands: it is at the hip meanwhile, still lit.
+- In Build mode, where the body is not drawn, its light goes with the eyes.
+- Shadows cost about five times the light (measured in VoxelCharacterMaker), and without them light
+  goes through walls. So the six placed lamps nearest the player have them (`PlacedObjects.SHADOWS`),
+  and the player's own. What that costs on the owner's graphics card is not measured yet.

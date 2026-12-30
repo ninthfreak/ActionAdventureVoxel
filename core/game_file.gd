@@ -144,6 +144,13 @@ extends RefCounted
 ##      A portrait kept before has none until it is kept again, and its eyes stay still.
 ##  45  A held item's "shoulder_end": "bottom" when its bottom end goes back over the shoulder (a broom, made standing
 ##      on its bristles); not there for its top. Nothing to change in an older file.
+##  46  "table" (owner, 2026-12: tables that join; BlockTable): {"top", "frame", "legs"}, each a material's id: what
+##      a new table in the game is made of. An older file has the usual ones.
+##  47  Items that give light and that are placed (owner, 2026-12: "some new property about light emission"; LightSettings,
+##      PlacedItem). A held item or an object may have a "light" ({"kind", "place", "color", "reach", "bright", "flicker",
+##      "spread", "on"}) and "finishes" ({role: "glows" or "glass"}); a held item "placed" (["stand", "wall", "hang"]) and
+##      "raised" (true: held up in front), and its part "when": the places it is there (["wall"]: a torch's bracket).
+##      An older file opens with the three starter lights (StarterLights), but for one whose id it already has.
 ##
 ## The game's name is its file's name ("Action Adventure.chargame" is Action Adventure): one way to name it.
 
@@ -151,7 +158,7 @@ extends RefCounted
 const FORMAT := "chargame"
 ## Before version 31 the file was its JSON alone, under this format name, from when the characters were voxels.
 const OLD_FORMAT := "voxel_wardrobe"
-const VERSION := 45                 ## 45: which end goes over the shoulder; 44: haunted portraits' eyes; 43: portraits in three shapes; 42: portraits; 41: crudely painted sign icons; 40: static sign (39: sweep icons; 38: sweep board; 37: object clips; 36: spots; 35: moving pieces; ...)
+const VERSION := 47                 ## 47: lights, placed items; 46: the table's materials; 45: which end goes over the shoulder; 44: haunted portraits' eyes; 43: portraits in three shapes; 42: portraits; 41: crudely painted sign icons; 40: static sign (39: sweep icons; 38: sweep board; 37: object clips; 36: spots; 35: moving pieces; ...)
 const EXTENSION := "chargame"
 ## The file within a .chargame that holds the game file's JSON; and the folder that holds its clips.
 const GAME_JSON := "game.json"
@@ -210,6 +217,9 @@ var sweep_icons: Dictionary = {}
 ## The static sign's settings (StaticSign; owner, 2026-12), tried on the Misc tab: its ground and paint colors by name
 ## and its look. Exported as sign_board.json (export_sign).
 var sign_board: Dictionary = clean_sign({})
+## What a new table in the game is made of (BlockTable; owner, 2026-12): "top", "frame" and "legs", each a material's
+## id. Chosen on the Misc tab, exported as table.json (export_table).
+var table: Dictionary = clean_table({})
 ## The static sign's icons, made on the Misc tab from PNGs: id -> {look: key of its drawing in sign_drawings}, a
 ## drawing for each look it has (SignIcons.LOOKS). Exported, with the drawings, for SignIcons.load_roster.
 var sign_icons: Dictionary = {}
@@ -250,6 +260,7 @@ static func create_default() -> GameFile:
 	w._add_starter_blocks()
 	w._add_starter_materials()
 	w._add_starter_objects()
+	w._add_starter_lights()
 	w.sweep_icons = SweepIcons.starters()
 	w._add_starter_sign_icons()
 	w.dirty = false
@@ -268,6 +279,13 @@ func _add_starter_sign_icons() -> void:
 ## The starter objects (ObjectShape.STARTERS). (An id an older file's item already has keeps that item.)
 func _add_starter_objects() -> void:
 	for it in ObjectShape.starters():
+		if not items.has(it.id):
+			items[it.id] = it
+
+
+## The three lights (StarterLights). (An id an older file's item already has keeps that item.)
+func _add_starter_lights() -> void:
+	for it in StarterLights.items():
 		if not items.has(it.id):
 			items[it.id] = it
 
@@ -1221,6 +1239,7 @@ func to_json() -> Dictionary:
 		"sweep_board": clean_sweep(sweep_board),
 		"sweep_icons": SweepIcons.roster_to_json(sweep_icons)["icons"],
 		"sign_board": clean_sign(sign_board),
+		"table": clean_table(table),
 		"sign_icons": _sign_icons_out(),
 		"portraits": _portraits_out(),
 	}
@@ -1457,6 +1476,8 @@ static func from_json(data: Dictionary) -> GameFile:
 		w.sweep_icons = SweepIcons.starters()
 	if _has_table(data, "sign_board", bad):                   # version 40; an older file has the defaults
 		w.sign_board = clean_sign(data["sign_board"])
+	if _has_table(data, "table", bad):                        # version 46; an older file has the usual materials
+		w.table = clean_table(data["table"])
 	if _has_table(data, "sign_icons", bad):                   # version 40; an older file has the starters
 		for id in data["sign_icons"]:
 			var looks: Variant = data["sign_icons"][id]
@@ -1480,6 +1501,9 @@ static func from_json(data: Dictionary) -> GameFile:
 					w.portraits[String(id)] = {"who": who, "pose": Portrait.clean(pose if pose is Dictionary else {}),
 						"pictures": _clean_pictures((raw as Dictionary).get("pictures", {})),    # 43
 						"eyes": _clean_eyes((raw as Dictionary).get("eyes", {}))}                 # 44
+
+	if version < 47:
+		w._add_starter_lights()
 
 	w.left_out = bad + _drop_unread(w)
 	if not bad.is_empty():
@@ -1632,6 +1656,31 @@ static func clean_sign(raw: Dictionary) -> Dictionary:
 	if String(raw.get("look", "")) in SignIcons.LOOKS:
 		out["look"] = String(raw["look"])
 	return out
+
+
+## A table's materials made sound: each piece's, as BlockTable.DEFAULTS has it where `raw`'s is missing. A material
+## that is not in the game file is kept by name: it may come back (undo, an import), and the Misc tab says so.
+static func clean_table(raw: Dictionary) -> Dictionary:
+	var out := {}
+	for piece in BlockTable.PIECES:
+		var id := BlockMaterial.clean_id(str(raw.get(piece, "")))
+		out[piece] = id if not id.is_empty() else BlockTable.DEFAULTS[piece]
+	return out
+
+
+## What a new table is made of, as the game reads it: `<folder>/table.json`, which BlockTable.make takes as it is
+## (its materials are in materials/). The file's path, or "" if it could not be written.
+func export_table(folder: String) -> String:
+	var out := clean_table(table)
+	out["version"] = BlockTable.VERSION
+	DirAccess.make_dir_recursive_absolute(folder)
+	var target := folder.path_join(BlockTable.FILE)
+	var file := FileAccess.open(target, FileAccess.WRITE)
+	if file == null:
+		return ""
+	file.store_string(JSON.stringify(out, "\t", true) + "\n")
+	file.close()
+	return target
 
 
 ## Keep a drawing (its PNG's bytes) as an icon's drawing for a look.

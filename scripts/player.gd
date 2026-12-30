@@ -256,6 +256,10 @@ func _place_eyes() -> void:
 		_fps_cam.global_transform = Transform3D(turn * Basis(Vector3.RIGHT, _fps_pitch),
 			get_global_transform_interpolated().origin + turn * _eyes)
 
+## Whether both hands are on an edge, or reaching for one.
+func needs_hands() -> bool:
+	return _ledge != null or _clip != "" and _clip == _clips.hang
+
 func set_body_visible(v: bool) -> void:
 	if _character:
 		_character.visible = v

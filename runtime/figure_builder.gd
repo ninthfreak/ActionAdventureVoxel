@@ -99,7 +99,7 @@ static func _start() -> void:
 static func _work(job: Job) -> void:
 	var library := GameCharacter.library()
 	for h in job.holds:
-		HeldItemShape.solve(job.dressed[0], h[0], h[1], h[2])
+		HeldItemShape.held_in(job.dressed[0], h[0], h[1], h[2])
 	if not job.holds.is_empty():
 		_land.call_deferred(job)
 		return

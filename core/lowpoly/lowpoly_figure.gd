@@ -55,11 +55,16 @@ var cloths: Array = []
 var held_pose: Dictionary = {}
 ## The bare body's torso, a box for each band of it (HeldItemShape.torso_boxes), which arms that hold keep clear of.
 var torso: Array = []
+## Where the butt of what it aims goes on each shoulder of the bare body (HeldItemShape.pocket): {"L", "R": point}.
+var pockets: Dictionary = {}
 ## The items in its hands and at its carry spots, for the rig to hang on their bones (HeldItemShape._hang): {item, colors,
 ## part: the bone, turn, at: where the item stands on the figure at rest, mirrored}. Their polygons are among `polygons`
 ## too, for picking, printing and checks, but not when only what is held was worked out (hung_only).
 var hung: Array = []
 var hung_only := false
+## What is worked out once a dressing and kept with it, the same in every copy: how the figure sits (HeldItemShape.seated).
+## Read and written under HeldItemShape's lock.
+var kept: Dictionary = {}
 ## the hands closed into fists (HeldItemShape.close_hand): "L", "R"
 var fists: Array[String] = []
 var warnings: Array[String] = []
@@ -104,6 +109,7 @@ static func make(library: LowpolyLibrary, p_body_id: String, p_head_shape: Strin
 		f.polygons.append({"corners": corners, "color": skin, "region": poly["region"], "part": "head",
 			"piece": "head", "hidden": false, "by": "", "at": String(at[0]) if not at.is_empty() else ""})
 	f.torso = HeldItemShape.torso_boxes(f)
+	f.pockets = {"L": HeldItemShape.pocket(f, "L"), "R": HeldItemShape.pocket(f, "R")}
 	return f
 
 
@@ -150,7 +156,9 @@ func copy() -> LowpolyFigure:
 	c.hang = hang.duplicate()
 	c.held_pose = held_pose.duplicate()
 	c.torso = torso
+	c.pockets = pockets
 	c.hung = hung.duplicate()
+	c.kept = kept
 	c.fists = fists.duplicate()
 	c.warnings = warnings.duplicate()
 	return c

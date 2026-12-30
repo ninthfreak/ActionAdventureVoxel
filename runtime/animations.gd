@@ -98,6 +98,15 @@ static func clip(name: String) -> Dictionary:
 	return _keyed[name]
 
 
+## What the body is doing in this clip ("" or one there is not: in this pose), as far as holding goes
+## (CharacterRequest.stance): a clip that carries things high, sitting, or neither.
+static func stance_of(name: String, pose: String) -> String:
+	var c := clip(name)
+	if c.is_empty():
+		return HeldItemShape.SEATED if pose == Poses.SITTING else HeldItemShape.STANDING
+	return HeldItemShape.HIGH if bool(c.get("high", false)) else HeldItemShape.STANDING
+
+
 static func _keyed_clip(name: String) -> Dictionary:
 	match name:
 		IDLE:

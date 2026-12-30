@@ -49,6 +49,10 @@ var held: Array = []
 ## An item held in both hands is aimed (HeldItemShape.aimed), not carried: the game's
 ## GameCharacter.aim. Not kept with a character: it is what the character is doing.
 var aiming := false
+## What the body is doing, as far as how it holds things goes (HeldItemShape.STANDING, SEATED, HIGH), and how it holds an
+## item in both hands when it sits (HeldItemShape.SEATED_HOLDS). Not kept with a character either.
+var stance: String = HeldItemShape.STANDING
+var seated_hold: String = HeldItemShape.LAP
 ## Carried items, hanging at a spot on the body: Array of {"item": id, "palette": name, "spot": "hip_L", "hip_R" or
 ## "back"} (HeldItemShape.SPOTS). Held items, hung by their hang point; drawn with them.
 var carried: Array = []

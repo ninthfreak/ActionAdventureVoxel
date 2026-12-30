@@ -330,6 +330,19 @@ func _do_object(step: Dictionary) -> void:
 		error = "faces north, west, south or east, not %s" % step.get("faces")
 	if error:
 		return
+	var places := ObjectRegistry.places_of(id)
+	if places:
+		var on := str(step.get("on", places[0]))
+		if not on in places:
+			error = "has the %s on: %s. Not on %s" % [id, " or ".join(places), on]
+			return
+		var front: Vector3i = [Vector3i.FORWARD, Vector3i.LEFT, Vector3i.BACK, Vector3i.RIGHT][turn]
+		var holds: Vector3i = {"floor": at + Vector3i.DOWN, "wall": at - front, "ceiling": at + Vector3i.UP}[on]
+		if _at(holds).x == ShapeRegistry.AIR:
+			error = "has nothing to put the %s on: %s is air (%s)" % [id, holds,
+				"on a wall, the block behind it, away from where it faces" if on == "wall" else "the block %s it" % ("under" if on == "floor" else "over")]
+			return
+		id = ObjectRegistry.placed_as(id, on)
 	var size := ObjectRegistry.size_of(id, turn)
 	_stand(at - Vector3i((size.x - 1) / 2, 0, (size.z - 1) / 2), {"id": id, "turn": turn})
 

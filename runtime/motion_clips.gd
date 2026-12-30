@@ -25,6 +25,8 @@ extends RefCounted
 ##                                                        over another clip (RigAnimator.MOVES)
 ##    "moments": [[0.4, "hit"], ...]}                      if it has any: seconds in, and the name the game hears
 ##                                                        (RigAnimator.moment; footsteps are worked out, not listed)
+##    "high": true,                                        if so: what is held in both hands is carried across the
+##                                                        chest while it plays, not low across the thighs (sneaking)
 ##    "stride": 1.6,                                       if not 1: how much longer its strides are than recorded, up
 ##                                                        to 1.8 (strided)
 ## A turn is a part's own, under its parent, in Godot space: what Basis.from_euler gives for a pose's angles. A part
@@ -172,6 +174,8 @@ static func from_data(data: Dictionary) -> Dictionary:
 			return {}
 		if data["moves"] != RigAnimator.UPPER:
 			out["moves"] = String(data["moves"])
+	if bool(data.get("high", false)):
+		out["high"] = true
 	var moments: Array = []
 	for m in data.get("moments", []):
 		if not (m is Array and m.size() == 2 and (m[0] is float or m[0] is int) and m[1] is String and not m[1].is_empty()):
@@ -263,6 +267,9 @@ static func to_text(c: Dictionary) -> String:
 	if c.get("moves", RigAnimator.UPPER) != RigAnimator.UPPER:
 		lines[-1] += ","
 		lines.append(" \"moves\": %s" % JSON.stringify(String(c["moves"])))
+	if bool(c.get("high", false)):
+		lines[-1] += ","
+		lines.append(" \"high\": true")
 	var moments: PackedStringArray = []
 	for m: Array in c.get("moments", []):
 		moments.append("[%s, %s]" % [_number(float(m[0]), 3), JSON.stringify(String(m[1]))])
@@ -276,11 +283,12 @@ static func to_text(c: Dictionary) -> String:
 	return "\n".join(lines) + "\n"
 
 
-## What a person sets of a clip (the Animations tab), and a clip with it set so again: what undo goes by.
+## What a person sets of a clip (the Animations tab), with whether it then travels, and a clip with it set so again:
+## what undo goes by.
 static func settings(c: Dictionary) -> Dictionary:
-	return {"label": String(c["label"]), "loop": bool(c["loop"]), "turned": float(c.get("turned", 0.0)),
+	return {"label": String(c["label"]), "loop": bool(c["loop"]), "travels": bool(c["travels"]), "turned": float(c.get("turned", 0.0)),
 		"moves": String(c.get("moves", RigAnimator.UPPER)), "moments": (c.get("moments", []) as Array).duplicate(true),
-		"stride": float(c.get("stride", 1.0))}
+		"stride": float(c.get("stride", 1.0)), "high": bool(c.get("high", false))}
 
 
 static func with_settings(c: Dictionary, s: Dictionary) -> Dictionary:

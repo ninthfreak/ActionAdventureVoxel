@@ -70,8 +70,8 @@ editor and exported again.
 - **American spelling, everywhere**: color, gray, armor, center — in docs, code,
   comments, UI text and commit messages. (Existing block *filenames* such as
   `brick-grey.cube.glb` are data: leave them alone until they are re-exported.)
-- Content files are data, not code: exported blocks (`shapes/` and `materials/`,
-  from VoxelCharacterMaker's editor), the game file from VoxelCharacterMaker's editor.
+- Content files are data, not code: exported blocks and objects (`shapes/`, `materials/`,
+  `objects/` and `placed/`, from VoxelCharacterMaker's editor), the game file from VoxelCharacterMaker's editor.
   Regenerate them at the source; do not hand-edit.
 - **Godot's own features first** (owner, 2026-12-28: native Godot functions are to
   be used as often as possible). Where Godot has a node or resource that does the

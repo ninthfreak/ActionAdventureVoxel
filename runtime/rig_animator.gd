@@ -11,7 +11,9 @@ extends Node
 ## blending), so a walk starts from wherever an idle was. A clip that does not loop holds its last pose and says so
 ## (finished); its crossfade is never longer than it is. `speed` is how fast the clip plays (1: its own
 ## pace); the game sets it for a clip that travels (Animations.cycle_distance) so that the feet keep pace with the
-## node. Set in the same frame as play, it leaves the crossfade its own seconds.
+## node. Set in the same frame as play, it leaves the crossfade its own seconds. At 0 the clip stands still, and one that
+## does not loop does not end; under 0 it goes backward (a walk back), and one that does not loop goes from its end to
+## its start and has ended there.
 ##
 ## Over that clip, or over a pose with no clip, another can play on some of the body only (play_over: the upper body or
 ## one arm): a wave or a reload while the legs walk on. It blends in, plays at its own pace and blends out again. One
@@ -121,11 +123,11 @@ static func _layout() -> AnimationNodeBlendTree:
 	return t
 
 
-## Play a clip from its start, blending in from the pose the figure has now.
-func play(p_clip: String, crossfade: float = 0.2) -> void:
+## Play a clip from its start, blending in from the pose the figure has now. False, and nothing changed, with no such clip.
+func play(p_clip: String, crossfade: float = 0.2) -> bool:
 	if Animations.clip(p_clip).is_empty():
 		push_error("no animation '%s'" % p_clip)
-		return
+		return false
 	if _waiting:
 		_begin()                                     # two in one frame: the second blends from the first's start
 	clip_name = p_clip
@@ -133,6 +135,7 @@ func play(p_clip: String, crossfade: float = 0.2) -> void:
 	_start = 0.0
 	_waiting = true
 	_begin_if_waiting.call_deferred()
+	return true
 
 
 ## Play a clip on some of the body (`moves`: UPPER, LEFT_ARM or RIGHT_ARM; "" the clip's own, else UPPER) over whatever
@@ -283,9 +286,11 @@ func _begin() -> void:
 	var a := animation(clip_name)
 	if a == null:                                    # its clip is gone (another game file's clips are in use)
 		return
-	var fade := _fade * speed                        # the blend is counted in the clip's time, as the speed has it
+	var fade := _fade * absf(speed)                  # the blend is counted in the clip's time, as the speed has it
 	if a.loop_mode == Animation.LOOP_NONE:
 		fade = minf(fade, a.length)                  # it ends with the clip
+		if speed < 0.0 and _start == 0.0:
+			_start = a.length                        # backward, from its end
 	rig.highlight([])                                # it was drawn where the figure stood
 	# from a clip under way Godot blends by itself, both moving; from a pose, or part way through a blend, it needs the
 	# pose as something to blend from. From itself too: two of one clip would each tell of its moments, a blow struck twice
@@ -391,6 +396,12 @@ func on_moment(what: String, clip: String) -> void:
 	_heard.append([what, clip])
 
 
+## Godot is at the start of a clip that does not loop (LowpolyRig.on_start).
+func on_start() -> void:
+	if speed < 0.0:
+		_look_for_ends.call_deferred()
+
+
 func _tell() -> void:
 	var heard := _heard
 	_heard = []
@@ -458,8 +469,8 @@ func _look_for_ends() -> void:
 	if _on and not _waiting:
 		var length := float(Animations.clip(clip_name).get("length", 0.0))
 		if _node(_slot).animation == clip_name and not bool(Animations.clip(clip_name).get("loop", false)) \
-				and time >= length - 1e-5:
-			_start = length
+				and (time >= length - 1e-5 if speed >= 0.0 else time <= 1e-5):
+			_start = length if speed >= 0.0 else 0.0
 			_on = false
 			ended = true
 	if tree.active and not _on and not _over_shows():

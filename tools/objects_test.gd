@@ -37,6 +37,8 @@ func _run() -> void:
 	_check_file()
 	await _check_claude()
 	await _check_cut(main)
+	await _check_lamps(main)
+	await _check_inventory(main)
 	print("objects: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
 	quit(mini(_failed, 1))
 
@@ -164,3 +166,80 @@ func _check_cut(main: Node) -> void:
 	main.get_node("GodMode")._floor_slider.value = Floors.MAX_FLOOR + 1
 	_expect(shown.call(Vector3i(0, 4, 0)), "and All shows it")
 	await _ticks(1)
+
+func _check_lamps(main: Node) -> void:
+	_world.new_map(24)
+	main.get_node("ModeManager").set_mode(1)
+	var stone := Vector3i(ShapeRegistry.get_id("cube"), MaterialRegistry.get_id("stone"), 0)
+	_world.edit("a post", {Vector3i(0, 0, 0): stone, Vector3i(0, 1, 0): stone, Vector3i(0, 2, 0): stone, Vector3i(0, 2, 1): stone})
+	await _ticks(2)
+	_editor.select_object("torch")
+	await _click(Vector3(3, 1.5, 0), Vector3(0, 1.5, 0))
+	await _click(Vector3(-3, 3, 5), Vector3(-3, 0, 4))
+	_expect(_world.objects == {Vector3i(1, 1, 0): {"id": "torch-wall", "turn": 3}, Vector3i(-3, 0, 4): {"id": "torch-stand", "turn": 0}},
+		"a torch, on a wall and on the ground (%s)" % _world.objects)
+	await _click(Vector3(0, 0.3, 1.2), Vector3(0, 2, 1))
+	_expect(_world.objects.size() == 2 and _editor._trouble_at(_editor._object_place(_editor._raycast_cursor())) == "goes on: floor, wall", "not under a ceiling")
+	_editor.select_object("kerosene-lamp")
+	await _click(Vector3(0, 0.3, 1.2), Vector3(0, 2, 1))
+	_expect(_world.objects.get(Vector3i(0, 1, 1), {}).get("id") == "kerosene-lamp-hang", "a lamp is")
+	var nodes: Dictionary = main.get_node("Objects")._nodes
+	var torch: Node3D = nodes[Vector3i(1, 1, 0)][2]
+	_expect(torch.position.is_equal_approx(Vector3(0.5, 1.5, 0)) and ItemLight.is_lit(torch), "the torch is on the face of the wall, lit")
+	_expect((nodes[Vector3i(0, 1, 1)][2] as Node3D).position.is_equal_approx(Vector3(0, 2, 1)), "the lamp hangs from the ceiling")
+	var more := {}
+	for i in 12:
+		more[Vector3i(-20 + i, 0, 10)] = {"id": "torch-stand", "turn": 0}
+	_world.edit("many", {}, more)
+	await _ticks(30)
+	var lights: Array = main.get_node("Objects")._lights
+	_expect(lights.size() == 15 and lights.filter(func(one: Light3D) -> bool: return one.shadow_enabled).size() == PlacedObjects.SHADOWS,
+		"of 15 lights the nearest %d throw shadows" % PlacedObjects.SHADOWS)
+	_world.new_map(24)
+	var answer := await _edit([{"do": "box", "from": [0, 0, 0], "to": [0, 2, 0], "material": "stone"},
+		{"do": "object", "object": "torch", "on": "wall", "at": [-1, 1, 0], "faces": "west"}])
+	_expect(answer["ok"] and _world.objects == {Vector3i(-1, 1, 0): {"id": "torch-wall", "turn": 1}}, "Claude hangs one on a wall it built")
+	var said := await _link.answer_to("read_blocks", {"from": [-2.0, 0.0, -1.0], "to": [1.0, 2.0, 1.0]})
+	_expect("object torch on the wall, in" in said["text"], "and reads it")
+	for wrong: Dictionary in [{"do": "object", "object": "torch", "on": "wall", "at": [5, 1, 0], "faces": "west"},
+			{"do": "object", "object": "torch", "on": "ceiling", "at": [5, 0, 0]}, {"do": "object", "object": "mantle-torch", "at": [5, 0, 0]}]:
+		answer = await _edit([wrong])
+		_expect(not answer["ok"] and _world.objects.size() == 1, "not so: %s" % answer["text"].left(120))
+
+func _check_inventory(main: Node) -> void:
+	var inventory: Inventory = main.get_node("Inventory")
+	var who: GameCharacter = _player._character
+	main.get_node("ModeManager").set_mode(0)
+	_world.new_map(24)
+	_player.set_physics_process(true)
+	_player.set_process(true)
+	_player._put_feet(Vector3(0, 0.05, 0))
+	_player.velocity = Vector3.ZERO
+	await _ticks(20)
+	_expect(who.carried_at(Inventory.SPOT) == "mantle_torch" and who.held_in("R") == "" and who.rig.lights().is_empty(), "the flashlight is at the hip, out")
+	await _press_use()
+	_expect(who.held_in("R") == "mantle_torch" and who.carried_at(Inventory.SPOT) == "" and who.rig.lights().size() == 1, "F takes it in hand, lit")
+	var worst := 0.0
+	Input.action_press("move_right")
+	Input.action_press("run")
+	for i in 90:
+		await _ticks(1)
+		var light := who.rig.lights()[0]
+		worst = maxf(worst, rad_to_deg((-light.global_basis.z).angle_to(-_player.global_basis.z)))
+	Input.action_release("move_right")
+	Input.action_release("run")
+	_expect(worst < Inventory.BEAM_DOWN + 15.0, "its beam goes ahead in a run (%.0f degrees off at most, turning)" % worst)
+	main.get_node("ModeManager").set_mode(1)
+	_expect(inventory._eye_light != null and not who.is_visible_in_tree(), "in Build mode the light goes with the eyes")
+	main.get_node("ModeManager").set_mode(2)
+	_expect(inventory._eye_light == null or inventory._eye_light.is_queued_for_deletion(), "in God mode there is none")
+	main.get_node("ModeManager").set_mode(0)
+	await _press_use()
+	_expect(who.held_in("R") == "" and who.carried_at(Inventory.SPOT) == "mantle_torch" and inventory.held == "", "F puts it away")
+
+func _press_use() -> void:
+	for down in [true, false]:
+		var key: InputEvent = InputMap.action_get_events("use_item")[0].duplicate()
+		key.pressed = down
+		Input.parse_input_event(key)
+		await _ticks(2)

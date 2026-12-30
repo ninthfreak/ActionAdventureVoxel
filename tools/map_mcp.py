@@ -93,8 +93,11 @@ way a ramp or stairs-4 goes up ("rot", 0 to 23, for any other turning; read_bloc
 {"do": "cave", "center": [x,y,z], "size": [30,12,24]}  an uneven hollow. center is the middle of its floor.
 {"do": "object", "object": "telephone", "at": [x,y,z], "faces": "south"}  stands something that is not a
     block, on the block under it; list_blocks names them and their sizes. at is the middle of
-    its floor. All its cells have to be air. A lamp or anything else that hangs on a wall faces
-    away from it. Whatever is put in an object's cells later, air too, takes it away: to remove
+    its floor. All its cells have to be air. What list_blocks says goes "on" the floor, a wall or the
+    ceiling (torches and lamps, which light what is near them) takes that too:
+    {"do": "object", "object": "torch", "at": [x,y,z], "on": "wall", "faces": "east"}. On a wall it
+    faces away from it, and at is the air cell in front of the wall: head height is 1 above the
+    floor's air. A torch lights some 5 meters, a kerosene lamp 3. Whatever is put in an object's cells later, air too, takes it away: to remove
     one, "cells" with "material": "air" on one of them.
 {"do": "trees", "at": [[x,z], ...], "kind": "oak"}  oak or birch, on the ground there.
 """

@@ -123,7 +123,8 @@ var made_of_parts := false
 ## every head; LowpolyHat.BAND_LOW to BAND_HIGH).
 var band: float = LowpolyHat.BAND
 ## Which end of a held item goes back over the shoulder when it is carried there (HeldItemShape.over_shoulder): its top,
-## as a rifle's barrel does, or its bottom, as a broom's bristles do, made standing on them.
+## as a rifle's barrel does, or its bottom, as a broom's bristles do, made standing on them. Made lying down, which end is
+## its top: HeldItemShape.long_way.
 const SHOULDER_TOP := "top"
 const SHOULDER_BOTTOM := "bottom"
 var shoulder_end: String = SHOULDER_TOP
@@ -131,6 +132,14 @@ var shoulder_end: String = SHOULDER_TOP
 ## {"position": [x, y, z], "rotation": [x, y, z]}, or {} to hang from the grip's point, unturned
 ## (HeldItemShape.hang_of).
 var hang: Dictionary = {}
+## A held item, in one hand: held up in front, upright, the forearm raised (HeldItemShape.raised_up: a torch).
+var raised := false
+## Where a held item can be placed in the world, as well as held (HeldItemShape.STAND, WALL, HANG; PlacedItem).
+var placed: Array[String] = []
+## The light a held item or an object gives (LightSettings); {} for none.
+var light: Dictionary = {}
+## How its color roles are finished, held items and objects: role -> LightSettings.GLOWS or GLASS (not there: plain).
+var finishes: Dictionary = {}
 ## An object's size in blocks, [across, deep, tall] (ObjectShape.MAX_BLOCKS at most each way): the space it takes.
 var blocks_size: Array = [1, 1, 1]
 ## An object's moving pieces (ObjectShape.clean_piece: name, on, pivot, motion, axis, low, high); a part says which it
@@ -465,6 +474,7 @@ func add_role(role: String) -> void:
 
 func remove_role(role: String) -> void:
 	roles.erase(role)
+	finishes.erase(role)
 	var fallback := roles[0] if not roles.is_empty() else DEFAULT_ROLE
 	for palette in palettes.keys():
 		(palettes[palette] as Dictionary).erase(role)
@@ -484,6 +494,9 @@ func rename_role(old_name: String, new_name: String) -> void:
 	if at < 0:
 		return
 	roles[at] = new_name
+	if finishes.has(old_name):
+		finishes[new_name] = finishes[old_name]
+		finishes.erase(old_name)
 	for palette in palettes.keys():
 		var set_for: Dictionary = palettes[palette]
 		if set_for.has(old_name):
@@ -580,6 +593,13 @@ func to_json() -> Dictionary:
 		for clip in clips:
 			list4.append(ObjectClips.clean_clip(clip))
 		out["clips"] = list4
+	if slot == HELD or slot == OBJECT:
+		var finished := LightSettings.clean_finishes(finishes, roles)
+		if not finished.is_empty():
+			out["finishes"] = finished
+		var lit := LightSettings.clean(light)
+		if not lit.is_empty():
+			out["light"] = lit
 	if is_parts_hat():
 		out["made_of_parts"] = true
 		out["band"] = band
@@ -591,6 +611,10 @@ func to_json() -> Dictionary:
 			out["shoulder_end"] = shoulder_end
 		if not hang.is_empty():
 			out["hang"] = HeldItemShape.clean_grip(hang, false)
+		if raised:
+			out["raised"] = true
+		if not placed.is_empty():
+			out["placed"] = PlacedItem.clean_ways(placed)
 	return out
 
 
@@ -675,6 +699,9 @@ static func from_json(p_id: String, data: Dictionary, p_slot: String = CLOTHES) 
 					var piece: Variant = raw.get("piece", "")
 					if p_slot == OBJECT and piece is String and not String(piece).is_empty():
 						item.parts[-1]["piece"] = String(piece)
+	if p_slot == HELD or p_slot == OBJECT:                                           # version 47
+		item.finishes = LightSettings.clean_finishes(data.get("finishes"), item.roles)
+		item.light = LightSettings.clean(data.get("light"))
 	if p_slot == OBJECT:                                                             # version 35
 		var raw_pieces: Variant = data.get("pieces", [])
 		if raw_pieces is Array:
@@ -693,6 +720,8 @@ static func from_json(p_id: String, data: Dictionary, p_slot: String = CLOTHES) 
 					item.clips.append(ObjectClips.clean_clip(raw))
 		ObjectShape.tidy(item)
 	if p_slot == HELD:
+		item.raised = data.get("raised") is bool and bool(data["raised"])            # version 47
+		item.placed = PlacedItem.clean_ways(data.get("placed"))
 		item.grip = HeldItemShape.clean_grip(data.get("grip", {}), true)
 		item.second_grip = HeldItemShape.clean_grip(data.get("second_grip", {}), false)
 		if data.get("shoulder_end") is String and String(data["shoulder_end"]) == SHOULDER_BOTTOM:                     # version 45

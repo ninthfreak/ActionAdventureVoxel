@@ -96,5 +96,5 @@ func _update_block_label() -> void:
 		_block_label.theme_type_variation = "DeleteName"
 	else:
 		_block_label.text = "Place: " + (Blocks.label(_editor.selected) if not _editor.selected_object else
-			ObjectRegistry.label(_editor.selected_object) + ("" if _editor.object_fits() else "  (no room here)"))
+			ObjectRegistry.label(_editor.selected_object) + ("  (%s)" % _editor.object_trouble() if _editor.object_trouble() else ""))
 		_block_label.theme_type_variation = "BlockName"
