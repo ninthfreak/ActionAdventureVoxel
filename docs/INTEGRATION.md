@@ -483,9 +483,14 @@ file's "villager" archetype, others each time the game starts. Each goes to a pl
 - Not built: talking, homes, a day's routine, opening the way for somebody in a doorway.
 
 **Along an edge, and up beside a wall (2026-12-30).** Hanging, steering along the edge moves
-along it at 0.75 m/s, hand over hand (`LedgeHands.follow`), as far as the edge goes on
-straight and as high with room to stand on it; it does not go around corners. What was steered as the
-edge was caught still means "climb" until it changes, so that running at a wall aslant
+along it at 0.75 m/s, hand over hand (`LedgeHands.follow`), as far as the edge goes on as
+high with room to stand on it, and around square corners, outside and inside ones. The edge is
+a line that bends there, and the body and both hands go along it (`Ledge.point`, `hang`);
+holding one key goes all the way around a house. It slows at an outside corner to 40 %, and
+hangs closer and 8 cm higher, for the arms to reach around. A cut as small as a chamfered
+block's is reached across; it stops at deeper ones and slanted faces (`cross`), and where the
+next wall is higher or lower. The villager archetypes' hands were not measured; the elder's
+come up to 11 cm off the edge at an outside corner. What was steered as the edge was caught still means "climb" until it changes, so that running at a wall aslant
 climbs. In the air facing a wall, the player stretches up along it with its hands on it
 (`_stretch_up` in `player.gd`): the hunched jump and fall put its head half a meter into
 the wall. Left: standing pressed against a wall, the face is still up to 14 cm in it.

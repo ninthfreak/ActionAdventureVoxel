@@ -85,6 +85,10 @@ const OVER_EDGE := 0.45
 const DROP_TIME := 0.35
 ## Meters a second along an edge, and how far the legs swing behind.
 const ALONG_SPEED := 0.75
+## At an outside corner: as a share of that speed, and how much higher the body is, for the arms
+## to reach around it.
+const CORNER_SPEED := 0.4
+const CORNER_RISE := 0.08
 const LEGS_SWING := deg_to_rad(12.0)
 ## In the air facing a wall this near, and nearer by this many seconds at its speed, the player
 ## stretches up along it; falling hunched, its head would be in the wall.
@@ -121,8 +125,13 @@ var _since_drop := INF
 var _hands: LedgeHands
 var _legs: HangingLegs
 var _hang_from := Vector3.ZERO
+## How far the feet are below the edge.
+var _hang_low := 0.0
 ## What was steered as the edge was caught: until it changes it means up, not along.
 var _caught_going := Vector3.ZERO
+## What is steered to go along the edge, and which way that is: 1 to the right, -1 to the left.
+var _along_going := Vector3.ZERO
+var _along_side := 0.0
 ## How much the player stretches up along a wall, 0 to 1.
 var _stretch := 0.0
 var _landing := false
@@ -372,8 +381,10 @@ func _catch_ledge(input_dir: Vector3) -> bool:
 	_ground_speed = 0.0
 	velocity = Vector3.ZERO
 	_hang_from = ledge.edge + ledge.out * HANG_OFF
-	_hang_from.y -= hands - _feet().y
+	_hang_low = hands - _feet().y
+	_hang_from.y -= _hang_low
 	_caught_going = input_dir
+	_along_going = Vector3.ZERO
 	_stretch = 0.0
 	_ready_to_hang()
 	_hands.hold(ledge)
@@ -423,7 +434,8 @@ func _stretch_up(delta: float) -> bool:
 func _on_ledge(input_dir: Vector3, delta: float) -> void:
 	_ledge_time += delta
 	var catching := clampf(delta * 20.0, 0.0, 1.0)
-	rotation.y = lerp_angle(rotation.y, atan2(_ledge.out.x, _ledge.out.z), catching)
+	var out := _ledge.normal()
+	rotation.y = lerp_angle(rotation.y, atan2(out.x, out.z), catching)
 	_lean.lean = lerpf(_lean.lean, 0.0 if _climbing else -HANG_BACK, catching)
 	if _climbing:
 		_climb()
@@ -433,32 +445,39 @@ func _on_ledge(input_dir: Vector3, delta: float) -> void:
 	_put_feet(_feet().lerp(_hang_from, catching))
 	if input_dir.dot(_caught_going) < 0.95:
 		_caught_going = Vector3.ZERO
-	var at_wall := input_dir.dot(-_ledge.out)
-	var sideways := input_dir + _ledge.out * at_wall
-	var going := Vector3.ZERO
-	if not _caught_going and sideways.length() > 0.4 and sideways.length() > absf(at_wall) * 0.95:
-		going = _go_along(sideways.normalized(), delta)
+	var at_wall := input_dir.dot(-out)
+	var sideways := input_dir.dot(Vector3.UP.cross(out))
+	# around a corner the same keys go on the same way, though the wall faces another
+	if input_dir.dot(_along_going) < 0.95:
+		_along_going = Vector3.ZERO
+		if not _caught_going and absf(sideways) > 0.4 and absf(sideways) > absf(at_wall) * 0.95:
+			_along_going = input_dir
+			_along_side = signf(sideways)
+	var going := 0.0
+	if _along_going:
+		going = _go_along(_along_side * ALONG_SPEED * delta)
 		at_wall = 0.0
 	_hands.follow(_ledge, going, delta)
 	# the legs are left behind, and come back past the middle as it stops
-	var left := -global_transform.basis.x
-	_legs.swing = lerpf(_legs.swing, -LEGS_SWING * going.dot(left), clampf(delta * 6.0, 0.0, 1.0))
-	if first_person or at_wall < -0.5 or not _ledge.holds(self):
+	_legs.swing = lerpf(_legs.swing, LEGS_SWING * signf(going), clampf(delta * 6.0, 0.0, 1.0))
+	if first_person or at_wall < -0.5 or not _ledge.is_there(self):
 		_let_go()
-	elif Input.is_action_just_pressed("jump") or at_wall > 0.5 and _ledge_time >= HANG_TIME:
+	elif (Input.is_action_just_pressed("jump") or at_wall > 0.5 and _ledge_time >= HANG_TIME) and _ledge.holds(self):
 		_climbing = true
 		_ledge_time = 0.0
 		_hang_from = _feet()
 
-## A step along the edge, as far as it goes on. The way it went, or zero.
-func _go_along(way: Vector3, delta: float) -> Vector3:
-	var step := way * ALONG_SPEED * delta
-	var further := _ledge.along(self, step, _hands.hand_apart())
+## A step along the edge, to the right (-: left), as far as it goes on. How far it went.
+func _go_along(by: float) -> float:
+	if _ledge.outside:
+		by *= lerpf(1.0, CORNER_SPEED, minf(_ledge.bend() * 4.0, 1.0))
+	var further := _ledge.along(self, by, _hands.hand_apart())
 	if not further:
-		return Vector3.ZERO
-	_hang_from += further.edge - _ledge.edge
+		return 0.0
 	_ledge = further
-	return way
+	_hang_from = further.hang(HANG_OFF)
+	_hang_from.y -= _hang_low - (CORNER_RISE * further.bend() if further.outside else 0.0)
+	return by
 
 ## Up first, then in over the edge, the hands left on it until the body is past them.
 func _climb() -> void:
@@ -481,7 +500,8 @@ func _climb() -> void:
 
 func _let_go() -> void:
 	var radius := (($Collision as CollisionShape3D).shape as CapsuleShape3D).radius
-	_put_feet(_ledge.edge + _ledge.out * (radius + 0.02) + Vector3.UP * (_feet().y - _ledge.edge.y))
+	var off := (radius + 0.02) / (Ledge.TIGHT if _ledge.outside else 1.0)     # clear of a corner too
+	_put_feet(_ledge.hang(off) + Vector3.UP * (_feet().y - _ledge.edge.y))
 	_ledge = null
 	_hands.influence = 0.0
 	_legs.influence = 0.0

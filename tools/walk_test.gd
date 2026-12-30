@@ -361,41 +361,122 @@ func _check_camera() -> void:
 	_expect(most <= rig.camera_view_size * rig.MOST_OFF + 0.6, "never far behind a long fall (%.1f m)" % most)
 	await _ticks(130)
 
-## Along the edge of a wall 5 blocks wide, from its middle to both ends and no further, then up.
+## Along edges: around a whole house of 5 by 6 blocks and back, holding one key; into and out of
+## an inside corner; to where a wall is higher; and up from a corner.
 func _along() -> void:
+	for way: String in ["move_down", "move_up"]:
+		_wall(Vector3i(1, 0, 0), 3)
+		await _jump_at(WAYS[0], 60, 0)
+		var from := _player.global_position
+		Input.action_press(way)
+		await _hands_on(1500, "around a house, " + way)
+		var walked := _walked
+		var back := INF
+		for i in 900:                                # 22 m around it
+			await _ticks(1)
+			back = minf(back, _player.global_position.distance_to(from))
+		Input.action_release(way)
+		_expect(_player._ledge != null and back < 0.1 and walked > 12.0, "around the house (%.2f m from where it began)" % back)
+
+	# corners cut off a little, which are gone around; and a lot, where it stops. Never into the block
+	for shape: String in ["chamfered", "cross"]:
+		_wall(Vector3i(1, 0, 0), 3)
+		for y in 3:
+			_put(Vector3i(0, y, 2), shape, 0)
+		_world.rebuild_all()
+		await _jump_at(WAYS[0], 60, 0)
+		var inside := false
+		Input.action_press("move_down")
+		for i in 500:
+			await _ticks(1)
+			var top := Vector3(_player.global_position.x, 3.5, _player.global_position.z)
+			inside = inside or not _world.get_world_3d().direct_space_state.intersect_ray(
+				PhysicsRayQueryParameters3D.create(top, top - Vector3.UP, 1, [_player.get_rid()])).is_empty()
+		Input.action_release("move_down")
+		var around: bool = _player._ledge != null and _player._ledge.out.z > 0.9
+		_expect(_player._ledge != null and not inside and around == (shape == "chamfered"),
+			"a %s corner: %s, never in the block" % [shape, "around it" if around else "stops"])
+
+	# an L: the wall, and another toward the player at its end
+	_wall(Vector3i(1, 0, 0), 3)
+	for x in range(-4, 0):
+		for y in 3:
+			_put(Vector3i(x, y, 2), "cube", 0)
+	_world.rebuild_all()
+	await _jump_at(WAYS[0], 60, 0)
+	Input.action_press("move_down")
+	await _hands_on(260, "into an inside corner")
+	_expect(_player._ledge != null and _player._ledge.out.z < -0.9 and _player.global_position.x < FAR - 1.5,
+		"around an inside corner")
+	Input.action_release("move_down")
+	await _ticks(10)
+	Input.action_press("move_right")                 # back, as this wall faces
+	await _ticks(260)
+	_expect(_player._ledge != null and _player._ledge.out.x < -0.9, "and back")
+	Input.action_release("move_right")
+
+	# stopped in the middle of an outside corner, then up
 	_wall(Vector3i(1, 0, 0), 3)
 	await _jump_at(WAYS[0], 60, 0)
-	var ends := {}
-	for way: String in ["move_down", "move_up"]:
-		Input.action_press(way)
-		await _ticks(40)
-		await _hands_on(120)
-		await _ticks(220)
-		ends[way] = _player.global_position.z - FAR
-		Input.action_release(way)
-		_expect(_player._ledge != null and not _player._climbing, "at the end of the edge it still hangs")
-	_expect(ends.move_down > 1.8 and ends.move_down < 2.5 and ends.move_up < -1.8 and ends.move_up > -2.5,
-		"along an edge to both its ends (%.2f and %.2f m)" % [ends.move_down, ends.move_up])
+	Input.action_press("move_down")
+	for i in 400:
+		await _ticks(1)
+		if _player._ledge and _player._ledge.outside and _player._ledge.bend() > 0.95:
+			break
+	Input.action_release("move_down")
+	await _ticks(20)
+	Input.action_press("jump")
+	await _ticks(60)
+	Input.action_release("jump")
+	_expect(absf(_player.global_position.y + _feet - 3.0) < 0.05, "up from the very corner")
+
+	# higher at one end
+	_wall(Vector3i(1, 0, 0), 3)
+	_put(Vector3i(0, 3, 2), "cube", 0)
+	_world.rebuild_all()
+	await _jump_at(WAYS[0], 60, 0)
+	Input.action_press("move_down")
+	await _ticks(300)
+	Input.action_release("move_down")
+	_expect(_player._ledge != null and _player.global_position.z - FAR < 1.5, "it stops where the wall is higher (%.2f m)" % (_player.global_position.z - FAR))
 	Input.action_press("move_right")
 	await _ticks(60)
 	Input.action_release("move_right")
-	_expect(absf(_player.global_position.y + _feet - 3.0) < 0.05, "and up from there")
+	_expect(absf(_player.global_position.y + _feet - 3.0) < 0.05, "and climbs from there")
 
 ## How far the hands are from the edge they hold.
-func _hands_on(looks: int = 3) -> void:
+## The body is watched too: out of the walls, and never jumping.
+var _walked := 0.0
+func _hands_on(looks: int = 3, where: String = "hanging") -> void:
 	var skeleton: Skeleton3D = _player._character.rig.skeleton
-	var off := [0.0]
+	var off := [0.0, 0.0]                             # along an edge, and at a corner
 	var measure := func() -> void:
 		for i in 2:
 			if i == _player._hands._moving:          # in the air, on its way to its next hold
 				continue
 			var hand := skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("hand_" + "LR"[i])).origin
-			off[0] = maxf(off[0], hand.distance_to(_player._hands._targets[i].global_position))
+			var at := int(_player._ledge != null and _player._ledge.to_corner() < 0.6)
+			off[at] = maxf(off[at], hand.distance_to(_player._hands._targets[i].global_position))
 	skeleton.skeleton_updated.connect(measure)
+	var last := _player.global_position
+	var least := INF
+	var fastest := 0.0
+	_walked = 0.0
 	for i in looks:
 		await process_frame
+		var at := _player.global_position
+		_walked += at.distance_to(last)
+		fastest = maxf(fastest, at.distance_to(last) * 60.0)
+		last = at
+		for k in 16:
+			var chest := at + Vector3(0.0, _feet + 0.6, 0.0)
+			var hit: Dictionary = _world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(
+				chest, chest + Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 16.0) * 0.5, 1, [_player.get_rid()]))
+			if hit:
+				least = minf(least, chest.distance_to(hit.position))
 	skeleton.skeleton_updated.disconnect(measure)
-	_expect(off[0] < 0.03, "and its hands are on the edge, within %.3f m" % off[0])
+	_expect(off[0] < 0.04 and off[1] < 0.08, "%s: its hands are on the edge, within %.3f m, and %.3f at a corner" % [where, off[0], off[1]])
+	_expect(least > 0.17 and fastest < 2.5, "%s: its middle %.2f m from the wall, %.1f m/s at most" % [where, least, fastest])
 
 ## A wall so many blocks high across the middle, going on that way.
 func _wall(way: Vector3i, high: int) -> void:
@@ -409,6 +490,8 @@ func _wall(way: Vector3i, high: int) -> void:
 ## Run at the wall from 2 m off and jump. Once it has caught the edge the keys are held for so
 ## many ticks more. Where its feet are then.
 func _jump_at(way: Array, jump_ticks: int, on: int) -> Vector3:
+	if _player._ledge:
+		_player._let_go()
 	_player.velocity = Vector3.ZERO
 	_player.global_position = Vector3(FAR, 0.02 - _feet, FAR) + Vector3(way[1]) * -2.0
 	_player.reset_physics_interpolation()

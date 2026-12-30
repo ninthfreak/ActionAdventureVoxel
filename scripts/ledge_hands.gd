@@ -19,6 +19,12 @@ const OTHER_PAST := 0.15
 const STEP_TIME := 0.13
 const LIFT := 0.06
 
+const AT_CORNER := 0.25
+## The furthest a hand holds around an outside corner, once the body is at it.
+const AROUND := 0.14
+
+## Where each hand holds the edge, along it from the body.
+var _at := [0.0, 0.0]
 ## The hand being put forward (-1: neither), since when, and from where.
 var _moving := -1
 var _moving_time := 0.0
@@ -48,31 +54,39 @@ func _ready() -> void:
 func hold(ledge: Ledge) -> void:
 	_moving = -1
 	for i in SIDES.size():
-		_targets[i].global_position = _place(ledge, i)
+		_at[i] = _own(ledge, i)
+		_targets[i].global_position = _place(ledge, _at[i])
 		_put_pole(ledge, i)
 
-## Go along an edge hand over hand, the body being at `ledge` now and going `way` (level; zero:
-## it has stopped, and the hands come to rest).
-func follow(ledge: Ledge, way: Vector3, delta: float) -> void:
+## Go along an edge hand over hand, the body being at `ledge` now and having gone `by` meters to
+## the right (-: left; 0: it has stopped, and the hands come to rest).
+func follow(ledge: Ledge, by: float, delta: float) -> void:
+	var going := signf(by)
+	var steps := 1.0 - ledge.bend() * 0.8 if ledge.outside else 1.0       # shorter ones around a corner
+	var wanted := [0.0, 0.0]
 	var due := [0.0, 0.0]
-	var past := [Vector3.ZERO, Vector3.ZERO]
 	for i in SIDES.size():
 		_put_pole(ledge, i)
-		past[i] = way * (FIRST_PAST if way.dot(_side(ledge, i)) > 0.0 else OTHER_PAST)
-		var short: Vector3 = _place(ledge, i) + past[i] - _targets[i].global_position
-		due[i] = short.dot(way) if way else short.length()
+		_at[i] -= by
+		wanted[i] = _own(ledge, i)
+		wanted[i] += going * (FIRST_PAST if wanted[i] * going > 0.0 else OTHER_PAST) * steps
+		wanted[i] = _in_reach(ledge, wanted[i])
+		due[i] = (wanted[i] - _at[i]) * going if going else absf(wanted[i] - _at[i])
+		if absf(_in_reach(ledge, _at[i]) - _at[i]) > 0.03:
+			due[i] += 1.0                            # left behind around the corner: this one first
 	if _moving == -1:
 		var most := 0 if due[0] > due[1] else 1
-		if due[most] < (HOLDS_FOR if way else 0.02):
+		if due[most] < (HOLDS_FOR * steps if going else 0.02):
 			return
 		_moving = most
 		_moving_time = 0.0
 		_moving_from = _targets[most].global_position
 	_moving_time += delta
 	var share := minf(_moving_time / STEP_TIME, 1.0)
-	_targets[_moving].global_position = _moving_from.lerp(_place(ledge, _moving) + past[_moving], share) \
+	_targets[_moving].global_position = _moving_from.lerp(_place(ledge, wanted[_moving]), share) \
 		+ Vector3.UP * LIFT * sin(share * PI)
 	if share >= 1.0:
+		_at[_moving] = wanted[_moving]
 		_moving = -1
 
 ## How far out from the middle a hand is.
@@ -80,15 +94,26 @@ func hand_apart() -> float:
 	var skeleton := get_skeleton()
 	return absf(skeleton.get_bone_global_rest(skeleton.find_bone("hand_L")).origin.x) + APART
 
-## Along the edge, from the body's middle to a hand.
-func _side(ledge: Ledge, i: int) -> Vector3:
-	return Vector3.UP.cross(ledge.out).normalized() * (-hand_apart() if SIDES[i] == "L" else hand_apart())
+## Where along the edge a hand is at rest, from the body. The two are closer at an outside
+## corner, where the shoulders are further off.
+func _own(ledge: Ledge, i: int) -> float:
+	var apart := hand_apart() * (lerpf(1.0, AT_CORNER, ledge.bend()) if ledge.outside else 1.0)
+	return -apart if SIDES[i] == "L" else apart
 
-func _place(ledge: Ledge, i: int) -> Vector3:
-	return ledge.edge - ledge.out * Ledge.HANDS_IN + Vector3.UP * OVER + _side(ledge, i)
+## No further around an outside corner than the body has turned: the arm is not long enough.
+func _in_reach(ledge: Ledge, along_it: float) -> float:
+	if not ledge.outside:
+		return along_it
+	var most := ledge.to_corner() + AROUND * clampf(ledge.bend() * 2.0 - 1.0, 0.0, 1.0)
+	return minf(along_it * ledge.beyond_side, most) * ledge.beyond_side
+
+func _place(ledge: Ledge, along_it: float) -> Vector3:
+	return ledge.point(along_it, Ledge.HANDS_IN) + Vector3.UP * OVER
 
 func _put_pole(ledge: Ledge, i: int) -> void:
-	_poles[i].global_position = ledge.edge + ledge.out * 0.6 - Vector3.UP * 0.6 + _side(ledge, i) * 3.0
+	var out := ledge.normal()
+	_poles[i].global_position = ledge.edge + out * 0.6 - Vector3.UP * 0.6 \
+		+ Vector3.UP.cross(out) * hand_apart() * (-3.0 if SIDES[i] == "L" else 3.0)
 
 ## How far over its feet a character can hold an edge this far in front of it, with bent elbows.
 static func reach_up(skeleton: Skeleton3D, ahead: float) -> float:
