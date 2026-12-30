@@ -457,6 +457,13 @@ twice its speed, and goes on into the run. It rolls the way the player faces, at
 more, and turns less than a run does; a jump ends it. Not steering, or in first person, the
 hard landing is as it was. A cape or a ponytail goes into the floor for a moment.
 
+**The camera follows smoothly (2026-12-30).** It was locked to the player, so that the world
+went down when the player jumped. Now it keeps the height of the floor jumped from, eases
+to a new one, and never lets the player near the top or bottom of the screen; over the
+ground it trails by 0.1 s. A player put somewhere else is gone to at once. Three sliders in
+the Camera Tuner (L), one a look ahead that is off, save to `scenes/camera_follow.tres`.
+`Camera3D` has no smoothing of Godot's to use (`Camera2D` has), so `camera_rig.gd` does it.
+
 Kept as it was: movement and acceleration, `floor_max_angle`/`floor_snap_length`,
 the `_try_step_up` ledge climb, first/third-person switching, the cutaway and
 water-reveal globals, and `walk_speed`/`run_speed`. (Speeds, turning and the jump are in

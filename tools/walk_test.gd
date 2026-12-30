@@ -43,6 +43,7 @@ func _run() -> void:
 	await _check_jumps()
 	await _check_ledges()
 	await _check_roll()
+	await _check_camera()
 	for town in TOWNS:
 		await _check_town(town)
 	print("walking: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
@@ -313,6 +314,50 @@ func _check_roll() -> void:
 		Input.action_release("move_right")
 		Input.action_release("run")
 		await _ticks(130)
+
+## The camera: still in a jump, a little behind in a run, up a climb and down a fall after
+## the player, and at once where the player is put.
+func _check_camera() -> void:
+	var rig: Node3D = _player.get_node("../CameraRig")
+	var follow: CameraFollow = rig.follow
+	var off := func() -> Vector3: return _player.global_position - rig.global_position
+	_ground()
+	_world.rebuild_all()
+	await _stand(-8.0)
+	await _ticks(60)
+	var from := rig.global_position.y
+	var moved := 0.0
+	var top := 0.0
+	Input.action_press("jump")
+	for i in 60:
+		await _ticks(1)
+		moved = maxf(moved, absf(rig.global_position.y - from))
+		top = maxf(top, (off.call() as Vector3).y)
+	Input.action_release("jump")
+	_expect(moved < 0.05 and top > 2.0, "the camera keeps its height in a jump (%.2f m of %.2f)" % [moved, top])
+	await _run_right()
+	var behind := (off.call() as Vector3).x
+	_expect(absf(behind - _player.movement.run_speed * follow.behind) < 0.12, "it is %.2f m behind in a run" % behind)
+	Input.action_release("move_right")
+	Input.action_release("run")
+	await _ticks(90)
+	_expect((off.call() as Vector3).length() < 0.02, "and with the player once it stands")
+	_wall(Vector3i(1, 0, 0), 3)
+	await _jump_at(WAYS[0], 60, 60)
+	await _ticks(60)
+	_expect(_player.global_position.y + _feet > 2.9 and (off.call() as Vector3).length() < 0.05, "up a climb with it")
+	_ground()
+	_world.rebuild_all()
+	_player.global_position = Vector3(FAR, 25.0, FAR)
+	_player.reset_physics_interpolation()
+	await _ticks(2)
+	_expect((off.call() as Vector3).length() < 1.0, "at once where the player is put")
+	var most := 0.0
+	while not _player.is_on_floor():
+		await _ticks(1)
+		most = maxf(most, absf((off.call() as Vector3).y))
+	_expect(most <= rig.camera_view_size * rig.MOST_OFF + 0.6, "never far behind a long fall (%.1f m)" % most)
+	await _ticks(130)
 
 ## How far the hands are from the edge they hold.
 func _hands_on() -> void:

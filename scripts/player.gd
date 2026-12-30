@@ -331,6 +331,11 @@ func _physics_process(delta: float) -> void:
 	_update_animation(delta, jumped, not input_dir.is_zero_approx())
 	_update_cutaway(delta)
 
+## The height the camera keeps to, with the player drawn at a height: the floor it jumped
+## from until it is below that, and its own on an edge.
+func camera_height(drawn: float) -> float:
+	return drawn if is_on_floor() or _ledge else minf(drawn, _floor_y)
+
 ## Where the feet are, in the world.
 func _feet() -> Vector3:
 	return global_position + Vector3.UP * _feet_height()
