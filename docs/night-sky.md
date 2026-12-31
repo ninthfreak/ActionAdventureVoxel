@@ -32,7 +32,7 @@ world of the same system, "another planet or possibly a moon", 15 to 25% further
 
 - Seen from here in that season it is a bright star beside the giant, about ten times as bright as
   Venus is to us, if it is Earth's size. It goes from one side of the giant to the other and back in
-  days, never more than about 1.5 to 2.5 degrees off (for a moon that takes 5 to 10 days around).
+  days, never more than about 1 to 1.7 degrees off (for a moon that takes 5 to 10 days around).
 - Out of season it is lost in the giant's light to the eye, and a small telescope still finds it.
 - A moon of Earth's size is rare, and was probably captured. It never has to be explained: the board
   has the home world as background only.
