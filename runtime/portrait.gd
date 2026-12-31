@@ -637,7 +637,7 @@ static func _figure(tree: SceneTree, game: GameFile, who: Dictionary, values: Di
 	c.set_expression(String(values["lids"]) if not String(values["lids"]).is_empty() else c.definition.lids,
 		String(values["mouth"]) if not String(values["mouth"]).is_empty() else c.definition.mouth)
 	c.set_look(eye_look(values))
-	c.rig.apply_pose_values(pose_of(c.rig.figure, values))
+	_put_pose(c, values)
 	c.rotation_degrees.y = body_turn(values)
 	await RenderingServer.frame_post_draw
 	var sk: Skeleton3D = c.rig.skeleton
@@ -669,12 +669,21 @@ static func _figure(tree: SceneTree, game: GameFile, who: Dictionary, values: Di
 	var out: Array[Image] = [v.get_texture().get_image()]
 	for look in looks:
 		c.set_look(float(look))                           # dressed again: the pose put back on it
-		c.rig.apply_pose_values(pose_of(c.rig.figure, values))
+		_put_pose(c, values)
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
 		out.append(v.get_texture().get_image())
 	v.queue_free()
 	return out
+
+
+## Its pose on the figure. The arms are the portrait's: a pistol is not kept at the waist (HeldItemShape.at_ready), where a
+## picture would not show it.
+static func _put_pose(c: GameCharacter, values: Dictionary) -> void:
+	var it := c.game_file.item(c.held_in(RegionMap.SIDE_RIGHT))
+	if it != null and HeldItemShape.way_of(it, false, false) == HeldItemShape.READY:
+		c.rig.figure.held_pose = {}
+	c.rig.apply_pose_values(pose_of(c.rig.figure, values))
 
 
 ## The painted pass over the figure and its background, the figure's size.

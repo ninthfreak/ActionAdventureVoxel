@@ -1,6 +1,26 @@
 [
 	"car.glb",
 	"car.json",
+	"chair.glb",
+	"chair.json",
+	"door.glb",
+	"door.json",
+	"fuel-drum.glb",
+	"fuel-drum.json",
+	"ladder.glb",
+	"ladder.json",
+	"pipe-corner.glb",
+	"pipe-corner.json",
+	"pipe-valve.glb",
+	"pipe-valve.json",
+	"pipe.glb",
+	"pipe.json",
+	"pump-jack.glb",
+	"pump-jack.json",
 	"telephone.glb",
-	"telephone.json"
+	"telephone.json",
+	"window-four-pane.glb",
+	"window-four-pane.json",
+	"window.glb",
+	"window.json"
 ]

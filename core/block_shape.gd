@@ -14,11 +14,14 @@ extends RefCounted
 ## z up from 0 to 24. In Godot (and in the .glb) a block is x and z from -0.5 to 0.5, y up from 0 to 1, and its front
 ## faces -z: the same turn of the axes as a figure's (FigureAxes.direction_to_godot), at a meter a unit.
 ##
-## The starter blocks are the fourteen shapes of PrismCraft, the block tool before this one, standing as its exports
+## The first fourteen starter blocks are the shapes of PrismCraft, the block tool before this one, standing as its exports
 ## did (a ramp and the stairs rise toward Godot's +x; a gable's ridge runs along z): made of parts here, so a 45-degree
 ## edge is one straight face and a block is a few dozen triangles at most. Where PrismCraft's 32 steps a block put an
 ## edge, the outline's 16 a block do not reach, the nearest is taken: the diagonal wall is a quarter of a block thick
 ## (PrismCraft's 7/32), the pipe's bend starts 1/16 in from the corner (its 3/32).
+##
+## Three more are the owner's (2026-12): the two halves of a ramp half as steep, the lower rising from the floor to half a
+## block and the upper from half a block to the top, toward +x as the ramp does; and a square post a quarter block wide.
 
 const CELL := 24.0                      ## a block, across, deep and tall, in the figure's units
 const HALF := 12.0
@@ -27,11 +30,13 @@ const CATEGORY := "block"
 
 ## The starter blocks, as the game asks for them (their ids), with their names.
 const STARTERS: Array[String] = ["cube", "ramp", "gable", "diagwall", "diamond", "chamfered", "cross", "panel",
-	"slab_quarter", "slab_half", "stairs_4", "pipe_quarter", "octagon_full", "octagon_half"]
+	"slab_quarter", "slab_half", "stairs_4", "pipe_quarter", "octagon_full", "octagon_half", "ramp_low", "ramp_high",
+	"post"]
 const STARTER_NAMES := {"cube": "Cube", "ramp": "Ramp", "gable": "Gable", "diagwall": "Diagonal wall",
 	"diamond": "Diamond", "chamfered": "Chamfered", "cross": "Cross", "panel": "Panel", "slab_quarter": "Quarter slab",
 	"slab_half": "Half slab", "stairs_4": "Stairs", "pipe_quarter": "Pipe bend", "octagon_full": "Octagon",
-	"octagon_half": "Thin octagon", "picture_panel": "Picture panel"}
+	"octagon_half": "Thin octagon", "ramp_low": "Gentle ramp lower half", "ramp_high": "Gentle ramp upper half",
+	"post": "Square post", "picture_panel": "Picture panel"}
 ## A stock shape beyond PrismCraft's (owner, 2026-12): the picture panel a portrait hangs on (Portrait;
 ## GameFile.keep_portrait), a thin board at the back of its cell (its front, -z, faces the room) with a raised edge as
 ## wide as the frame painted into a portrait. A portrait's material is laid on by the block, a meter a repeat, so the
@@ -44,7 +49,8 @@ const PICTURE_BOARD := 1.0 / 32.0          ## how thick the board is
 const PICTURE_RAISE := 1.0 / 32.0          ## how far the edge stands out of it
 ## Every stock shape the Blocks tab offers: the starters, then the picture panel.
 const STOCK: Array[String] = ["cube", "ramp", "gable", "diagwall", "diamond", "chamfered", "cross", "panel",
-	"slab_quarter", "slab_half", "stairs_4", "pipe_quarter", "octagon_full", "octagon_half", "picture_panel"]
+	"slab_quarter", "slab_half", "stairs_4", "pipe_quarter", "octagon_full", "octagon_half", "ramp_low", "ramp_high", "post",
+	"picture_panel"]
 
 
 ## A block of these parts.
@@ -92,7 +98,7 @@ static func free_name(game: GameFile, base: String = "Block") -> String:
 
 # ------------------------------------------------------------------------------------------- the starters ---
 
-## The fourteen starter blocks, in order.
+## The starter blocks, in order.
 static func starters() -> Array[GarmentItem]:
 	var out: Array[GarmentItem] = []
 	for id in STARTERS:
@@ -121,6 +127,9 @@ static func starter(id: String) -> GarmentItem:
 			parts = [_box(-0.5, 0.5, 0.0, 1.0, -0.25, 0.25), _box(-0.25, 0.25, 0.0, 1.0, -0.5, -0.25),
 				_box(-0.25, 0.25, 0.0, 1.0, 0.25, 0.5)]
 		"ramp": parts = [_slope(-0.5, 0.5, 1.0, true)]
+		"ramp_low": parts = [_slope(-0.5, 0.5, 0.5, true)]
+		"ramp_high": parts = [_box(-0.5, 0.5, 0.0, 0.5, -0.5, 0.5), _slope(-0.5, 0.5, 0.5, true, 0.5)]
+		"post": parts = [_box(-0.125, 0.125, 0.0, 1.0, -0.125, 0.125)]
 		"gable": parts = [_slope(-0.5, 0.0, 0.5, true), _slope(0.0, 0.5, 0.5, false)]
 		"octagon_full": parts = [_post(1.0)]
 		"octagon_half": parts = [_post(0.5)]
@@ -144,10 +153,11 @@ static func _box(x0: float, x1: float, y0: float, y1: float, z0: float, z1: floa
 	return part
 
 
-## A wedge from x0 to x1 (Godot), the whole depth, `tall` high at one end: at x1 if `up_to_x1`, else at x0.
-static func _slope(x0: float, x1: float, tall: float, up_to_x1: bool) -> Dictionary:
+## A wedge from x0 to x1 (Godot), the whole depth, `tall` high at one end: at x1 if `up_to_x1`, else at x0. It stands
+## `from` up.
+static func _slope(x0: float, x1: float, tall: float, up_to_x1: bool, from: float = 0.0) -> Dictionary:
 	var part := HeldItemShape.new_part("wedge", GarmentItem.DEFAULT_ROLE)
-	part["position"] = [-0.5 * (x0 + x1) * CELL, 0.0, 0.5 * tall * CELL]
+	part["position"] = [-0.5 * (x0 + x1) * CELL, 0.0, (from + 0.5 * tall) * CELL]
 	part["size"] = [CELL, (x1 - x0) * CELL, tall * CELL]          # turned a quarter: its depth runs across
 	part["rotation"] = [0.0, 0.0, 90.0 if up_to_x1 else -90.0]    # its tall back toward Godot's +x (our -x), or -x
 	return part

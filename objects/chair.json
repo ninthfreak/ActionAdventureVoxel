@@ -1,0 +1,50 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "chair",
+	"name": "Chair",
+	"size": {
+		"across": 1,
+		"deep": 1,
+		"tall": 1
+	},
+	"roles": [
+		"wood"
+	],
+	"first_palette": "oak",
+	"palettes": {
+		"oak": {
+			"wood": {
+				"color": "warm gray 5",
+				"value": "#ab947a"
+			}
+		},
+		"walnut": {
+			"wood": {
+				"color": "olive 1",
+				"value": "#4c3e24"
+			}
+		},
+		"white": {
+			"wood": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			}
+		}
+	},
+	"pieces": [],
+	"spots": [
+		{
+			"name": "Seat",
+			"kind": "seat",
+			"on": "",
+			"path": "Seat",
+			"place": [
+				0.0,
+				0.45,
+				-0.025
+			],
+			"facing": 0.0
+		}
+	],
+	"clips": []
+}

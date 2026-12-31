@@ -134,6 +134,11 @@ var shoulder_end: String = SHOULDER_TOP
 var hang: Dictionary = {}
 ## A held item, in one hand: held up in front, upright, the forearm raised (HeldItemShape.raised_up: a torch).
 var raised := false
+## A held item, in one hand: it can be aimed so (HeldItemShape.pointed: a pistol), and is carried with the elbow bent
+## (HeldItemShape.at_ready). Held in both hands it can be anyway.
+var aims := false
+## A held item's points the game asks for by name (ItemPoints: where a shot leaves a gun, and its smoke): kind -> point.
+var points: Dictionary = {}
 ## Where a held item can be placed in the world, as well as held (HeldItemShape.STAND, WALL, HANG; PlacedItem).
 var placed: Array[String] = []
 ## The light a held item or an object gives (LightSettings); {} for none.
@@ -571,7 +576,7 @@ func to_json() -> Dictionary:
 				"params": JsonIO.normalize_numbers(e.get("params", {})),
 			})
 		out["specials"] = list
-	if slot == HELD or slot == OBJECT or is_parts_hat():
+	if slot == HELD or slot == OBJECT or slot == BLOCK or is_parts_hat():   # (the game file writes a block by BlockShape)
 		var list: Array = []
 		for part in parts:
 			var clean := HeldItemShape.clean_part(part, roles[0] if not roles.is_empty() else DEFAULT_ROLE)
@@ -613,6 +618,10 @@ func to_json() -> Dictionary:
 			out["hang"] = HeldItemShape.clean_grip(hang, false)
 		if raised:
 			out["raised"] = true
+		if aims:
+			out["aims"] = true
+		if not points.is_empty():
+			out["points"] = ItemPoints.clean(points)
 		if not placed.is_empty():
 			out["placed"] = PlacedItem.clean_ways(placed)
 	return out
@@ -689,7 +698,7 @@ static func from_json(p_id: String, data: Dictionary, p_slot: String = CLOTHES) 
 			LowpolyHat.BAND_LOW, LowpolyHat.BAND_HIGH)
 	if p_slot == OBJECT:
 		item.blocks_size = ObjectShape.clean_size(data.get("size", [1, 1, 1]))
-	if p_slot == HELD or p_slot == OBJECT or item.made_of_parts:
+	if p_slot == HELD or p_slot == OBJECT or p_slot == BLOCK or item.made_of_parts:
 		item.parts.clear()
 		var raw_parts: Variant = data.get("parts", [])
 		if raw_parts is Array:
@@ -721,6 +730,8 @@ static func from_json(p_id: String, data: Dictionary, p_slot: String = CLOTHES) 
 		ObjectShape.tidy(item)
 	if p_slot == HELD:
 		item.raised = data.get("raised") is bool and bool(data["raised"])            # version 47
+		item.aims = data.get("aims") is bool and bool(data["aims"])                  # version 48
+		item.points = ItemPoints.clean(data.get("points"))                             # version 49
 		item.placed = PlacedItem.clean_ways(data.get("placed"))
 		item.grip = HeldItemShape.clean_grip(data.get("grip", {}), true)
 		item.second_grip = HeldItemShape.clean_grip(data.get("second_grip", {}), false)

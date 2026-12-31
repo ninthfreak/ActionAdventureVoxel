@@ -1,0 +1,70 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "fuel_drum",
+	"name": "Fuel drum",
+	"size": {
+		"across": 1,
+		"deep": 1,
+		"tall": 1
+	},
+	"roles": [
+		"drum",
+		"caps"
+	],
+	"first_palette": "blue",
+	"palettes": {
+		"blue": {
+			"drum": {
+				"color": "blue 4",
+				"value": "#4d9be6"
+			},
+			"caps": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			}
+		},
+		"green": {
+			"drum": {
+				"color": "green 2",
+				"value": "#239063"
+			},
+			"caps": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			}
+		},
+		"red": {
+			"drum": {
+				"color": "red 1",
+				"value": "#6e2727"
+			},
+			"caps": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			}
+		},
+		"tar black": {
+			"drum": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
+			"caps": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			}
+		},
+		"violet": {
+			"drum": {
+				"color": "purple 3",
+				"value": "#905ea9"
+			},
+			"caps": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			}
+		}
+	},
+	"pieces": [],
+	"spots": [],
+	"clips": []
+}
