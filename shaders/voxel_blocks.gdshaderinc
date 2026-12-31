@@ -45,7 +45,7 @@ global uniform vec3 voxel_sky_size;
 global uniform float voxel_dark;
 // 0 by day, 1 when the sun has set (sun.gd), and what the moon then leaves of the light.
 global uniform float voxel_night;
-const vec3 MOONLIGHT = vec3(0.13, 0.17, 0.27);
+const vec3 MOONLIGHT = vec3(0.04, 0.054, 0.09);
 // What is seen where no light gets, so that nobody is ever quite blind.
 const vec3 NO_LIGHT = vec3(0.028, 0.034, 0.05);
 
@@ -132,7 +132,7 @@ void light() {
 	float s = stepped * shadow;
 	if (LIGHT_IS_DIRECTIONAL) {                   // the sun, and the sky with it
 		vec3 shade = mix(shadow_tint * (1.0 - shadow_strength), lit_tint, s);
-		shade *= mix(vec3(1.0), MOONLIGHT, voxel_night);
+		shade = max(shade * mix(vec3(1.0), MOONLIGHT, voxel_night), NO_LIGHT);
 		DIFFUSE_LIGHT += ALBEDO * mix(NO_LIGHT, shade, v_sky);
 	} else {                                      // a lamp: in bands too, out to where it ends
 		float near = in_steps(min(sqrt(ATTENUATION) * (0.5 + 0.5 * ndl), 1.0), 6.0) * step(0.001, ndl);
