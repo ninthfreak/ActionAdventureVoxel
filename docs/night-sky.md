@@ -1,6 +1,13 @@
-# The night sky, if this world is a moon
+# The night sky
 
-**Not decided.** Owner, 2026-12-31: "we haven't worked out the night sky for this world. There is a
+**Decided** (owner, 2026-12-31): this world is not a moon of a gas giant. "I love the idea of a game
+taking place on the moon of a gas giant. But not this game, it already has to worry about so many
+other weird systems. So we'll make it a lot like Earth. Darker nights." The rest of this page is kept
+for another game.
+
+## If it were a moon
+
+Before that, the owner, 2026-12-31: "we haven't worked out the night sky for this world. There is a
 notion that this might actually be a moon of a gas giant. What would that be like?" The World board
 has it open too. This is what the physics gives, worked out for an Earth-sized moon that always turns
 the same side to its giant (as nearly all large close moons do), lit by the star as Earth is.
