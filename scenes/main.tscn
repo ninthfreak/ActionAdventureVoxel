@@ -1,4 +1,4 @@
-[gd_scene load_steps=33 format=3]
+[gd_scene load_steps=34 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_camrig"]
@@ -25,6 +25,7 @@
 [ext_resource type="Script" path="res://scripts/interact.gd" id="23_interact"]
 [ext_resource type="Script" path="res://scripts/sun.gd" id="24_sun"]
 [ext_resource type="Shader" path="res://shaders/gas_giant.gdshader" id="25_giant"]
+[ext_resource type="Script" path="res://scripts/drive_strip.gd" id="26_strip"]
 
 [sub_resource type="ShaderMaterial" id="Giant_mat"]
 render_priority = -100
@@ -110,6 +111,12 @@ physics_interpolation_mode = 2
 script = ExtResource("21_objects")
 voxel_world_path = NodePath("../VoxelWorld")
 player_path = NodePath("../Player")
+
+[node name="DriveStrip" type="Node3D" parent="."]
+script = ExtResource("26_strip")
+world_path = NodePath("../VoxelWorld")
+player_path = NodePath("../Player")
+environment_path = NodePath("../WorldEnvironment")
 
 [node name="Walkable" type="NavigationRegion3D" parent="."]
 script = ExtResource("16_walkable")

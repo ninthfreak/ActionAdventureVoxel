@@ -24,6 +24,15 @@ signal marks_changed
 ## Fired when an object is put or taken away.
 signal objects_changed
 
+## Fired when `strip` is set.
+signal strip_changed
+
+## The map is the driving strip (StripMaker): flat land that is not blocks (DriveStrip), kilometers long.
+var strip := false:
+	set(value):
+		strip = value
+		strip_changed.emit()
+
 ## Numbered spots to talk about (scripts/marks.gd): number -> {at: Vector3i, name, by}, "by"
 ## being "" for the owner's and "Claude" for Claude's. Saved with the map; not undone.
 var marks := {}
@@ -58,6 +67,7 @@ func _ready() -> void:
 		_deepen()
 		_take_objects(VoxelSave.last_meta["objects"])
 		_take_marks(VoxelSave.last_meta["marks"])
+		strip = VoxelSave.last_meta["strip"]
 	current_path = SAVE_PATH
 	map_changed.emit(display_name())
 
@@ -85,7 +95,9 @@ func generate_map(params: MapGenParams) -> void:
 	history.clear_history()
 	clear_world()
 	_take_objects({})
+	strip = false
 	_take_objects(MapGenerator.generate(self, params))
+	strip = params.strip_enabled
 	_take_marks({})
 	current_path = ""
 	map_changed.emit(display_name())
@@ -104,7 +116,9 @@ func load_map(path: String) -> Error:
 		return ERR_PARSE_ERROR
 	history.clear_history()
 	clear_world()
+	strip = false
 	VoxelSave.put_in(self, save_data)
+	strip = VoxelSave.last_meta["strip"]
 	_deepen()
 	_take_objects(VoxelSave.last_meta["objects"])
 	_take_marks(VoxelSave.last_meta["marks"])
@@ -131,6 +145,7 @@ func _save_to(path: String) -> void:
 		"marks": marks,
 		"objects": objects,
 		"depth": Floors.LOWEST_Y,
+		"strip": strip,
 	})
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -350,17 +365,19 @@ func regenerate(world_seed: int) -> void:
 	clear_world()
 	MapGenerator.generate(self, params)
 	history.create_action("Regenerate World")
-	history.add_do_method(_put_world.bind(_chunks, world_seed, {}))
-	history.add_undo_method(_put_world.bind(old_chunks, old_seed, objects))
+	history.add_do_method(_put_world.bind(_chunks, world_seed, {}, false))
+	history.add_undo_method(_put_world.bind(old_chunks, old_seed, objects, strip))
+	strip = false
 	_take_objects({})
 	history.commit_action(false)                     # done already
 
-func _put_world(chunks: Dictionary, world_seed: int, its_objects: Dictionary) -> void:
+func _put_world(chunks: Dictionary, world_seed: int, its_objects: Dictionary, is_strip: bool) -> void:
 	_get_params().world_seed = world_seed            # a save says which seed made it
 	clear_world()
 	_chunks = chunks
 	rebuild_all()
 	_take_objects(its_objects)
+	strip = is_strip
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:

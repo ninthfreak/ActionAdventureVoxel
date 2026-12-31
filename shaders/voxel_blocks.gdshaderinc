@@ -19,6 +19,8 @@ uniform float mat_variation[MAX_MATERIALS];   // how much each block's shade dif
 
 uniform bool cutout = false;                  // leaves: holes where the picture has them
 
+uniform bool merged = false;                  // one large face for many blocks (DriveStrip): each still has its shade
+
 uniform float shadow_strength : hint_range(0.0, 1.0) = 0.4;
 uniform int bands : hint_range(2, 5) = 3;
 // Sprite-artist palette trick: lit pixels lean warm, shadowed pixels lean cool.
@@ -102,7 +104,12 @@ vec4 block_color() {
 	vec2 uv = project_dominant(on_block ? v_object_pos : v_world_pos,
 			on_block ? v_object_normal : v_world_normal) * mat_uv_scale[v_mat];
 	vec4 color = texture(mat_albedo, vec3(uv, float(v_mat)));
-	color.rgb *= mix(1.0, 0.88 + 0.24 * hash13(v_cell), mat_variation[v_mat]);
+	float shade = hash13(v_cell);
+	if (merged) {                                 // far off, where blocks are smaller than a dot, the middle one
+		vec3 dots = fwidth(v_world_pos);
+		shade = mix(hash13(floor(v_world_pos - v_world_normal * 0.5)), 0.5, smoothstep(0.3, 1.0, max(dots.x, dots.z)));
+	}
+	color.rgb *= mix(1.0, 0.88 + 0.24 * shade, mat_variation[v_mat]);
 	return color;
 }
 

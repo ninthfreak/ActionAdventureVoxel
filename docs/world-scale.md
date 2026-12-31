@@ -1,7 +1,7 @@
 # The size of the world
 
 How big the world and its cities are, and how they fit together. A design from a talk with the owner,
-2026-12-31. **Nothing of it is built.**
+2026-12-31. **Nothing of it is built** but a strip to try the distances on (`docs/driving-strip.md`).
 
 ## In short
 
@@ -26,7 +26,7 @@ on foot.
   out of it, and things to do.
 - How the game loads today is no rule. Loading in chunks is fine.
 
-## Leaning
+## The target (owner: "More than a lean. Anything could change of course, but for now C is the direction")
 
 **The open land is continuous, and each city is a map of its own behind its gate, with a short load.**
 The others talked over, if this one does not hold up: one continuous world with the cities in it; large
@@ -92,7 +92,7 @@ blocks as now, and a step after turns them into finished pieces. Places where di
 | Loading at a car's speed | Medium | By pieces, on other threads |
 | Seeing far | Medium | The simpler pieces, and haze. On open flat land the least certain part |
 | Far from the middle | Medium | Godot's positions get coarse some kilometers out: move the world back round the player, by whole texture tiles so that nothing shifts |
-| Cars | Medium | Not begun |
+| Cars | Medium | A first one, on the driving strip only |
 | People far off | Medium | Kept as plain data until the player is near |
 | Saved games | Low to medium | Only what has changed: doors, things, vehicles |
 
@@ -117,7 +117,6 @@ takes 12. It pulls away four times slower, and may not manage ramps, soft ground
 
 ## Not settled
 
-- Whether continuous land with cities behind gates is the final choice.
 - The exact size of the world, the cities outside and in, and the car's usual speed.
 - Whether trains are ridden in real time, and how they go in through a gate.
 - What the player can do when stranded.
@@ -125,6 +124,7 @@ takes 12. It pulls away four times slower, and may not manage ramps, soft ground
 
 ## Cheap to try first
 
-1. **A long flat strip and a simple car**: how 5 and 10 minutes feel, and how often something must go by.
+1. **A long flat strip and a simple car**: how 5 and 10 minutes feel, and how often something must go by. **Built**:
+   File > New > Driving strip (`docs/driving-strip.md`).
 2. **A shell on the horizon**: whether 1.2 km with tall stacks looks like a million people.
 3. One piece of land prepared ahead of time, and measured against today's.

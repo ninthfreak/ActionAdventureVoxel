@@ -12,6 +12,7 @@ class_name VoxelSave
 ##   marks          number -> {at, name, by} (voxel_world.gd); none in a map from before 2026-12-30
 ##   objects        cell -> {id, turn, open if it is} (voxel_world.gd); none in a map from before 2026-12-30
 ##   depth          how far down its rock goes; none in a map from before 2026-12-30, which had a thin crust
+##   strip          true for a driving strip (StripMaker): there is land that is not blocks
 ##   gen_version, params_hash   which map generator made it (voxel_world.gd)
 ##
 ## Version 2 (until 2026-12-29) had one palette of "material.shape" names, and the blocks'
@@ -123,6 +124,7 @@ static func put_in(world: Node, save_data: Dictionary) -> void:
 		"marks": _marks_in(save_data.get("marks")),
 		"objects": _objects_in(save_data.get("objects")),
 		"depth": int(save_data.get("depth", 0)),
+		"strip": save_data.get("strip") == true,
 	}
 	var shape_ids := PackedInt32Array()               # by the file's id; -1 for one there is no more
 	var mat_ids := PackedInt32Array()

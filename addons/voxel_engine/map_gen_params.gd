@@ -57,17 +57,21 @@ var mine_enabled := false
 var caves_enabled := false
 ## A street of a factory city (StreetMaker), on flat red dirt, and nothing else.
 var street_enabled := false
+## The driving strip, and nothing else (StripMaker).
+var strip_enabled := false
 ## Over 0: the hills begin this much higher and never go below the ground, where all is water,
 ## and they come down to the shores.
 var hill_lift := 0.0
 
 ## Those of a new map with only these features: any of hills, lake, river, town, trees,
-## boulders, mine and caves; or street, which is always alone. The town grows with the map, and the water is beside it, on sides the seed picks.
+## boulders, mine and caves; or street or strip, which are always alone. The town grows with the map, and the water is beside it, on sides the seed picks.
 static func for_map(features: Array[String], across: int, its_seed: int) -> MapGenParams:
-	if "street" in features:
-		features = ["street"]
+	for alone: String in ["street", "strip"]:
+		if alone in features:
+			features = [alone]
 	var out := MapGenParams.new()
 	out.street_enabled = "street" in features
+	out.strip_enabled = "strip" in features
 	out.world_seed = its_seed
 	out.world_size = across
 	if "hills" in features:

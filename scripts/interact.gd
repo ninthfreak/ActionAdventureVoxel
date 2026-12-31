@@ -1,7 +1,7 @@
 class_name Interact
 extends CanvasLayer
-## What the player can do with the thing beside them, by the key E: for now open and close what
-## opens (Openable: a door, a valve). A note over the thing says which.
+## What the player can do with the thing beside them, by the key E: open and close what
+## opens (Openable: a door, a valve), and get into a car. A note over the thing says which.
 
 const REACH := 1.7                                    ## from the player's middle to its middle, level
 const OVER := 0.35                                    ## the note is this far above it
@@ -31,25 +31,44 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("interact") and not event.is_echo():
+		var car := _car()
+		if car:
+			car.take(_player)
+			get_viewport().set_input_as_handled()
+			return
 		var at: Variant = target()
 		if at != null:
 			_objects.toggle(at)
 			get_viewport().set_input_as_handled()
 
 func _process(_delta: float) -> void:
-	var at: Variant = target()
-	_note.visible = at != null
-	if at == null:
+	var car := _car()
+	var at: Variant = null if car else target()
+	_note.visible = at != null or car != null
+	if not _note.visible:
 		return
-	_text.text = "E   %s" % ("Close" if _objects.is_open(at) else "Open")
-	var above := _objects.middle_of(at)
-	above.y = at.y + _objects.size_of(at).y + OVER
+	var above: Vector3
+	if car:
+		_text.text = "E   Drive"
+		above = car.global_position + Vector3.UP * (Car.TALL + OVER)
+	else:
+		_text.text = "E   %s" % ("Close" if _objects.is_open(at) else "Open")
+		above = _objects.middle_of(at)
+		above.y = at.y + _objects.size_of(at).y + OVER
 	var camera := get_viewport().get_camera_3d()
 	if camera.is_position_behind(above):
 		_note.visible = false
 		return
 	var room := get_viewport().get_visible_rect().size - _note.size
 	_note.position = (camera.unproject_position(above) - _note.size * Vector2(0.5, 1.0)).clamp(Vector2(0, 40), room)
+
+## The car that E gets into, or null. In the Explore mode only: the camera behind it is one of that.
+func _car() -> Car:
+	if _player.control_enabled and _modes.mode == _modes.Mode.EXPLORE and not _player.needs_hands():
+		for car: Car in get_tree().get_nodes_in_group("cars"):
+			if car.is_beside(_player.global_position):
+				return car
+	return null
 
 ## The cell of what E works on now, or null: the nearest, more so in front of the player.
 func target() -> Variant:

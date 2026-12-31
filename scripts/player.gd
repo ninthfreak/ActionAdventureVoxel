@@ -53,6 +53,8 @@ extends CharacterBody3D
 
 ## Set by the ModeManager. When false the player is inert (God mode).
 var control_enabled := true
+## The car the player is in, or null. Car drives it, and puts the player in and out.
+var car: Car
 ## Third-person (camera-rig-relative movement, visible body) vs first-person
 ## (mouse-look, body hidden, movement relative to own facing).
 var first_person := false
@@ -295,7 +297,7 @@ func _place_eyes() -> void:
 
 ## Whether both hands are on an edge, or reaching for one.
 func needs_hands() -> bool:
-	return _ledge != null or _ladder != null or _clip != "" and _clip == _clips.hang
+	return car != null or _ledge != null or _ladder != null or _clip != "" and _clip == _clips.hang
 
 func set_body_visible(v: bool) -> void:
 	if _character:
@@ -318,6 +320,10 @@ func _read_input_direction() -> Vector3:
 	return raw.normalized()
 
 func _physics_process(delta: float) -> void:
+	if car:
+		_put_feet(car.global_position)
+		velocity = car.linear_velocity
+		return
 	if not control_enabled:
 		return
 	var input_dir := _read_input_direction()
@@ -766,17 +772,44 @@ func _put_on_skeleton(modifier: SkeletonModifier3D, called: String) -> void:
 
 ## Stand on the ground in the middle of the map.
 func start_at_middle() -> void:
+	if _voxel_world.strip:
+		_put_at(StripMaker.START)
+		return
 	var y := 16
 	while y > Floors.LOWEST_Y and not Blocks.is_solid(_voxel_world.get_block(0, y - 1, 0)):
 		y -= 1
+	_put_at(Vector3(0.0, y, 0.0))
+
+## Put there to stand, whatever it was doing.
+func _put_at(at: Vector3) -> void:
 	_ledge = null
 	_climbing = false
 	_leave_ladder()
 	_fly(false)
 	velocity = Vector3.ZERO
-	_put_feet(Vector3(0.0, y + 0.02, 0.0))
+	_put_feet(at + Vector3.UP * 0.02)
 	_floor_y = global_position.y
 	reset_physics_interpolation()
+
+## Into a car's seat: the character sits there, and this node only goes along.
+func get_in(its: Car, seat: Node3D) -> void:
+	_put_at(its.global_position)
+	car = its
+	$Collision.disabled = true
+	Cutaway.none()
+	if _character:
+		_character.sit_on(seat)
+
+func get_out(at: Vector3, facing: float) -> void:
+	car = null
+	$Collision.disabled = false
+	if _character:
+		_character.reparent(self, false)
+		_character.transform = Transform3D(Basis.IDENTITY, Vector3.UP * _feet_height())
+		_clip = ""
+		_play(_clips.idle, 0.0)
+	rotation.y = facing
+	_put_at(at)
 
 func _put_feet(at: Vector3) -> void:
 	global_position = at - Vector3.UP * _feet_height()

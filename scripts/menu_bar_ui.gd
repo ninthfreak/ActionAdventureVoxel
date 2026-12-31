@@ -170,6 +170,8 @@ func _on_open_selected(path: String) -> void:
 	if not _world:
 		return
 	var err: Error = _world.load_map(path)
+	if err == OK and _world.strip and _modes:
+		_modes.put_player_at_start()                 # where the car is, kilometers from anywhere else
 	if err != OK:
 		var alert := AcceptDialog.new()
 		alert.title = "Open Failed"

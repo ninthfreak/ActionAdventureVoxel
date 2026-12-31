@@ -39,6 +39,9 @@ func _process(delta: float) -> void:
 	if _task != -1 or not _changed or _wait > 0.0:
 		return
 	_changed = false
+	if _world.strip:                                  # under the open sky, and too long for a texture
+		_use([AABB(), PackedByteArray()])
+		return
 	var chunks := {}                                  # packed arrays are copied when written to, so these stay as they are
 	for ck: Vector3i in _world.get_chunk_keys():
 		var data: ChunkData = _world.get_chunk_data(ck)

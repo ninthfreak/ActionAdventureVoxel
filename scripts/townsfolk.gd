@@ -24,10 +24,20 @@ func _ready() -> void:
 	add_to_group("cut_away")
 	_walkable = get_node(walkable_path)
 	_walkable.ready_to_walk.connect(_on_walkable)
+	_walkable._world.strip_changed.connect(_on_strip)
+
+## Nobody is about on the driving strip. They come again with the next map.
+func _on_strip() -> void:
+	if _walkable._world.strip:
+		for who in people:
+			who.queue_free()
+		people.clear()
 
 ## The world is there, or has changed: whoever is not here yet comes, and nobody is left in a
 ## wall, in the air or shut in somewhere.
 func _on_walkable() -> void:
+	if _walkable._world.strip:
+		return
 	var game_file: GameFile = null
 	while people.size() < count:
 		var at := _place(middle, roam)
