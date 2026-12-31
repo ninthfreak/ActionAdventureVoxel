@@ -7,7 +7,7 @@ game yet.
 
 - Engines will be a major thing. Equipment with a motor mated to it has a slot for one, like an
   inventory slot, and the engine that is in it is seen on it.
-- "Mount sizes": an engine fits only a mount of its own size.
+- "Mount sizes": an engine fits only a mount of its own size. "Four sizes".
 - Later, probably: a check that the engine is powerful enough.
 
 **Everything else here is a proposal**, names and numbers too. Change what does not suit the editor,
@@ -25,8 +25,19 @@ piece of equipment:
 Then any engine lines up with any equipment of its size, and neither needs to know the other. The
 editor can show the box and the shaft while either is built, and say what sticks out.
 
-Suggested: small, medium, large. How many, and how big, is the owner's. An exact match only: a small
-engine does not go on a medium mount (an adapter could be a thing in the game later).
+There are four. Their names, uses and rooms below are proposals: settle the rooms with the owner, on
+real engines in the editor, **before many are built**, as changing one later means going over every
+engine and mount of that size.
+
+| Size | Id | For | How it is moved | Room: wide, deep, tall |
+|---|---|---|---|---|
+| Tiny | `tiny` | hand tools, small pumps, fans | one hand | 0.3, 0.4, 0.3 m |
+| Small | `small` | generators, compressors, winches | both hands | 0.6, 0.8, 0.6 m |
+| Medium | `medium` | cars, the pump jack | a cart or a hoist | 1, 1.5, 1.2 m |
+| Large | `large` | engine houses, factories | stays where it is built | 2, 4, 3 m |
+
+An exact match only: a small engine does not go on a medium mount (an adapter could be a thing in the
+game later).
 
 ## An engine's facts (its .json)
 
@@ -99,8 +110,7 @@ A list, as something may have two:
 ## An engine in the hands
 
 - An engine keeps **one id for good**, whatever it is renamed: saved maps and inventories hold it.
-- How it is carried: in one hand, in both, or not at all (it needs a cart or a hoist). It may follow
-  from the size.
+- How it is carried follows from its size (the table above), so it needs no setting of its own.
 - One that is carried needs what held items have: grips, and a hang point for the back.
   **An open point for the editor**: a thing is an object or a held item today, and an engine is both.
   A torch has `placed` ways to stand in the world, which may be the pattern.
