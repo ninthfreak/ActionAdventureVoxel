@@ -617,10 +617,22 @@ func lights() -> Array[Light3D]:
 	return out
 
 
+## The markers of a kind of point (ItemPoints) on what a hand or a carry spot holds: Array of Marker3D, each facing out
+## (-Z), where they are this moment. They go when the item is put there anew (taken, aimed, lit): ask each time.
+func points_of(kind: String, where: String) -> Array[Marker3D]:
+	var out: Array[Marker3D] = []
+	out.assign((_points.get(where, {}) as Dictionary).get(kind, []))
+	return out
+
+
+var _points := {}                                    ## where -> {kind of point -> [Marker3D]}
+
+
 func _put_items(hung: Array) -> void:
 	for node in hung_items:
 		node.free()
 	hung_items = []
+	_points = {}
 	var casts := false
 	for h: Dictionary in hung:
 		var on := BoneAttachment3D.new()
@@ -654,6 +666,17 @@ func _put_items(hung: Array) -> void:
 			glass.material_override = _glass_material(world_light and not (lit and not item.light.is_empty()))
 			glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			shown.add_child(glass)
+		for kind in ItemPoints.KINDS:
+			for p in ItemPoints.all_of(item, kind):
+				var flip := Vector3(-1.0, 1.0, 1.0) if bool(h["mirrored"]) else Vector3.ONE
+				var marker := Marker3D.new()
+				marker.name = kind.capitalize()
+				marker.position = FigureAxes.point_to_godot((p[0] as Vector3) * flip)
+				var out := FigureAxes.point_to_godot((p[1] as Vector3) * flip) - FigureAxes.point_to_godot(Vector3.ZERO)
+				marker.basis = Basis.looking_at(out, Vector3.UP if absf(out.normalized().y) < 0.9 else Vector3.BACK)
+				shown.add_child(marker, true)
+				var there: Dictionary = _points.get_or_add(String(h["where"]), {})
+				(there.get_or_add(kind, []) as Array).append(marker)
 		if world_light and lit and not item.light.is_empty():
 			var light := ItemLight.make(item.light, light_shadows)
 			var at := LightSettings.place_of(item.light)

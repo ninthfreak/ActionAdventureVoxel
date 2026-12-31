@@ -1,0 +1,102 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "pipe_valve",
+	"name": "Pipe valve",
+	"size": {
+		"across": 1,
+		"deep": 1,
+		"tall": 1
+	},
+	"roles": [
+		"pipe",
+		"flange",
+		"wheel"
+	],
+	"first_palette": "rust",
+	"palettes": {
+		"rust": {
+			"pipe": {
+				"color": "brown 2",
+				"value": "#9e4539"
+			},
+			"flange": {
+				"color": "red 1",
+				"value": "#6e2727"
+			},
+			"wheel": {
+				"color": "warm gray 5",
+				"value": "#ab947a"
+			}
+		},
+		"steel": {
+			"pipe": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"flange": {
+				"color": "warm gray 2",
+				"value": "#3e3546"
+			},
+			"wheel": {
+				"color": "red 2",
+				"value": "#b33831"
+			}
+		},
+		"tar black": {
+			"pipe": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
+			"flange": {
+				"color": "warm gray 2",
+				"value": "#3e3546"
+			},
+			"wheel": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			}
+		}
+	},
+	"pieces": [
+		{
+			"name": "Wheel",
+			"on": "",
+			"path": "Wheel",
+			"pivot": [
+				0.0,
+				0.75,
+				0.0
+			],
+			"motion": "spin",
+			"axis": [
+				0.0,
+				1.0,
+				0.0
+			]
+		}
+	],
+	"spots": [
+		{
+			"name": "Operator",
+			"kind": "stand",
+			"on": "",
+			"path": "Operator",
+			"place": [
+				-0.75,
+				0.0,
+				0.0
+			],
+			"facing": 270.0
+		}
+	],
+	"clips": [
+		{
+			"name": "Open",
+			"length": 1.5,
+			"loop": false,
+			"pieces": [
+				"Wheel"
+			]
+		}
+	]
+}

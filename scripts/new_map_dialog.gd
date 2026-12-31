@@ -15,6 +15,7 @@ const FEATURES := [
 	["boulders", "Ore boulders", "on high ground: needs Hills"],
 	["mine", "Mine", "timbered tunnels, lit near the entrance"],
 	["caves", "Caves", "winding, with a pool, and dark"],
+	["street", "City street", "a factory city's, on red dirt: always alone"],
 ]
 const SIZES := [["Small", 96], ["Medium", 160], ["Large", 256]]
 
@@ -74,10 +75,13 @@ func _new_seed() -> void:
 	_seed.value = randi() % 1000000
 
 func _update() -> void:
-	_checks["boulders"].disabled = not _checks["hills"].button_pressed
+	var street: bool = _checks["street"].button_pressed
+	for feature: String in _checks:
+		_checks[feature].disabled = street and feature != "street"
+	_checks["boulders"].disabled = street or not _checks["hills"].button_pressed
 	var flat: bool = not _checks.values().any(func(check: CheckBox) -> bool: return check.button_pressed and not check.disabled)
-	_seed.editable = not flat                        # flat grass is the same with any
-	_another.disabled = flat
+	_seed.editable = not flat and not street         # those are the same with any
+	_another.disabled = not _seed.editable
 
 func _label(under: Control, text: String) -> void:
 	var label := Label.new()

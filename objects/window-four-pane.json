@@ -1,0 +1,53 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "window_four_pane",
+	"name": "Window, four panes",
+	"size": {
+		"across": 1,
+		"deep": 1,
+		"tall": 1
+	},
+	"roles": [
+		"frame",
+		"glass"
+	],
+	"first_palette": "oak",
+	"palettes": {
+		"oak": {
+			"frame": {
+				"color": "warm gray 5",
+				"value": "#ab947a"
+			},
+			"glass": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			}
+		},
+		"walnut": {
+			"frame": {
+				"color": "olive 1",
+				"value": "#4c3e24"
+			},
+			"glass": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			}
+		},
+		"white": {
+			"frame": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			},
+			"glass": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			}
+		}
+	},
+	"pieces": [],
+	"spots": [],
+	"clips": [],
+	"finishes": {
+		"glass": "glass"
+	}
+}

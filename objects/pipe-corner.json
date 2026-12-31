@@ -1,0 +1,50 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "pipe_corner",
+	"name": "Pipe corner",
+	"size": {
+		"across": 1,
+		"deep": 1,
+		"tall": 1
+	},
+	"roles": [
+		"pipe",
+		"flange"
+	],
+	"first_palette": "rust",
+	"palettes": {
+		"rust": {
+			"pipe": {
+				"color": "brown 2",
+				"value": "#9e4539"
+			},
+			"flange": {
+				"color": "red 1",
+				"value": "#6e2727"
+			}
+		},
+		"steel": {
+			"pipe": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"flange": {
+				"color": "warm gray 2",
+				"value": "#3e3546"
+			}
+		},
+		"tar black": {
+			"pipe": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
+			"flange": {
+				"color": "warm gray 2",
+				"value": "#3e3546"
+			}
+		}
+	},
+	"pieces": [],
+	"spots": [],
+	"clips": []
+}

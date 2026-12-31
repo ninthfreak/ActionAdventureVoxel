@@ -1,0 +1,175 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "pump_jack",
+	"name": "Pump jack",
+	"size": {
+		"across": 3,
+		"deep": 7,
+		"tall": 6
+	},
+	"roles": [
+		"frame",
+		"beam",
+		"weights",
+		"engine",
+		"metal"
+	],
+	"first_palette": "rust",
+	"palettes": {
+		"rust": {
+			"frame": {
+				"color": "red 1",
+				"value": "#6e2727"
+			},
+			"beam": {
+				"color": "brown 2",
+				"value": "#9e4539"
+			},
+			"weights": {
+				"color": "warm gray 5",
+				"value": "#ab947a"
+			},
+			"engine": {
+				"color": "warm gray 2",
+				"value": "#3e3546"
+			},
+			"metal": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			}
+		},
+		"steel": {
+			"frame": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"beam": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"weights": {
+				"color": "blue 3",
+				"value": "#4d65b4"
+			},
+			"engine": {
+				"color": "warm gray 2",
+				"value": "#3e3546"
+			},
+			"metal": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			}
+		},
+		"tar black": {
+			"frame": {
+				"color": "warm gray 2",
+				"value": "#3e3546"
+			},
+			"beam": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
+			"weights": {
+				"color": "flame 5",
+				"value": "#f9c22b"
+			},
+			"engine": {
+				"color": "olive 2",
+				"value": "#676633"
+			},
+			"metal": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			}
+		}
+	},
+	"pieces": [
+		{
+			"name": "Crank",
+			"on": "",
+			"path": "Crank",
+			"pivot": [
+				0.0,
+				1.666667,
+				1.770833
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		},
+		{
+			"name": "Beam",
+			"on": "",
+			"path": "Beam",
+			"pivot": [
+				0.0,
+				4.0,
+				-0.395833
+			],
+			"motion": "hinge",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			],
+			"low": -14.0,
+			"high": 14.0,
+			"units": "degrees"
+		},
+		{
+			"name": "Arms",
+			"on": "Beam",
+			"path": "Beam/Arms",
+			"pivot": [
+				0.0,
+				4.0,
+				1.770833
+			],
+			"motion": "hinge",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			],
+			"low": -30.0,
+			"high": 8.0,
+			"units": "degrees"
+		},
+		{
+			"name": "Rod",
+			"on": "",
+			"path": "Rod",
+			"pivot": [
+				0.0,
+				2.025,
+				-3.0
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				1.0,
+				0.0
+			],
+			"low": -0.625,
+			"high": 0.625,
+			"units": "meters"
+		}
+	],
+	"spots": [],
+	"clips": [
+		{
+			"name": "Pump",
+			"length": 6.0,
+			"loop": true,
+			"pieces": [
+				"Crank",
+				"Beam",
+				"Arms",
+				"Rod"
+			]
+		}
+	]
+}

@@ -60,8 +60,13 @@ const SPOT_NAME := "Spot"
 const FACING_STEP := 15.0                       ## a facing dragged in the view goes by this many degrees
 
 ## The starter objects: id -> name. A new game starts with these, to start from and to see what an object is.
-const STARTERS: Array[String] = ["telephone", "car"]
-const STARTER_NAMES := {"telephone": "Telephone", "car": "Car"}
+const STARTERS: Array[String] = ["telephone", "car", "chair", "door", "window", "window_four_pane", "ladder", "fuel_drum",
+	"pipe", "pipe_corner", "pipe_valve", "pump_jack"]
+const STARTER_NAMES := {"telephone": "Telephone", "car": "Car", "chair": "Chair", "door": "Door", "window": "Window",
+	"window_four_pane": "Window, four panes"}
+## The palettes the starter furniture shares, so that a room of it can match: the wood of each. Oak is first by name too, so
+## it is the one shown first.
+const WOODS := {"oak": "warm gray 5", "walnut": "olive 1", "white": "cool gray 4"}
 
 
 ## A size in blocks from a file or a click: three whole numbers from 1 to MAX_BLOCKS.
@@ -110,7 +115,10 @@ static func starters() -> Array[GarmentItem]:
 
 
 static func starter(id: String) -> GarmentItem:
-	var it := make(id, String(STARTER_NAMES.get(id, id)))
+	var it := make(id, String(STARTER_NAMES.get(id, StarterWorks.NAMES.get(id, id))))
+	if id in StarterWorks.IDS:
+		StarterWorks.build(it)
+		return it
 	match id:
 		"telephone":                    # a desk telephone with a dial, about 25 cm across, on the floor of its block
 			it.roles = ["body", "dial"]
@@ -167,7 +175,69 @@ static func starter(id: String) -> GarmentItem:
 					steer[piece["name"]] = [[0.0, 0.0], [0.5, 30.0], [1.5, 30.0], [2.0, 0.0]]
 			it.clips = [ObjectClips.clean_clip({"name": "Drive", "length": 1.0, "loop": true, "keys": drive}),
 				ObjectClips.clean_clip({"name": "Turn left", "length": 2.0, "keys": steer})]
+		"chair":                        # a real one's size: its seat 45 cm high (the table's 75 suits it), 87 cm in all
+			_woods(it, "wood", {})
+			it.parts = [_box("wood", [-5.0, 5.0], [-4.2, 5.0], [9.8, 10.8])]                       # the seat
+			for x: Array in [[-4.8, -3.6], [3.6, 4.8]]:
+				it.parts.append(_box("wood", x, [-4.0, -2.8], [0.0, 9.8]))                         # a front leg
+				it.parts.append(_box("wood", x, [3.8, 5.0], [0.0, 20.8]))                          # a back one, up to the top
+				it.parts.append(_box("wood", x, [-2.8, 3.8], [8.2, 9.8]))                          # the rail between them
+			for z: Array in [[17.6, 20.2], [13.4, 15.4]]:                                          # the back
+				it.parts.append(_box("wood", [-3.6, 3.6], [4.1, 4.7], z))
+			it.parts.append(_box("wood", [-3.6, 3.6], [-3.7, -3.1], [8.2, 9.8]))
+			it.spots = [_spot("Seat", SEAT, "", [0.0, -0.6, 10.8], 0.0)]
+		"door":                         # 1 block across and 2 tall. Shut, it is at the front; it opens back into its own space
+			it.blocks_size = [1, 1, 2]
+			_woods(it, "door", {"frame": "", "metal": "warm gray 1"})
+			for wood: Array in [["oak", "olive 1"], ["walnut", "warm gray 5"], ["white", "cool gray 3"]]:
+				it.palettes[wood[0]]["frame"] = wood[1]
+			it.parts = [_box("frame", [-12.0, -11.0], [-12.0, -9.6], [0.0, 48.0]),
+				_box("frame", [11.0, 12.0], [-12.0, -9.6], [0.0, 48.0]),
+				_box("frame", [-11.0, 11.0], [-12.0, -9.6], [47.0, 48.0])]
+			var leaf: Array = [_box("door", [-7.9, 7.9], [-10.85, -10.55], [5.2, 43.5]),           # its two panels, set back
+				_box("door", [-11.0, -7.9], [-11.4, -10.0], [0.0, 47.0]), _box("door", [7.9, 11.0], [-11.4, -10.0], [0.0, 47.0]),
+				_box("door", [-7.9, 7.9], [-11.4, -10.0], [0.0, 5.2]), _box("door", [-7.9, 7.9], [-11.4, -10.0], [20.5, 23.5]),
+				_box("door", [-7.9, 7.9], [-11.4, -10.0], [43.5, 47.0])]
+			for y: Array in [[-11.6, -11.4], [-10.0, -9.8]]:                                       # a plate and a knob, each side
+				leaf.append(_box("metal", [8.7, 10.1], y, [21.8, 25.4]))
+			for y in [-11.5, -9.5]:
+				leaf.append(_part("sphere", "metal", [9.4, y, 23.9], [1.4, 1.0, 1.4], [0.0, 0.0, 0.0], 6))
+			for part: Dictionary in leaf:
+				part["piece"] = "Door"
+			it.parts.append_array(leaf)
+			it.pieces = [_piece("Door", "", [-11.0, -10.0, 0.0], HINGE, "up")]                     # 0 to 90: its back edge
+			it.clips = [ObjectClips.clean_clip({"name": Openable.OPEN, "length": 0.6, "keys": {"Door": [[0.0, 0.0], [0.6, 90.0]]}})]
+		"window", "window_four_pane":   # a block across and tall, the glass in the middle of the wall: the same from both sides
+			_woods(it, "frame", {"glass": "blue 5"})
+			it.finishes = {"glass": LightSettings.GLASS}
+			it.parts = [_box("frame", [-12.0, 12.0], [-2.4, 2.4], [0.0, 1.4]),                     # the sill
+				_box("frame", [-12.0, 12.0], [-1.4, 1.4], [22.6, 24.0]),
+				_box("frame", [-12.0, -10.6], [-1.4, 1.4], [1.4, 22.6]), _box("frame", [10.6, 12.0], [-1.4, 1.4], [1.4, 22.6]),
+				_box("glass", [-10.6, 10.6], [-0.1, 0.1], [1.4, 22.6])]
+			if id == "window_four_pane":
+				it.parts.append_array([_box("frame", [-0.5, 0.5], [-0.8, 0.8], [1.4, 22.6]),
+					_box("frame", [-10.6, -0.5], [-0.8, 0.8], [11.5, 12.5]), _box("frame", [0.5, 10.6], [-0.8, 0.8], [11.5, 12.5])])
 	return it
+
+
+## The starter furniture's roles and palettes: a role of wood, and others, the same in every palette.
+static func _woods(it: GarmentItem, role: String, others: Dictionary) -> void:
+	it.roles = [role]
+	it.roles.append_array(others.keys())
+	it.palettes = {}
+	for wood in WOODS:
+		it.palettes[wood] = {role: WOODS[wood]}
+		(it.palettes[wood] as Dictionary).merge(others)
+
+
+## A box from one corner to the other: its two ends across, deep and up.
+static func _box(role: String, x: Array, y: Array, z: Array) -> Dictionary:
+	var place := []
+	var size := []
+	for ends: Array in [x, y, z]:                        # rounded: 1.4 and not 1.3999999, which a file does not give back
+		place.append(roundf(500.0 * (ends[0] + ends[1])) / 1000.0)
+		size.append(roundf(1000.0 * (ends[1] - ends[0])) / 1000.0)
+	return _part("box", role, place, size)
 
 
 static func _part(kind: String, role: String, position: Array, size: Array, rotation: Array = [0.0, 0.0, 0.0],
