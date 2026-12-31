@@ -78,6 +78,8 @@ func _run(world: Node) -> void:
 		_emit_boulders(world)
 	_emit_trees(world)
 	world.fill_under()
+	if p.street_enabled:
+		_objects = StreetMaker.build(world, half)
 	if mine:
 		_objects = mine.dig(world)
 	if caves:
