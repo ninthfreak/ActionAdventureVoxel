@@ -694,7 +694,9 @@ func _update_cutaway(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("voxel_water_reveal", _water_reveal)
 	# slice plane: keep the wall row at chest height, hide everything above.
 	# Snapped to the block grid so the cut lands exactly on block tops.
-	Cutaway.cut(_cutaway, floorf(global_position.y + 0.1) + 1.0, cut_radius(), not hard, global_position, Cutaway.OVER)
+	# In a home half under the ground, all that is over the ground: not the ground around it.
+	var height := floorf(global_position.y + 0.1) + 1.0
+	Cutaway.cut(_cutaway, height if hard else maxf(height, 0.0), cut_radius(), not hard, global_position, Cutaway.OVER)
 
 func cut_radius() -> float:
 	return 60.0 if _under > 0.0 else 10.0
@@ -705,9 +707,11 @@ func _show_dark(under: float, daylight: float) -> void:
 	var sky := get_world_3d().environment
 	if not sky:
 		return
-	sky.background_energy_multiplier = 1.0 - under
-	sky.fog_light_energy = minf(1.0 - under, daylight)
-	sky.ambient_light_energy = lerpf(IN_THE_DARK, 1.0, daylight) * AMBIENT
+	var sun := get_node_or_null("../Sun") as Sun
+	var night := sun.night() if sun else 0.0
+	sky.background_energy_multiplier = (1.0 - under) * lerpf(1.0, Sun.NIGHT_SKY, night)
+	sky.fog_light_energy = minf(1.0 - under, daylight) * lerpf(1.0, Sun.NIGHT_SKY, night)
+	sky.ambient_light_energy = lerpf(IN_THE_DARK, lerpf(1.0, Sun.MOON_BRIGHT, night), daylight) * AMBIENT
 
 ## The states: idle, walk and run on the ground, and a skid out of a run; jump on the way up from a
 ## jump; fall in the air; land on touching down (a hard landing after a big

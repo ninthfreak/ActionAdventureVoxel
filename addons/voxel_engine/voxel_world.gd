@@ -29,7 +29,7 @@ signal objects_changed
 var marks := {}
 
 ## What stands in the world and is not a block (ObjectRegistry): the cell of its lowest corner
-## (least x, y and z) -> {id: its name, turn: 0 to 3}. No two share a cell, nor a block and an
+## (least x, y and z) -> {id: its name, turn: 0 to 3, open: true if it is}. No two share a cell, nor a block and an
 ## object. Saved with the map; changed by edit().
 var objects := {}
 var _object_cells := {}                              ## each cell one is in -> where that is in `objects`
@@ -273,6 +273,14 @@ func object_at(cell: Vector3i) -> Variant:
 func has_room(at: Vector3i, object: Dictionary) -> bool:
 	return ObjectRegistry.cells_of(at, object).all(func(cell: Vector3i) -> bool:
 		return object_at(cell) == null and cell.y >= Floors.LOWEST_Y and get_block(cell.x, cell.y, cell.z) == Blocks.AIR)
+
+## Whether what opens there is open (`open` in `objects`, there only when it is): saved with the
+## map, but not a step of the history. PlacedObjects moves it.
+func set_open(at: Vector3i, open: bool) -> void:
+	if open:
+		objects[at]["open"] = true
+	else:
+		objects[at].erase("open")
 
 func remove_object(step_name: String, at: Vector3i) -> void:
 	edit(step_name, {}, {at: {}})

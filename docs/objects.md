@@ -31,7 +31,20 @@ its export code (`core/object_glb.gd`); the owner's next export replaces them.
   ("torch-wall"). One that does not go where you point says where it does.
 - An object there is no more stays in the map, as a magenta box.
 
+## What opens
+
+Owner, 2026-12-31: "Make the doors open. "E" is a pretty standard activation key."
+
+- Whatever has a clip named "Open" (doors, the pipe valve) is opened and closed with E, or X on a
+  gamepad, from up to 1.7 m. A note over it says which. `scripts/interact.gd` picks the thing,
+  `PlacedObjects.toggle` moves it, with VoxelCharacterMaker's `Openable` and Godot's AnimationPlayer.
+- The piece that moves has a body of its own. It is in nobody's way while it moves, nor until the
+  player is out of it, so nobody is pushed or shut in a door.
+- Which are open is saved with the map. It is not a step of Undo.
+- The townsfolk go through no door, open or shut: to them it is always shut (`Walkable`).
+- `tools/interact_test.gd` checks it.
+
 ## Not there yet
 
 - An object's other palettes: each is drawn in its first.
-- Its moving pieces, clips and spots (doors, driving, sitting down).
+- Clips other than Open (the pump jack stands still), and spots (driving, sitting down).

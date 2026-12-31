@@ -25,7 +25,6 @@ where everything stands.
 
 ## Not there yet
 
-- Doors do not open, so nobody gets into the homes. They have a bunk, a stove, a lamp and a machine inside.
 - The doors are oak, which the board makes a luxury: the owner is making other ones. Every car and
   drum is blue, as an object is drawn in its first palette only.
 - Ladders cannot be climbed, and the shaft does not turn.

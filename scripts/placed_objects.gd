@@ -23,6 +23,8 @@ const FADE_OVER := 15.0
 
 var _world: Node
 var _nodes := {}                                     ## cell -> [the object's name, its turn, its node]
+var _opens := {}                                     ## cell -> what of it moves: [[its body, its box], ...]
+var _moving := {}                                    ## those whose moving pieces are not in the way just now
 var _lights: Array[Light3D] = []
 var _look_in := 0.0
 static var _collisions := {}                         ## name -> [Shape3D, is it large]
@@ -39,6 +41,8 @@ func _put_up() -> void:
 		if now.get("id") != _nodes[at][0] or now.get("turn") != _nodes[at][1]:
 			_nodes[at][2].queue_free()
 			_nodes.erase(at)
+			_opens.erase(at)
+			_moving.erase(at)
 	for at: Vector3i in _world.objects:
 		if _nodes.has(at):
 			continue
@@ -46,19 +50,20 @@ func _put_up() -> void:
 		var turn: int = _world.objects[at]["turn"]
 		var one := ObjectRegistry.make(id)
 		one.transform = ObjectRegistry.transform_of(id, at, turn)
-		var body := StaticBody3D.new()
-		var shape := CollisionShape3D.new()
-		shape.shape = collision_of(id)[0]
-		body.collision_layer = LARGE if collision_of(id)[1] else SMALL
-		body.collision_mask = 0
-		body.add_child(shape)
-		one.add_child(body)
+		if Openable.player_of(one):
+			_opens[at] = _give_bodies(id, one)
+		else:
+			one.add_child(_body(id, collision_of(id)[0]))
 		add_child(one)
 		for light: Light3D in one.find_children("*", "Light3D", true, false):
 			light.distance_fade_enabled = true
 			light.distance_fade_begin = FADE_FROM
 			light.distance_fade_length = FADE_OVER
 		_nodes[at] = [id, turn, one]
+	for at: Vector3i in _opens:
+		var open: bool = _world.objects[at].get("open", false)
+		if Openable.is_open(_nodes[at][2]) != open:
+			Openable.set_open(_nodes[at][2], open, true)
 	_lights.clear()
 	for at: Vector3i in _nodes:
 		for light: Light3D in _nodes[at][2].find_children("*", "Light3D", true, false):
@@ -78,6 +83,89 @@ func _process(delta: float) -> void:
 	_lights.sort_custom(func(a: Light3D, b: Light3D) -> bool: return near.call(a) < near.call(b))
 	for i in _lights.size():
 		_lights[i].shadow_enabled = i < SHADOWS
+
+# --- What opens ---------------------------------------------------------------
+
+func that_open() -> Array:
+	return _opens.keys()
+
+func is_open(at: Vector3i) -> bool:
+	return Openable.is_open(_nodes[at][2])
+
+func size_of(at: Vector3i) -> Vector3i:
+	return ObjectRegistry.size_of(_nodes[at][0], _nodes[at][1])
+
+## The middle of its floor.
+func middle_of(at: Vector3i) -> Vector3:
+	return _nodes[at][2].position
+
+## Open it or close it. What moves is in nobody's way until it has stopped and the player is
+## out of it: so nobody is pushed, or shut in a door.
+func toggle(at: Vector3i) -> void:
+	var one: Node3D = _nodes[at][2]
+	Openable.toggle(one)
+	_world.set_open(at, Openable.is_open(one))
+	for piece: Array in _opens[at]:
+		piece[0].collision_layer = 0
+	_moving[at] = true
+
+func _physics_process(_delta: float) -> void:
+	for at: Vector3i in _moving.keys():
+		if Openable.player_of(_nodes[at][2]).is_playing():
+			continue
+		var player: CollisionObject3D = get_node_or_null(player_path)
+		if player and _opens[at].any(func(piece: Array) -> bool: return _touches(player, piece)):
+			continue
+		for piece: Array in _opens[at]:
+			piece[0].collision_layer = _layer(_nodes[at][0])
+		_moving.erase(at)
+
+## Whether the player is in this piece's box, or as good as.
+func _touches(player: CollisionObject3D, piece: Array) -> bool:
+	const AROUND := 0.4                               # the player's radius and a little
+	var at: Vector3 = piece[0].global_transform.affine_inverse() * player.global_position
+	return (piece[1] as AABB).grow(AROUND).has_point(at) \
+		or (piece[1] as AABB).grow(AROUND).has_point(at + Vector3.UP * 1.2)
+
+## A body for what stands still, and one on each piece that moves, which goes with it.
+func _give_bodies(id: String, one: Node3D) -> Array:
+	var still := PackedVector3Array()
+	var pieces := {}                                   # node -> its faces
+	for found: Array in ObjectRegistry.meshes(one):
+		var mesh: MeshInstance3D = found[0]
+		var on := mesh.get_parent() as Node3D
+		if on == one:
+			still.append_array(found[1] * mesh.mesh.get_faces())
+		else:
+			var faces: PackedVector3Array = pieces.get(on, PackedVector3Array())
+			faces.append_array(mesh.transform * mesh.mesh.get_faces())
+			pieces[on] = faces
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(still)
+	one.add_child(_body(id, shape))
+	var out := []
+	for on: Node3D in pieces:
+		shape = ConcavePolygonShape3D.new()
+		shape.set_faces(pieces[on])
+		var body := _body(id, shape)
+		on.add_child(body)
+		var box := AABB(pieces[on][0], Vector3.ZERO)
+		for point: Vector3 in pieces[on]:
+			box = box.expand(point)
+		out.append([body, box])
+	return out
+
+func _body(id: String, shape: Shape3D) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	var its := CollisionShape3D.new()
+	its.shape = shape
+	body.collision_layer = _layer(id)
+	body.collision_mask = 0
+	body.add_child(its)
+	return body
+
+func _layer(id: String) -> int:
+	return LARGE if collision_of(id)[1] else SMALL
 
 ## [its shape, just as it looks, and whether it is large]: made once for each object.
 static func collision_of(object: String) -> Array:

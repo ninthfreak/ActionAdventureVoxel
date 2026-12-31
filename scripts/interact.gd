@@ -1,0 +1,76 @@
+class_name Interact
+extends CanvasLayer
+## What the player can do with the thing beside them, by the key E: for now open and close what
+## opens (Openable: a door, a valve). A note over the thing says which.
+
+const REACH := 1.7                                    ## from the player's middle to its middle, level
+const OVER := 0.35                                    ## the note is this far above it
+
+@export var player_path: NodePath
+@export var objects_path: NodePath
+@export var mode_manager_path: NodePath
+
+var _player: CharacterBody3D
+var _objects: PlacedObjects
+var _modes: Node
+var _note: PanelContainer
+var _text: Label
+
+func _ready() -> void:
+	_player = get_node(player_path)
+	_objects = get_node(objects_path)
+	_modes = get_node(mode_manager_path)
+	layer = 0                                         # panels go over it
+	_note = PanelContainer.new()
+	_note.theme_type_variation = "TunerPanel"
+	_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_note.visible = false
+	_text = Label.new()
+	_note.add_child(_text)
+	add_child(_note)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("interact") and not event.is_echo():
+		var at: Variant = target()
+		if at != null:
+			_objects.toggle(at)
+			get_viewport().set_input_as_handled()
+
+func _process(_delta: float) -> void:
+	var at: Variant = target()
+	_note.visible = at != null
+	if at == null:
+		return
+	_text.text = "E   %s" % ("Close" if _objects.is_open(at) else "Open")
+	var above := _objects.middle_of(at)
+	above.y = at.y + _objects.size_of(at).y + OVER
+	var camera := get_viewport().get_camera_3d()
+	if camera.is_position_behind(above):
+		_note.visible = false
+		return
+	var room := get_viewport().get_visible_rect().size - _note.size
+	_note.position = (camera.unproject_position(above) - _note.size * Vector2(0.5, 1.0)).clamp(Vector2(0, 40), room)
+
+## The cell of what E works on now, or null: the nearest, more so in front of the player.
+func target() -> Variant:
+	if not _player.control_enabled or _modes.mode == _modes.Mode.GOD or _player.needs_hands():
+		return null
+	var feet: Vector3 = _player.global_position + Vector3.UP * _player._feet_height()
+	var ahead: Vector3 = -_player.global_transform.basis.z
+	var best: Variant = null
+	var least := INF
+	for at: Vector3i in _objects.that_open():
+		if feet.y > at.y + _objects.size_of(at).y - 0.1 or feet.y < at.y - 1.2:
+			continue
+		var to := _objects.middle_of(at) - feet
+		to.y = 0.0
+		if to.length() > REACH:
+			continue
+		var facing := ahead.dot(to.normalized())
+		if _player.first_person and to.length() > 0.6 and facing < 0.5:
+			continue                                  # it is not in view
+		var far := to.length() * (1.5 - 0.5 * facing)
+		if far < least:
+			least = far
+			best = at
+	return best

@@ -39,3 +39,15 @@ Made in VoxelCharacterMaker (its SPEC.md 7.15), in the game since 2026-12-30.
 - Shadows cost about five times the light (measured in VoxelCharacterMaker), and without them light
   goes through walls. So the six placed lamps nearest the player have them (`PlacedObjects.SHADOWS`),
   and the player's own. What that costs on the owner's graphics card is not measured yet.
+
+## Night
+
+Owner, 2026-12-31: the sun "should be able to be set to 'set.'" The Sun slider (L) goes on past dusk
+to its end, where it reads "set (Night)". `scripts/sun.gd`:
+
+- It gets darker from 165 degrees and is night at 180. The one light is then the moon, from high up.
+- Blocks have `MOONLIGHT` in `voxel_blocks.gdshaderinc`; people, objects and the sky have
+  `MOON_BRIGHT` and `NIGHT_SKY` in `sun.gd`. Those three are what to change for a darker night.
+- God mode and Claude's pictures stay lit as by day, to work in.
+- The sun is not saved with a map, and does not move by itself.
+- A kerosene lamp reaches 3.5 m, so a street lit by them alone stays dark.
