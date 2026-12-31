@@ -146,8 +146,8 @@ static func get_icon(object: String) -> Texture2D:
 		_icons[object] = picture_of(make(object))
 	return _icons[object]
 
-## A picture of a thing seen from its front, drawn once. It takes the thing.
-static func picture_of(one: Node3D) -> Texture2D:
+## A picture of a thing, drawn once: from its front, or as the camera is told to look and with which way up. It takes the thing.
+static func picture_of(one: Node3D, looking := Vector3(1.0, -0.8, 1.6), up := Vector3.UP) -> Texture2D:
 	var view := SubViewport.new()
 	view.size = Vector2i(ICON, ICON)
 	view.own_world_3d = true
@@ -156,7 +156,7 @@ static func picture_of(one: Node3D) -> Texture2D:
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 1.0
-	camera.basis = Basis.looking_at(Vector3(1.0, -0.8, 1.6))
+	camera.basis = Basis.looking_at(looking, up)
 	camera.position = camera.basis.z * 20.0
 	camera.environment = Environment.new()
 	camera.environment.background_mode = Environment.BG_COLOR

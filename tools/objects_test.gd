@@ -216,9 +216,9 @@ func _check_inventory(main: Node) -> void:
 	_player._put_feet(Vector3(0, 0.05, 0))
 	_player.velocity = Vector3.ZERO
 	await _ticks(20)
-	_expect(who.carried_at(Inventory.SPOT) == "mantle_torch" and who.held_in("R") == "" and who.rig.lights().is_empty(), "the flashlight is at the hip, out")
+	_expect(who.carried_at(Inventory.DRAW_FROM) == "mantle_torch" and who.held_in("R") == "" and who.rig.lights().is_empty(), "the flashlight is at the hip, out")
 	await _press_use()
-	_expect(who.held_in("R") == "mantle_torch" and who.carried_at(Inventory.SPOT) == "" and who.rig.lights().size() == 1, "F takes it in hand, lit")
+	_expect(who.held_in("R") == "mantle_torch" and who.carried_at(Inventory.DRAW_FROM) == "" and who.rig.lights().size() == 1, "F takes it in hand, lit")
 	var worst := 0.0
 	Input.action_press("move_right")
 	Input.action_press("run")
@@ -235,7 +235,7 @@ func _check_inventory(main: Node) -> void:
 	_expect(inventory._eye_light == null or inventory._eye_light.is_queued_for_deletion(), "in God mode there is none")
 	main.get_node("ModeManager").set_mode(0)
 	await _press_use()
-	_expect(who.held_in("R") == "" and who.carried_at(Inventory.SPOT) == "mantle_torch" and inventory.held == "", "F puts it away")
+	_expect(who.held_in("R") == "" and who.carried_at(Inventory.DRAW_FROM) == "mantle_torch" and inventory.at("R") == "", "F puts it away")
 
 func _press_use() -> void:
 	for down in [true, false]:
