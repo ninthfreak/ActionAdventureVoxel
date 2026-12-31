@@ -17,7 +17,8 @@ clouds, and has rings like Saturn's, wide open, that make it 2.5 times as bright
 
 ### The pick
 
-**Decided** (owner, 2026-12-31: "Lock in 3.2 years").
+**Decided** (owner, 2026-12-31: "2.6 years sounds like a great interval for our purposes").
+This replaces a 3.2 year version with the giant 23% out, which this page had as decided for a short while.
 
 Owner, the same day: "rings and a lighter puffier giant, plus rounding a bit in our favor for however
 fast the world orbits. I'd like to get that 4.2 years number down a bit without being too offensive to
@@ -27,18 +28,24 @@ physicists."
 |---|---|
 | Star | like the sun |
 | This world | 10% nearer to it than Earth is; a year of 312 days; 23% more sunlight |
-| Giant | orbit 23% wider than ours; Jupiter's size; 60 Earth masses (Saturn has 95); open rings |
-| It comes back every | **3.2 Earth years** (3.7 of this world's) |
-| Lit | about 13 months of that, a third of the time |
-| As bright as our full moon or more | about 3 months |
-| At its best | about 4 full moons; about 1.6 when the rings are edge on |
+| Giant | orbit 30% wider than ours; Jupiter's size; 60 Earth masses (Saturn has 95); open rings |
+| It comes back every | **2.6 Earth years** (3.1 of this world's) |
+| Lit | about 10 months of that, just under a third of the time |
+| As bright as our full moon or more | about 2 months |
+| At its best | about 2.4 full moons; about 0.9 when the rings are edge on |
 
-- The two are far enough apart for a calm orbit: it held for 3 million years from all three starting
-  places, with our orbit staying nearly round. The tighter ones below are rougher.
-- A wider gap brings the giant back sooner but dimmer: 20% is 3.6 years, 26% is 2.9, 30% is 2.6.
+- It held for 3 million years from all three starting places, with our orbit staying nearly round.
+- A smaller gap makes the giant brighter but later: 26% is 2.9 years, 23% is 3.2, 20% is 3.6.
+- **Against the World board:** it has the home world 15 to 25% out and a window every 3 to 5 years; this
+  is 30% and 2.6 years. The star must then have brightened by about 70%, not 40%, for the mild zone to
+  move from one world to the other: a longer history.
+- **The same 2.6 years with the gap at 23%** needs a star of 0.9 of the sun's mass and a year of 255 days.
+  Lit 12 to 13 months, 5 moons at best; it held for 2.5 million years, three of three. Not chosen; here
+  in case the board's 15 to 25% matters more than the length of the year.
 - The extra sunlight suits the World board: a hot, dry world near the inner edge. An Earth full of oceans
-  might not survive it; a dry world is thought to stand more. The giant's moon gets about 18% less
-  sunlight than Earth, so it is the mild one, as the board has it.
+  might not survive it; a dry world is thought to stand more. The giant's moon gets about 27% less
+  sunlight than Earth, so it is the cooler one, and needs a thicker blanket
+  of air to be mild.
 - A giant this light and wide is on the edge for its mass, not past it.
 
 ### Other ways, looked at first and not taken
@@ -67,12 +74,12 @@ physicists."
 ## The home world is a moon of the giant
 
 **Decided** (owner, 2026-12-31: "Yes, the giant's moon"). It fits what the World board has: another
-world of the same system, "another planet or possibly a moon", 15 to 25% further out. With the pick
-above, a trip takes about 6 months and a window comes every 3.2 years, in the giant's bright season.
+world of the same system, "another planet or possibly a moon", 15 to 25% further out (now 30%). With the pick
+above, a trip takes about 6 months and a window comes every 2.6 years, in the giant's bright season.
 
-- Seen from here in that season it is a bright star beside the giant, about ten times as bright as
+- Seen from here in that season it is a bright star beside the giant, about eight times as bright as
   Venus is to us, if it is Earth's size. It goes from one side of the giant to the other and back in
-  days, never more than about 1 to 1.5 degrees off (for a moon that takes 5 to 10 days around).
+  days, never more than about 0.8 to 1.2 degrees off (for a moon that takes 5 to 10 days around).
 - Out of season it is lost in the giant's light to the eye, and a small telescope still finds it.
 - A moon of Earth's size is rare, and was probably captured. It never has to be explained: the board
   has the home world as background only.
