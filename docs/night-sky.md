@@ -3,32 +3,44 @@
 **Decided** (owner, 2026-12-31): this world is a planet of its own, much like Earth, with darker
 nights. It is not a moon of a gas giant ("not this game, it already has to worry about so many other
 weird systems"). But "it has an orbit close to another planet (maybe a couple) that are gas giants
-and close enough to give off similar light as Earth's moon." How many there are, and how large, is open.
+and close enough to give off similar light as Earth's moon." One is as many as holds.
 
-## Giants in the orbits beside it
+## How long the giant lights the nights
 
-Worked out for a star and an orbit like Earth's, and a giant that throws back half its light. The light
-is at its best, against our full moon. "Season": how long it stays over half of that.
+Owner, 2026-12-31: "fudge the numbers a little bit though to maximize the amount of time the world will
+be lit by the giant. Nothing completely fictional, but on the edge of what extreme is possible."
 
-| Giant | Its orbit is wider by | Light | Width | Season | Comes every |
-|---|---|---|---|---|---|
-| Saturn's size | 20% | 0.7 | 0.23 degrees | 2.4 months | 4.2 years |
-| Saturn's size | 25% | 0.4 | 0.18 degrees | 2.5 months | 3.5 years |
-| Jupiter's size | 30% | 0.4 | 0.18 degrees | 2.6 months | 3.1 years |
-| Saturn's size | narrower by 20% | 0.07 | 0.12 degrees | in the evening or before dawn | 2.5 years |
+The orbits were run on a computer (star, this world, giant; flat; 1.5 to 3 million years, from three
+starting places unless it says otherwise). "Lit" is at least a tenth of our full moon's light, about
+what our half moon gives. The giant is Jupiter's size, throws back 60% of its light from white water
+clouds, and has rings like Saturn's, wide open, that make it 2.5 times as bright.
 
-- Our moon is 0.5 degrees wide. Rings like Saturn's, well open, would make it about twice as bright and
-  as wide as our moon.
-- In its season it rises about when the sun sets and is up all night. Far off, it is a very bright star.
-- A giant on the inside shows its dark side when it is nearest, so it never does as well.
-- It cannot be much nearer: under about 17% (Saturn's size) or 27% (Jupiter's) the two orbits are not
-  sure to last. A giant on both sides makes that harder; not worked out.
+| | Lit | As bright as our full moon | Best | Comes every |
+|---|---|---|---|---|
+| **A. Tight orbit:** 17% wider, 60 Earth masses | 17 months, 29% of the time | 4 to 5 months | 5 to 7 moons | 4.8 years |
+| **B. The same by an orange star** (0.8 of the sun, 204 day year) | 17 months, 55% | 4 months | 12 to 18 moons | 2.7 years |
+| **C. Shared orbit** (quasi-satellite), 95 Earth masses | 91% | 46% | 9 to 13 moons | every year |
+
+- "Lit" is the share of the days on which the giant is that bright. Early and late in a season it is up
+  for only a part of the night.
+- **A** keeps all the World board has. The giant is lighter than Saturn (95) for its size, which is
+  allowed. Two real planets, Kepler-36 b and c, have orbits only 11% apart. **Recommended.**
+- **B** makes daylight a little more golden and the year short; the board leans to very long years. Such a
+  star also brightens more slowly, and the board's history needs it to brighten.
+- **C** has this world and the giant take the same year around the star, this one on a longer oval, so
+  that it seems to go around the giant once a year. Small bodies do this with Earth; no planet is known to.
+  It held in 2 runs and flew apart in 2 others with slightly different orbits. The home world would then
+  get the same sunlight as this one, against the board.
+- The rings are seen edge on now and then, and that season is about 2.5 times dimmer.
+- **Do not use** a giant of Saturn's mass 20% out, which this page had before: it flew apart in 1 run of
+  3. Nor two giants: one on each side was gone in a century, two on the outside in 50,000 years.
+- Millions of years are not billions. That A lasts as long as the world has is likely, not shown.
 
 ## The home world is a moon of the giant
 
 **Decided** (owner, 2026-12-31: "Yes, the giant's moon"). It fits what the World board has: another
 world of the same system, "another planet or possibly a moon", 15 to 25% further out. With the orbit
-20% wider, a trip takes about 7 months and a window comes every 4.2 years, in the giant's bright season.
+17% wider, a trip takes about 7 months and a window comes every 4.8 years, in the giant's bright season.
 
 - Seen from here in that season it is a bright star beside the giant, about ten times as bright as
   Venus is to us, if it is Earth's size. It goes from one side of the giant to the other and back in
@@ -36,7 +48,7 @@ world of the same system, "another planet or possibly a moon", 15 to 25% further
 - Out of season it is lost in the giant's light to the eye, and a small telescope still finds it.
 - A moon of Earth's size is rare, and was probably captured. It never has to be explained: the board
   has the home world as background only.
-- Still open: how large the giant is, whether it has rings, whether there is a second one.
+- Still open: which of A, B and C above.
 
 ## If it were a moon: kept for another game
 
