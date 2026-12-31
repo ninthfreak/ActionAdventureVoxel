@@ -15,6 +15,32 @@ starting places unless it says otherwise). "Lit" is at least a tenth of our full
 what our half moon gives. The giant is Jupiter's size, throws back 60% of its light from white water
 clouds, and has rings like Saturn's, wide open, that make it 2.5 times as bright.
 
+### The pick (recommended, not yet confirmed)
+
+Owner, the same day: "rings and a lighter puffier giant, plus rounding a bit in our favor for however
+fast the world orbits. I'd like to get that 4.2 years number down a bit without being too offensive to
+physicists."
+
+| | |
+|---|---|
+| Star | like the sun |
+| This world | 10% nearer to it than Earth is; a year of 312 days; 23% more sunlight |
+| Giant | orbit 23% wider than ours; Jupiter's size; 60 Earth masses (Saturn has 95); open rings |
+| It comes back every | **3.2 Earth years** (3.7 of this world's) |
+| Lit | about 13 months of that, a third of the time |
+| As bright as our full moon or more | about 3 months |
+| At its best | about 4 full moons; about 1.6 when the rings are edge on |
+
+- The two are far enough apart for a calm orbit: it held for 3 million years from all three starting
+  places, with our orbit staying nearly round. The tighter ones below are rougher.
+- A wider gap brings the giant back sooner but dimmer: 20% is 3.6 years, 26% is 2.9, 30% is 2.6.
+- The extra sunlight suits the World board: a hot, dry world near the inner edge. An Earth full of oceans
+  might not survive it; a dry world is thought to stand more. The giant's moon gets about 18% less
+  sunlight than Earth, so it is the mild one, as the board has it.
+- A giant this light and wide is on the edge for its mass, not past it.
+
+### Other ways, looked at first
+
 | | Lit | As bright as our full moon | Best | Comes every |
 |---|---|---|---|---|
 | **A. Tight orbit:** 17% wider, 60 Earth masses | 17 months, 29% of the time | 4 to 5 months | 5 to 7 moons | 4.8 years |
@@ -24,7 +50,7 @@ clouds, and has rings like Saturn's, wide open, that make it 2.5 times as bright
 - "Lit" is the share of the days on which the giant is that bright. Early and late in a season it is up
   for only a part of the night.
 - **A** keeps all the World board has. The giant is lighter than Saturn (95) for its size, which is
-  allowed. Two real planets, Kepler-36 b and c, have orbits only 11% apart. **Recommended.**
+  allowed. Two real planets, Kepler-36 b and c, have orbits only 11% apart.
 - **B** makes daylight a little more golden and the year short; the board leans to very long years. Such a
   star also brightens more slowly, and the board's history needs it to brighten.
 - **C** has this world and the giant take the same year around the star, this one on a longer oval, so
@@ -39,16 +65,16 @@ clouds, and has rings like Saturn's, wide open, that make it 2.5 times as bright
 ## The home world is a moon of the giant
 
 **Decided** (owner, 2026-12-31: "Yes, the giant's moon"). It fits what the World board has: another
-world of the same system, "another planet or possibly a moon", 15 to 25% further out. With the orbit
-17% wider, a trip takes about 7 months and a window comes every 4.8 years, in the giant's bright season.
+world of the same system, "another planet or possibly a moon", 15 to 25% further out. With the pick
+above, a trip takes about 6 months and a window comes every 3.2 years, in the giant's bright season.
 
 - Seen from here in that season it is a bright star beside the giant, about ten times as bright as
   Venus is to us, if it is Earth's size. It goes from one side of the giant to the other and back in
-  days, never more than about 1 to 1.7 degrees off (for a moon that takes 5 to 10 days around).
+  days, never more than about 1 to 1.5 degrees off (for a moon that takes 5 to 10 days around).
 - Out of season it is lost in the giant's light to the eye, and a small telescope still finds it.
 - A moon of Earth's size is rare, and was probably captured. It never has to be explained: the board
   has the home world as background only.
-- Still open: which of A, B and C above.
+- Still open: whether the pick above is right.
 
 ## If it were a moon: kept for another game
 
