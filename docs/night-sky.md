@@ -15,7 +15,9 @@ starting places unless it says otherwise). "Lit" is at least a tenth of our full
 what our half moon gives. The giant is Jupiter's size, throws back 60% of its light from white water
 clouds, and has rings like Saturn's, wide open, that make it 2.5 times as bright.
 
-### The pick (recommended, not yet confirmed)
+### The pick
+
+**Decided** (owner, 2026-12-31: "Lock in 3.2 years").
 
 Owner, the same day: "rings and a lighter puffier giant, plus rounding a bit in our favor for however
 fast the world orbits. I'd like to get that 4.2 years number down a bit without being too offensive to
@@ -39,7 +41,7 @@ physicists."
   sunlight than Earth, so it is the mild one, as the board has it.
 - A giant this light and wide is on the edge for its mass, not past it.
 
-### Other ways, looked at first
+### Other ways, looked at first and not taken
 
 | | Lit | As bright as our full moon | Best | Comes every |
 |---|---|---|---|---|
@@ -74,7 +76,6 @@ above, a trip takes about 6 months and a window comes every 3.2 years, in the gi
 - Out of season it is lost in the giant's light to the eye, and a small telescope still finds it.
 - A moon of Earth's size is rare, and was probably captured. It never has to be explained: the board
   has the home world as background only.
-- Still open: whether the pick above is right.
 
 ## If it were a moon: kept for another game
 
