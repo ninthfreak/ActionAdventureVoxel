@@ -7,7 +7,12 @@ game yet.
 
 - Engines will be a major thing. Equipment with a motor mated to it has a slot for one, like an
   inventory slot, and the engine that is in it is seen on it.
-- "Mount sizes": an engine fits only a mount of its own size. "Four sizes".
+- Engines that are swapped come in four mount sizes: **small, medium, large, huge**. An engine goes only
+  on a mount that takes its size.
+- **Every vehicle can take a medium engine. Only large vehicle chassis can take a large one** as well.
+- Huge is for things bigger than vehicles.
+- **Tiny** engines exist too, but are built into their item. They cannot be swapped and use none of what
+  is written here: no mount, no slot, no engine facts, no power check.
 - Later, probably: a check that the engine is powerful enough.
 
 **Everything else here is a proposal**, names and numbers too. Change what does not suit the editor,
@@ -25,19 +30,20 @@ piece of equipment:
 Then any engine lines up with any equipment of its size, and neither needs to know the other. The
 editor can show the box and the shaft while either is built, and say what sticks out.
 
-There are four. Their names, uses and rooms below are proposals: settle the rooms with the owner, on
-real engines in the editor, **before many are built**, as changing one later means going over every
-engine and mount of that size.
+The uses, ways of moving and rooms below are proposals, but for what is decided above. Settle the rooms
+with the owner, on real engines in the editor, **before many are built**, as changing one later means
+going over every engine and mount of that size.
 
 | Size | Id | For | How it is moved | Room: wide, deep, tall |
 |---|---|---|---|---|
-| Tiny | `tiny` | hand tools, small pumps, fans | one hand | 0.3, 0.4, 0.3 m |
 | Small | `small` | generators, compressors, winches | both hands | 0.6, 0.8, 0.6 m |
-| Medium | `medium` | cars, the pump jack | a cart or a hoist | 1, 1.5, 1.2 m |
-| Large | `large` | engine houses, factories | stays where it is built | 2, 4, 3 m |
+| Medium | `medium` | every vehicle; the pump jack | a cart or a hoist | 1, 1.5, 1.2 m |
+| Large | `large` | large vehicle chassis | a hoist | 1.4, 2.2, 1.5 m |
+| Huge | `huge` | bigger than vehicles: engine houses, factories | stays where it is built | 2, 4, 3 m |
 
-An exact match only: a small engine does not go on a medium mount (an adapter could be a thing in the
-game later).
+**A mount can take more than one size**, one engine at a time: a large chassis takes medium or large. It
+then says for each size where that engine sits, as their shafts come out in different places. Most
+mounts take one size. Nothing fits by being smaller: a small engine does not go on a car.
 
 ## An engine's facts (its .json)
 
@@ -88,13 +94,18 @@ A list, as something may have two:
 
 ```json
 "engine_mounts": [{
-  "name": "Engine", "size": "medium", "on": "", "path": "Engine mount",
-  "place": [0.0, 0.5, 2.6], "way": [0.0, 0.0, -1.0],
+  "name": "Engine",
+  "fits": {
+    "medium": {"on": "", "path": "Engine mount medium", "place": [0.0, 0.5, 2.6], "way": [0.0, 0.0, -1.0]}
+  },
   "needs_kw": 5.0, "needs_rpm": 0,
   "clip": "Pump", "turns": 60.0,
   "comes_with": "single_cylinder"
 }]
 ```
+
+- `fits`: each size it takes, and where that size sits. A large chassis has `"medium"` and `"large"` here;
+  any other vehicle has `"medium"`.
 
 - `name`: what the slot is called on the screen.
 - `path`: an empty node in the .glb, which the game puts the engine under. If it is on a moving
@@ -108,6 +119,8 @@ A list, as something may have two:
   to try all this with.
 
 ## An engine in the hands
+
+Only small ones are carried (proposed).
 
 - An engine keeps **one id for good**, whatever it is renamed: saved maps and inventories hold it.
 - How it is carried follows from its size (the table above), so it needs no setting of its own.
@@ -134,5 +147,6 @@ only those it knows.
 
 1. The mount sizes, as a standard, with the box and the shaft shown in the editor.
 2. One engine and the pump jack with a mount. That is enough for the game to build the slot.
-3. Power from the parts, points, firing order.
-4. Engines carried by hand.
+3. A large vehicle chassis that takes medium and large.
+4. Power from the parts, points, firing order.
+5. Small engines carried by hand.
