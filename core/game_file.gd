@@ -155,6 +155,13 @@ extends RefCounted
 ##      in an older file.
 ##  49  A held item may have "points" ({"muzzle", "exhaust"}, each {"place", "way"}, an exhaust "both" too; ItemPoints):
 ##      where a shot leaves it, and its smoke. Nothing to change in an older file.
+##  50  An object may have "outlets" ([{"kind" (muzzle or exhaust), "on", "place", "way"}]), "meets" (meters) and
+##      "turns_at" (degrees a second; ItemPoints), and its spots "hands" ({"on", "R", "L", "thumbs"}; ObjectShape).
+##      Nothing to change in an older file.
+##  51  An outlet may be a "hose": where a hose goes on (AirHose). An object's clip may have "runs" (true: the
+##      game keeps it going; Running). In an older file the starter door gets its skins that are not wood, and the starter
+##      pump jack's clip "Pump" runs.
+##  52  Nothing new to hold. In an older file the starter chair and windows get the door's skins that are not wood.
 ##
 ## The game's name is its file's name ("Action Adventure.chargame" is Action Adventure): one way to name it.
 
@@ -162,7 +169,7 @@ extends RefCounted
 const FORMAT := "chargame"
 ## Before version 31 the file was its JSON alone, under this format name, from when the characters were voxels.
 const OLD_FORMAT := "voxel_wardrobe"
-const VERSION := 49                 ## 49: muzzle and exhaust points; 48: items aimed in one hand; 47: lights, placed items; 46: the table's materials; 45: which end goes over the shoulder; 44: haunted portraits' eyes; 43: portraits in three shapes; 42: portraits; 41: crudely painted sign icons; 40: static sign (39: sweep icons; 38: sweep board; 37: object clips; 36: spots; 35: moving pieces; ...)
+const VERSION := 52                 ## 52: the chair and windows' skins; 51: hose ends, clips that run by themselves; 50: objects' muzzles, hands at spots; 49: muzzle and exhaust points; 48: items aimed in one hand; 47: lights, placed items; 46: the table's materials; 45: which end goes over the shoulder; 44: haunted portraits' eyes; 43: portraits in three shapes; 42: portraits; 41: crudely painted sign icons; 40: static sign (39: sweep icons; 38: sweep board; 37: object clips; 36: spots; 35: moving pieces; ...)
 const EXTENSION := "chargame"
 ## The file within a .chargame that holds the game file's JSON; and the folder that holds its clips.
 const GAME_JSON := "game.json"
@@ -1508,6 +1515,16 @@ static func from_json(data: Dictionary) -> GameFile:
 
 	if version < 47:
 		w._add_starter_lights()
+	if version < 51:                                     # the starter door's skins, and the pump jack runs
+		if w.items.has("door"):
+			ObjectShape.add_skins(w.item("door"))
+		if w.items.has("pump_jack"):
+			for clip in w.item("pump_jack").clips:
+				clip["runs"] = String(clip["name"]) == "Pump" and bool(clip["loop"])
+	if version < 52:
+		for id in ["chair", "window", "window_four_pane"]:
+			if w.items.has(id):
+				ObjectShape.add_skins(w.item(id))
 
 	w.left_out = bad + _drop_unread(w)
 	if not bad.is_empty():

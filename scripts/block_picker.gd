@@ -5,13 +5,18 @@ extends PopupPanel
 ## closes it. Build mode and the God tools all choose with it.
 
 signal chosen(block: Vector2i)
-## Only with the page of objects (add_objects): a click chooses one and closes the picker.
-signal object_chosen(object: String)
+## Only with the page of objects (add_objects). A click on an object chooses it, and the picker stays
+## open for its color; a click on a color, or on an object that has only one, chooses and closes it.
+signal object_chosen(object: String, palette: String)
 
 const SHAPE_TILE := Vector2(88.0, 84.0)
 const MATERIAL_TILE := Vector2(98.0, 104.0)
 const PICTURE := 44
 const OBJECT_COLUMNS := 9
+const OBJECTS_HIGH := 340.0
+const COLOR := Vector2(180.0, 36.0)                  ## a color: a square of it beside its name
+const COLOR_COLUMNS := 5
+const COLOR_ROWS := 2                                ## the door has the most: nine
 const HELP := "Click a shape and a material. Click outside to close."
 const SHAPE_COLUMNS := 3
 const MATERIAL_COLUMNS := 7
@@ -29,6 +34,10 @@ var _rows := VBoxContainer.new()
 var _blocks_page := HBoxContainer.new()
 var _objects := {}                                   ## name -> Button
 var _tabs: TabBar
+var _object := ""                                    ## chosen now
+var _palettes := {}                                  ## object -> the palette last chosen for it
+var _color_title: Label
+var _colors: GridContainer
 
 func _init() -> void:
 	theme_type_variation = "BlocksPanel"
@@ -78,22 +87,69 @@ func add_objects() -> void:
 	var title := Label.new()
 	title.text = "Object" if ObjectRegistry.names() else "No objects yet: they come from the editor's Export blocks and objects"
 	var grid := _add_side(page, title, OBJECT_COLUMNS)
-	(grid.get_parent() as Control).custom_minimum_size.x = (MATERIAL_TILE.x + 4.0) * OBJECT_COLUMNS
+	(grid.get_parent() as Control).custom_minimum_size = Vector2((MATERIAL_TILE.x + 4.0) * OBJECT_COLUMNS, OBJECTS_HIGH)
+	_color_title = Label.new()
+	_color_title.theme_type_variation = "GroupTitle"
+	title.get_parent().add_child(_color_title)
+	_colors = GridContainer.new()
+	_colors.columns = COLOR_COLUMNS
+	_colors.custom_minimum_size.y = (COLOR.y + 4.0) * COLOR_ROWS
+	title.get_parent().add_child(_colors)
 	for object in ObjectRegistry.names():
 		_objects[object] = _add_tile(grid, MATERIAL_TILE, ObjectRegistry.label(object), ObjectRegistry.get_icon(object),
 			func() -> void:
-				object_chosen.emit(object)
-				hide())
+				show_object(object, _palettes.get(object, ""))
+				object_chosen.emit(object, _palettes[object])
+				if ObjectRegistry.palettes_of(object).size() < 2:
+					hide())
+	_show_colors()
 	_tabs.tab_changed.connect(func(tab: int) -> void:
 		_blocks_page.visible = tab == 0
 		page.visible = tab == 1
-		_help.text = HELP if tab == 0 else "Click an object. Click outside to close.")
+		_help.text = HELP if tab == 0 else "Click an object, then its color. Click outside to close.")
 
-## The page to open at, and the object that is chosen now ("": a block is).
-func show_object(object: String) -> void:
+## The page to open at, and the object that is chosen now ("": a block is) with its palette ("": its usual one).
+func show_object(object: String, palette := "") -> void:
 	_tabs.current_tab = 1 if object else 0
+	_object = object
+	if object:
+		_palettes[object] = palette if palette else ObjectRegistry.usual_palette(object)
 	for each: String in _objects:
 		_objects[each].set_pressed_no_signal(each == object)
+		_objects[each].icon = ObjectRegistry.get_icon(each, _palettes.get(each, ""))
+	_show_colors()
+
+func _show_colors() -> void:
+	for old in _colors.get_children():
+		_colors.remove_child(old)
+		old.queue_free()
+	var here := ObjectRegistry.palettes_of(_object)
+	_color_title.text = "Color: choose an object first" if not _object else \
+		"Color" if here.size() > 1 else "Color: the %s has only one" % ObjectRegistry.label(_object).to_lower()
+	if here.size() < 2:
+		return
+	for palette in here:
+		var button := Button.new()
+		button.theme_type_variation = "BlockButton"
+		button.toggle_mode = true
+		button.button_pressed = palette == _palettes[_object]
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = COLOR
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.icon = _square_of(ObjectRegistry.color_of(_object, palette))
+		button.text = " " + palette.capitalize()
+		button.pressed.connect(func() -> void:
+			_palettes[_object] = palette
+			object_chosen.emit(_object, palette)
+			hide())
+		_colors.add_child(button)
+
+## With a light rim: a dark color shows on the dark panel too.
+func _square_of(color: Color) -> Texture2D:
+	var image := Image.create_empty(24, 24, false, Image.FORMAT_RGB8)
+	image.fill(Color(0.75, 0.77, 0.8))
+	image.fill_rect(Rect2i(2, 2, 20, 20), color)
+	return ImageTexture.create_from_image(image)
 
 ## Which halves count now; one that does not is grayed out, and its title says so.
 func set_used(shape: bool, material: bool) -> void:

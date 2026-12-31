@@ -53,6 +53,8 @@ var aiming := false
 ## item in both hands when it sits (HeldItemShape.SEATED_HOLDS). Not kept with a character either.
 var stance: String = HeldItemShape.STANDING
 var seated_hold: String = HeldItemShape.LAP
+## Its hands are on an object's grips (GameCharacter.lay_hands): both closed, and what they held is put out of sight.
+var gripping := false
 ## Carried items, hanging at a spot on the body: Array of {"item": id, "palette": name, "spot": "hip_L", "hip_R" or
 ## "back"} (HeldItemShape.SPOTS). Held items, hung by their hang point; drawn with them.
 var carried: Array = []

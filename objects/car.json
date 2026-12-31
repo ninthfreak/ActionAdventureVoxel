@@ -190,6 +190,7 @@
 			"name": "Drive",
 			"length": 1.0,
 			"loop": true,
+			"runs": false,
 			"pieces": [
 				"Front right wheel",
 				"Front left wheel",
@@ -201,6 +202,7 @@
 			"name": "Turn left",
 			"length": 2.0,
 			"loop": false,
+			"runs": false,
 			"pieces": [
 				"Front right steering",
 				"Front left steering"

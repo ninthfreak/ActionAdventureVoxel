@@ -42,6 +42,86 @@
 				"color": "blue 5",
 				"value": "#8fd3ff"
 			}
+		},
+		"steel": {
+			"frame": {
+				"color": "cool gray 2",
+				"value": "#7f708a"
+			},
+			"glass": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			}
+		},
+		"plastic black": {
+			"frame": {
+				"color": "sage 1",
+				"value": "#313638"
+			},
+			"glass": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			}
+		},
+		"plastic violet": {
+			"frame": {
+				"color": "purple 3",
+				"value": "#905ea9"
+			},
+			"glass": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			}
+		},
+		"plastic rust brown": {
+			"frame": {
+				"color": "brown 2",
+				"value": "#9e4539"
+			},
+			"glass": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			}
+		},
+		"plastic orange": {
+			"frame": {
+				"color": "brown 3",
+				"value": "#cd683d"
+			},
+			"glass": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			}
+		},
+		"plastic magenta": {
+			"frame": {
+				"color": "pink 1",
+				"value": "#831c5d"
+			},
+			"glass": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			}
+		},
+		"plastic green": {
+			"frame": {
+				"color": "green 1",
+				"value": "#165a4c"
+			},
+			"glass": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			}
+		},
+		"plastic pale blue": {
+			"frame": {
+				"color": "blue 4",
+				"value": "#4d9be6"
+			},
+			"glass": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			}
 		}
 	},
 	"pieces": [],

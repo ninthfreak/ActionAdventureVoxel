@@ -1082,8 +1082,9 @@ static func _hold_terms(ctx: Dictionary, q: PackedFloat64Array) -> PackedFloat64
 	var tw := _shoulder_twist(ctx, s, q)
 	var miss := Vec64.sub(held[0], ctx["goal"])
 	var ahead := Vec64.sub(Vec64.apply(held[1], _column(hand_frame(s), 2)), ctx["way"])
-	var r := PackedFloat64Array([20.0 * miss[0], 20.0 * miss[1], 20.0 * miss[2], 10.0 * ahead[0], 10.0 * ahead[1],
-		10.0 * ahead[2],
+	var turned := float(ctx.get("turn", 10.0))
+	var r := PackedFloat64Array([20.0 * miss[0], 20.0 * miss[1], 20.0 * miss[2], turned * ahead[0], turned * ahead[1],
+		turned * ahead[2],
 		0.6 * maxf(0.0, float(ctx["elbow"]) - q[3]), 0.6 * maxf(0.0, q[3] - 140.0),
 		0.6 * maxf(0.0, absf(tw) - SHOULDER_TWIST), 0.6 * maxf(0.0, absf(q[4]) - FOREARM_TWIST),
 		0.6 * maxf(0.0, absf(q[5]) - WRIST_PALM), 0.6 * maxf(0.0, absf(q[6]) - WRIST_BEND),
@@ -2202,6 +2203,114 @@ static func ring_order(points: Array) -> Array:
 	if n[0] < 0.0:
 		order.reverse()
 	return order
+
+
+# --------------------------------------------------------------------------------- hands on an object's grips ---
+
+## A person at an object's spot with their hands on it (a gunner: MountedGun; SPEC.md section 7.10, "Hands"). The object
+## says where each palm goes and which way the thumbs point, for each of a few places the gun is tilted to; the arms are
+## found for each, one after the other from the first, each starting from the one before it, so that Godot can blend from
+## one to the next. Who stands takes a step nearer where an arm is too short. As lowpoly/held.py gripped.
+const GRIP_REACH := 0.95         ## a shoulder is at most this share of the arm's full length from its grip
+const GRIP_ELBOW := 15.0         ## degrees the elbow is bent at least
+const GRIP_CLEAR := 0.5          ## units the arm keeps from the torso
+const GRIP_TURN := 2.0           ## what a fist not quite along its handle costs: a wrist gives before the feet do
+const GRIP_LOOK := 0.6           ## the head goes up and down this share of the way the object points
+const GRIP_NEAR := 0.1           ## units a palm may be from its grip; while it is more, who stands steps
+const GRIP_STEP := 0.5           ## this much nearer (units)
+const GRIP_STEPS := 8            ## and at most this many times
+const GRIP_SEEDS := [[30.0, 15.0, 0.0, 90.0, 0.0, 0.0, 0.0], [50.0, 25.0, 30.0, 60.0, 0.0, 0.0, 0.0],
+	[70.0, 20.0, -30.0, 40.0, 0.0, 0.0, 0.0]]
+
+
+## How far ahead (units, toward -y) a standing figure steps so that a shoulder is within reach of its grip.
+static func grip_step(figure: LowpolyFigure, side: String, goal: PackedFloat64Array) -> float:
+	var sh: PackedFloat64Array = figure.parts["upper_arm_" + side]["pivot64"]
+	var el: PackedFloat64Array = figure.parts["forearm_" + side]["pivot64"]
+	var full := GRIP_REACH * (Vec64.norm(Vec64.sub(el, sh)) + Vec64.norm(Vec64.sub(palm(figure, side), el)))
+	var d := Vec64.sub(goal, sh)
+	return maxf(0.0, -d[1] - sqrt(maxf(0.0, full * full - d[0] * d[0] - d[2] * d[2])))
+
+
+## places: for each place of the object, the first the one to start from, {"R": [where the palm goes, the thumb's way],
+## "L": the same (Vec64), "up": degrees it points up}, as the figure standing at the spot sees them, in its own units;
+## chest: [A, t] of its chest in the pose it sits in ([]: standing); steps: whether it may step nearer. For each place
+##   "pose": {part: Vector3}: both arms, the chest (standing: held still) and the head;
+##   "step": how far ahead it has stepped (units);
+##   "miss": how far (units) the worse palm is from its grip.
+## Kept, as the other holds are.
+static func gripped(figure: LowpolyFigure, places: Array, chest: Array = [], steps: bool = true) -> Array:
+	var key := _grip_key(figure, places, chest)
+	var kept := _kept(_reach_cache, key)
+	if kept.is_empty():
+		kept = {"all": _gripped(figure, places, chest, steps)}
+		_keep(_reach_cache, key, kept)
+	return kept["all"]
+
+
+static func is_gripped(figure: LowpolyFigure, places: Array, chest: Array = []) -> bool:
+	return _has(_reach_cache, _grip_key(figure, places, chest))
+
+
+static func _grip_key(figure: LowpolyFigure, places: Array, chest: Array) -> String:
+	return "grips|%s|%s|%s|%s|%s" % [figure.body_id, palm(figure, "L"), palm(figure, "R"), places, chest]
+
+
+static func _gripped(figure: LowpolyFigure, places: Array, chest: Array, steps: bool) -> Array:
+	var a: PackedFloat64Array = Vec64.transpose(chest[0]) if not chest.is_empty() else Vec64.identity()
+	var t: PackedFloat64Array = chest[1] if not chest.is_empty() else Vec64.v(0.0, 0.0, 0.0)
+	var ahead := Vec64.apply(a, Vec64.v(0.0, -1.0, 0.0))
+	var palms := {"L": palm(figure, "L"), "R": palm(figure, "R")}
+	var ctx := {}
+	for s: String in ["R", "L"]:
+		ctx[s] = {"figure": figure, "side": s, "flip": 1.0 if s == "R" else -1.0, "palms": palms, "boxes": figure.torso,
+			"elbow": GRIP_ELBOW, "clear": GRIP_CLEAR, "turn": GRIP_TURN}
+	var out: Array = []
+	var before := {}
+	var last := {}
+	for place: Dictionary in places:
+		var goals := {}
+		var step := 0.0
+		for s: String in ["R", "L"]:
+			goals[s] = Vec64.apply(a, Vec64.sub(place[s][0], t))
+			ctx[s]["way"] = Vec64.apply(a, place[s][1])
+			if steps:
+				step = maxf(step, grip_step(figure, s, goals[s]))
+		var found := {}
+		var miss := 0.0
+		for _i in GRIP_STEPS + 1:
+			miss = 0.0
+			var same: bool = not last.is_empty() and place["R"] == last["R"] and place["L"] == last["L"]
+			for s: String in ["R", "L"]:
+				ctx[s]["goal"] = Vec64.sub(goals[s], Vec64.mul(ahead, step))
+				found[s] = before[s] if same else _grip_arm(ctx[s], before.get(s, PackedFloat64Array()))
+				miss = maxf(miss, Vec64.norm(Vec64.sub(_aim_hand(ctx[s], s, _aim_arm(ctx[s], s, found[s]))[0], ctx[s]["goal"])))
+			if miss <= GRIP_NEAR or not steps:
+				break
+			step += GRIP_STEP
+		before = found
+		last = place
+		var pose := {"head": Vector3(GRIP_LOOK * float(place["up"]), 0.0, 0.0)}
+		if chest.is_empty():
+			pose["chest"] = Vector3.ZERO
+		for s: String in ["R", "L"]:
+			pose.merge(_arm_pose(ctx[s], s, found[s]))
+		out.append({"pose": pose, "step": step, "miss": miss})
+	return out
+
+
+## The arm for one grip: from the place before, or with none the best of the starts.
+static func _grip_arm(ctx: Dictionary, before: PackedFloat64Array) -> PackedFloat64Array:
+	if not before.is_empty():
+		return _least(_hold_terms, ctx, before)[1]
+	var cost := INF
+	var q := PackedFloat64Array()
+	for start: Array in GRIP_SEEDS:
+		var found := _least(_hold_terms, ctx, PackedFloat64Array(start))
+		if float(found[0]) < cost - 1e-9:
+			cost = float(found[0])
+			q = found[1]
+	return q
 
 
 # ------------------------------------------------------------------------------------------ carried items ---

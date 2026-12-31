@@ -38,6 +38,8 @@ func _run() -> void:
 	await _check_claude()
 	await _check_cut(main)
 	await _check_lamps(main)
+	await _check_palettes(main)
+	await _check_runs(main)
 	await _check_inventory(main)
 	print("objects: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
 	quit(mini(_failed, 1))
@@ -206,6 +208,112 @@ func _check_lamps(main: Node) -> void:
 		answer = await _edit([wrong])
 		_expect(not answer["ok"] and _world.objects.size() == 1, "not so: %s" % answer["text"].left(120))
 
+## The color a role of the object that stands there is drawn in.
+func _drawn(objects: PlacedObjects, at: Vector3i, role: String) -> Color:
+	for mesh: MeshInstance3D in objects._nodes[at][2].find_children("*", "MeshInstance3D", true, false):
+		for k in mesh.mesh.get_surface_count():
+			var look := mesh.get_active_material(k) as BaseMaterial3D
+			if ObjectPalette.role_of(look) == role or ObjectPalette.role_of(mesh.mesh.surface_get_material(k)) == role:
+				return look.albedo_color
+	return Color.TRANSPARENT
+
+func _color(object: String, palette: String, role: String) -> Color:
+	return Color(ObjectRegistry.facts(object)["palettes"][palette][role]["value"])
+
+func _check_palettes(main: Node) -> void:
+	const FILE := "user://palette_test.vxmap"
+	var objects: PlacedObjects = main.get_node("Objects")
+	var here := ObjectRegistry.palettes_of("door")
+	_expect("steel" in here and "plastic orange" in here and not "oak" in here and not "walnut" in here, "a door's skins, without the woods there are not (%s)" % ", ".join(here))
+	_world.new_map(24)
+	main.get_node("ModeManager").set_mode(1)
+	_player.global_position = Vector3(20, 1, 20)
+	_editor.object_turn = 0
+	_editor.select_object("door", "plastic orange")
+	await _click(Vector3(0, 3, 5), Vector3(0, 0, 0))
+	var at: Vector3i = _world.objects.keys()[0]
+	_expect(_world.objects[at].get("palette") == "plastic orange", "put down in Build mode in the skin that was chosen (%s)" % _world.objects)
+	_expect(_drawn(objects, at, "door").is_equal_approx(_color("door", "plastic orange", "door")), "and drawn in it")
+	(_player.get_node("FPSCamera") as Camera3D).look_at_from_position(Vector3(at) + Vector3(0, 1, 4), Vector3(at) + Vector3(0, 1, 0))
+	_editor.select_object("telephone")
+	await _ticks(2)
+	_editor._try_open_copy()
+	_editor._apply_copy()
+	_editor._copy_open = false
+	_editor._copy_layer.visible = false
+	main.get_node("ModeManager").set_frozen(false)
+	_expect(_editor.selected_object == "door" and _editor.selected_palette == "plastic orange", "Tab held on it copies the skin too")
+	await _check_picker(main)
+	_world.edit("no skin named", {}, {Vector3i(5, 0, 5): {"id": "door", "turn": 0}})
+	_expect(_drawn(objects, Vector3i(5, 0, 5), "door").is_equal_approx(_color("door", "steel", "door")), "with none named a door is steel, not oak")
+	_world.save_map(FILE)
+	var before: Dictionary = _world.objects.duplicate(true)
+	_world.new_map(24)
+	_world.load_map(FILE)
+	_expect(_world.objects == before, "saved with the map")
+	DirAccess.remove_absolute(FILE)
+	_world.new_map(24)
+	var said := await _link.answer_to("list_blocks", {})
+	_expect("plastic magenta" in said["text"] and not "walnut" in said["text"], "Claude is told the skins")
+	var answer := await _edit([{"do": "object", "object": "door", "at": [0, 0, 0], "palette": "steel"}])
+	_expect(answer["ok"] and _world.objects[Vector3i.ZERO]["palette"] == "steel", "it names one")
+	answer = await _edit([{"do": "copy", "from": [0, 0, 0], "to": [0, 1, 0], "to_corner": [4, 0, 4], "turn": 1}])
+	_expect(answer["ok"] and _world.objects[Vector3i(4, 0, 4)].get("palette") == "steel", "a copy has it")
+	answer = await _edit([{"do": "object", "object": "door", "at": [8, 0, 0], "palette": "oak"}])
+	_expect(not answer["ok"] and "plastic green" in answer["text"], "not so: %s" % answer["text"].left(120))
+	said = await _link.answer_to("read_blocks", {"from": [0.0, 0.0, 0.0], "to": [1.0, 2.0, 1.0]})
+	_expect("palette steel" in said["text"], "and it reads it")
+	_world.edit("another skin", {}, {Vector3i.ZERO: {"id": "door", "turn": 0, "palette": "white"}})
+	_expect(_drawn(objects, Vector3i.ZERO, "door").is_equal_approx(_color("door", "white", "door")), "another skin is drawn")
+	_world.history.undo()
+	_expect(_drawn(objects, Vector3i.ZERO, "door").is_equal_approx(_color("door", "steel", "door")), "and undone, the one before")
+
+## The picker by mouse: an object, then its color.
+func _check_picker(main: Node) -> void:
+	root.size = Vector2i(1152, 648)
+	var selector: Node = main.get_node("BlockSelectorUI")
+	var picker: BlockPicker = selector._picker
+	_editor.select_object("telephone")
+	selector._open()
+	await _ticks(3)
+	_expect(Rect2(Vector2.ZERO, root.get_visible_rect().size).encloses(Rect2(picker.position, picker.size)), "the picker fits the screen (%s)" % picker.size)
+	await _click_on(picker, picker._objects["door"])
+	var names := picker._colors.get_children().map(func(one: Button) -> String: return one.text.strip_edges())
+	_expect(picker.visible and names.size() == ObjectRegistry.palettes_of("door").size() and "Steel" in names, "a door clicked, its colors are there to choose (%s)" % ", ".join(names))
+	_expect(_editor.selected_object == "door" and _editor.selected_palette == "steel", "and it is chosen already, in one (%s)" % _editor.selected_palette)
+	await _click_on(picker, picker._colors.get_child(names.find("Plastic Violet")))
+	_expect(not picker.visible and _editor.selected_palette == "plastic violet", "a click on violet chooses it and closes the picker")
+	selector._open()
+	await _ticks(3)
+	_expect((picker._colors.get_child(names.find("Plastic Violet")) as Button).button_pressed, "opened again, it is the one marked")
+	await _click_on(picker, picker._objects["torch"])
+	_expect(not picker.visible and _editor.selected_object == "torch", "a torch, which has only one, closes it at once")
+
+func _click_on(window: Window, button: Control) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = down
+		event.position = Vector2(window.position) + button.get_global_rect().get_center()
+		event.global_position = event.position
+		Input.parse_input_event(event)
+		await _ticks(2)
+
+func _check_runs(main: Node) -> void:
+	var objects: PlacedObjects = main.get_node("Objects")
+	_world.new_map(24)
+	_world.edit("jacks", {}, {Vector3i(0, 0, 0): {"id": "pump-jack", "turn": 0}, Vector3i(6, 0, 0): {"id": "pump-jack", "turn": 0}, Vector3i(-4, 0, 0): {"id": "door", "turn": 0}})
+	var parts: Array = objects._nodes[Vector3i.ZERO][2].find_children("*", "Node3D", true, false)
+	var was: Array = parts.map(func(part: Node3D) -> Transform3D: return part.global_transform)
+	var player := func(at: Vector3i) -> AnimationPlayer: return objects._nodes[at][2].find_children("*", "AnimationPlayer", true, false)[0]
+	await _ticks(60)
+	var moved := range(parts.size()).filter(func(i: int) -> bool: return not parts[i].global_transform.is_equal_approx(was[i])).size()
+	_expect(moved > 0 and player.call(Vector3i.ZERO).is_playing(), "the pump jack runs (%d parts moved in a second)" % moved)
+	_expect(absf(player.call(Vector3i.ZERO).current_animation_position - player.call(Vector3i(6, 0, 0)).current_animation_position) > 0.1, "two are not in step")
+	_expect(not player.call(Vector3i(-4, 0, 0)).is_playing(), "a door does not run")
+	await _ticks(400)
+	_expect(player.call(Vector3i.ZERO).is_playing(), "round and round")
+
 func _check_inventory(main: Node) -> void:
 	var inventory: Inventory = main.get_node("Inventory")
 	var who: GameCharacter = _player._character
@@ -216,9 +324,9 @@ func _check_inventory(main: Node) -> void:
 	_player._put_feet(Vector3(0, 0.05, 0))
 	_player.velocity = Vector3.ZERO
 	await _ticks(20)
-	_expect(who.carried_at(Inventory.SPOT) == "mantle_torch" and who.held_in("R") == "" and who.rig.lights().is_empty(), "the flashlight is at the hip, out")
+	_expect(who.carried_at(Inventory.DRAW_FROM) == "mantle_torch" and who.held_in("R") == "" and who.rig.lights().is_empty(), "the flashlight is at the hip, out")
 	await _press_use()
-	_expect(who.held_in("R") == "mantle_torch" and who.carried_at(Inventory.SPOT) == "" and who.rig.lights().size() == 1, "F takes it in hand, lit")
+	_expect(who.held_in("R") == "mantle_torch" and who.carried_at(Inventory.DRAW_FROM) == "" and who.rig.lights().size() == 1, "F takes it in hand, lit")
 	var worst := 0.0
 	Input.action_press("move_right")
 	Input.action_press("run")
@@ -235,7 +343,7 @@ func _check_inventory(main: Node) -> void:
 	_expect(inventory._eye_light == null or inventory._eye_light.is_queued_for_deletion(), "in God mode there is none")
 	main.get_node("ModeManager").set_mode(0)
 	await _press_use()
-	_expect(who.held_in("R") == "" and who.carried_at(Inventory.SPOT) == "mantle_torch" and inventory.held == "", "F puts it away")
+	_expect(who.held_in("R") == "" and who.carried_at(Inventory.DRAW_FROM) == "mantle_torch" and inventory.at("R") == "", "F puts it away")
 
 func _press_use() -> void:
 	for down in [true, false]:

@@ -10,11 +10,19 @@ extends RefCounted
 ##
 ## They are dragged by hand on the Grip page. In the game each is a Marker3D on the item (LowpolyRig.points_of), and
 ## GameCharacter.points_of gives them. The flash and the smoke are the game's.
+##
+## An object has any number of them, its outlets (GarmentItem.outlets; SPEC.md section 7.10, "Muzzles"), in the order they
+## fire: each {"kind", "on" (the piece it moves with, "" the body), "place" [x, y, z] in the figure's units, "way"}. The
+## muzzles of a gun with more than one barrel lean in by themselves to meet GarmentItem.meets meters ahead (0: they go
+## straight on). A "hose" is where a hose goes on, for the air a gun fires by. They are dragged on the Objects tab's Gun page; in the .glb each is an empty node facing out (its
+## -z), named by outlet_names, and MountedGun gives them to the game.
 
 const MUZZLE := "muzzle"
 const EXHAUST := "exhaust"
+const HOSE := "hose"                   ## an object's only: where a hose goes on (AirHose)
 const KINDS: Array[String] = [MUZZLE, EXHAUST]
-const LABELS: Array[String] = ["Muzzle", "Exhaust"]
+const OUTLET_KINDS: Array[String] = [MUZZLE, EXHAUST, HOSE]
+const OUTLET_LABELS: Array[String] = ["Muzzle", "Exhaust", "Hose"]
 const WAYS: Array[String] = ["+x", "-x", "+y", "-y", "+z", "-z"]
 
 
@@ -88,3 +96,54 @@ static func start(it: GarmentItem, kind: String) -> Dictionary:
 			hi = hi.max(c)
 	var at := 0.5 * (lo + hi)
 	return {"place": [snappedf(at.x, 0.05), snappedf(at.y, 0.05), snappedf(at.z, 0.05)], "way": ("+" if s > 0.0 else "-") + "xyz"[k]}
+
+
+# --------------------------------------------------------------------------------------- an object's outlets ---
+
+const MOST_MEETS := 1000.0            ## meters
+
+
+## An outlet as the file keeps it, whatever was read.
+static func clean_outlet(raw: Dictionary) -> Dictionary:
+	var kind := String(raw.get("kind", MUZZLE))
+	var way: Variant = raw.get("way")
+	return {"kind": kind if kind in OUTLET_KINDS else MUZZLE, "on": String(raw.get("on", "")),
+		"place": HeldItemShape._numbers(raw.get("place"), [0.0, 0.0, 0.0]),
+		"way": String(way) if way is String and String(way) in WAYS else "-y"}
+
+
+## Each outlet's node's name, in their order: "Muzzle", "Muzzle 2", "Exhaust" ..., none of them a piece's or a spot's.
+static func outlet_names(it: GarmentItem) -> Array[String]:
+	var out: Array[String] = []
+	for outlet in it.outlets:
+		var base := OUTLET_LABELS[OUTLET_KINDS.find(String(outlet["kind"]))]
+		var name := base
+		var n := 2
+		while out.has(name) or ObjectShape.piece_index(it, name) >= 0 or ObjectShape.spot_index(it, name) >= 0:
+			name = "%s %d" % [base, n]
+			n += 1
+		out.append(name)
+	return out
+
+
+## Which way an outlet goes out, in the figure's units, its pieces at rest: along its axis; and a muzzle, of more than one
+## that go the same way, toward the point `meets` meters ahead of the middle of them.
+static func outlet_way(it: GarmentItem, i: int) -> Vector3:
+	var outlet: Dictionary = it.outlets[i]
+	var ahead := way_of(outlet)
+	if String(outlet["kind"]) != MUZZLE or it.meets <= 0.0:
+		return ahead
+	var middle := Vector3.ZERO
+	var count := 0
+	for other in it.outlets:
+		if String(other["kind"]) == MUZZLE and String(other["way"]) == String(outlet["way"]):
+			middle += place_of(other)
+			count += 1
+	return (middle / count + ahead * it.meets / FigureAxes.UNIT - place_of(outlet)).normalized()
+
+
+## A new outlet: half way up the object's front, on its body.
+static func new_outlet(it: GarmentItem, kind: String) -> Dictionary:
+	var room := ObjectShape.space(it)
+	return clean_outlet({"kind": kind, "place": [0.0, (room[0] as Vector3).y, 0.5 * (room[1] as Vector3).z],
+		"way": "+z" if kind == EXHAUST else "-y"})

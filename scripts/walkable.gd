@@ -31,6 +31,9 @@ func _process(delta: float) -> void:
 	_wait -= delta
 	if _busy or not _changed or _wait > 0.0:
 		return
+	if _world.strip:                                  # kilometers of it, and nobody there
+		_changed = false
+		return
 	_busy = true
 	_changed = false
 	var chunks: Array = _world.solid_blocks()

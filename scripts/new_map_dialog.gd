@@ -16,7 +16,9 @@ const FEATURES := [
 	["mine", "Mine", "timbered tunnels, lit near the entrance"],
 	["caves", "Caves", "winding, with a pool, and dark"],
 	["street", "City street", "a factory city's, on red dirt: always alone"],
+	["strip", "Driving strip", "13 km of road with a car, past three cities: always alone"],
 ]
+const ALONE: Array[String] = ["street", "strip"]
 const SIZES := [["Small", 96], ["Medium", 160], ["Large", 256]]
 
 var _checks := {}                                    ## feature -> CheckBox
@@ -75,12 +77,16 @@ func _new_seed() -> void:
 	_seed.value = randi() % 1000000
 
 func _update() -> void:
-	var street: bool = _checks["street"].button_pressed
+	var alone := ""
+	for feature in ALONE:
+		if not alone and _checks[feature].button_pressed:
+			alone = feature
 	for feature: String in _checks:
-		_checks[feature].disabled = street and feature != "street"
-	_checks["boulders"].disabled = street or not _checks["hills"].button_pressed
+		_checks[feature].disabled = alone and feature != alone
+	_size.disabled = alone == "strip"                # it has its own
+	_checks["boulders"].disabled = alone or not _checks["hills"].button_pressed
 	var flat: bool = not _checks.values().any(func(check: CheckBox) -> bool: return check.button_pressed and not check.disabled)
-	_seed.editable = not flat and not street         # those are the same with any
+	_seed.editable = not flat and not alone         # those are the same with any
 	_another.disabled = not _seed.editable
 
 func _label(under: Control, text: String) -> void:

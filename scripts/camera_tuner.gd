@@ -26,6 +26,7 @@ var _rotate_slider: HSlider
 var _size_slider: HSlider
 var _dist_slider: HSlider
 var _sun_slider: HSlider
+var _giant: CheckBox
 var _pitch_label: Label
 var _rotate_label: Label
 var _size_label: Label
@@ -85,6 +86,10 @@ func _build_ui() -> void:
 	_sun_label = Label.new()
 	_sun_slider = _add_slider(vbox, _sun_label, 10.0, Sun.SET, 1.0)
 	_sun_slider.value_changed.connect(_on_sun_changed)
+	_giant = CheckBox.new()
+	_giant.focus_mode = Control.FOCUS_NONE           # Space jumps
+	_giant.toggled.connect(_on_giant_toggled)
+	vbox.add_child(_giant)
 
 	sep = HSeparator.new()
 	sep.add_theme_constant_override("separation", 8)
@@ -164,6 +169,7 @@ func _sync_from_rig() -> void:
 	var sun := _get_sun()
 	if sun:
 		_sun_slider.set_value_no_signal(sun.angle)
+		_giant.set_pressed_no_signal(sun.giant)
 	else:
 		_sun_slider.set_value_no_signal(60.0)
 	_update_labels()
@@ -198,6 +204,8 @@ func _update_labels() -> void:
 	else:
 		tod = "Dusk"
 	_sun_label.text = "Sun: set (Night)" if angle >= Sun.SET else "Sun: %.0f° (%s)" % [angle, tod]
+	_giant.disabled = angle < Sun.SET
+	_giant.text = "Gas giant is up (only at night)" if _giant.disabled else "Gas giant is up"
 
 func _on_pitch_changed(value: float) -> void:
 	var rig := _get_rig()
@@ -228,3 +236,8 @@ func _on_sun_changed(value: float) -> void:
 	if sun:
 		sun.angle = value
 	_update_labels()
+
+func _on_giant_toggled(on: bool) -> void:
+	var sun := _get_sun()
+	if sun:
+		sun.giant = on

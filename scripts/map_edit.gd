@@ -209,6 +209,8 @@ func _do_copy(step: Dictionary) -> void:
 		set_block_no_rebuild(at.x, at.y, at.z, Vector2i(put.x, put.y), put.z)
 	for at: Vector3i in also:
 		var object := {"id": also[at]["id"], "turn": (also[at]["turn"] + turns) % 4}
+		if also[at].has("palette"):
+			object["palette"] = also[at]["palette"]
 		var far := at + ObjectRegistry.size_of(also[at]["id"], also[at]["turn"]) - Vector3i.ONE
 		_stand(_placed(at - box.position).min(_placed(far - box.position)), object)
 	_place_at(Vector3i.ONE, Vector3i.ZERO, 0)
@@ -328,6 +330,9 @@ func _do_object(step: Dictionary) -> void:
 		error = "needs an object there is: %s" % (", ".join(ObjectRegistry.names()) if ObjectRegistry.names() else "there are none yet")
 	if not error and turn < 0:
 		error = "faces north, west, south or east, not %s" % step.get("faces")
+	var palette := str(step.get("palette", ""))
+	if not error and palette and not palette in ObjectRegistry.palettes_of(id):
+		error = "has no palette %s for the %s: use %s" % [palette, id, ", ".join(ObjectRegistry.palettes_of(id))]
 	if error:
 		return
 	var places := ObjectRegistry.places_of(id)
@@ -344,7 +349,10 @@ func _do_object(step: Dictionary) -> void:
 			return
 		id = ObjectRegistry.placed_as(id, on)
 	var size := ObjectRegistry.size_of(id, turn)
-	_stand(at - Vector3i((size.x - 1) / 2, 0, (size.z - 1) / 2), {"id": id, "turn": turn})
+	var object := {"id": id, "turn": turn}
+	if palette:
+		object["palette"] = palette
+	_stand(at - Vector3i((size.x - 1) / 2, 0, (size.z - 1) / 2), object)
 
 func _stand(at: Vector3i, object: Dictionary) -> void:
 	var its := ObjectRegistry.cells_of(at, object)

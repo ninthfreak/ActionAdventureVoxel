@@ -68,7 +68,7 @@ func _check_today() -> void:
 	var to := Shelf.new()
 	_expect(VoxelSave.load_world(to, path) == OK and to.chunks.size() == 1 and _same(to.chunks[CK], from.chunks[CK]),
 		"it loads as it was, without its empty chunks")
-	_expect(VoxelSave.last_meta == {"gen_version": 7, "params_hash": 1234567890123, "marks": {}, "objects": {}, "depth": 0}, "with which generator made it")
+	_expect(VoxelSave.last_meta == {"gen_version": 7, "params_hash": 1234567890123, "marks": {}, "objects": {}, "depth": 0, "strip": false}, "with which generator made it")
 	var mark := {"at": Vector3i(1, 2, 3), "name": "Well", "by": ""}
 	VoxelSave.save_world(from, path, {"marks": {4: mark, 5: {"at": "here"}, "x": mark}})
 	VoxelSave.load_world(to, path)

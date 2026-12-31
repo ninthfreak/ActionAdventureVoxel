@@ -164,6 +164,7 @@
 			"name": "Pump",
 			"length": 6.0,
 			"loop": true,
+			"runs": true,
 			"pieces": [
 				"Crank",
 				"Beam",

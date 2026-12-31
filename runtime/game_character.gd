@@ -48,6 +48,7 @@ extends Node3D
 ##                                    .glb's; ObjectGlb), so it moves with the object, facing the spot's way, in the
 ##                                    Sitting pose, its thighs on the seat whatever its size (ObjectShape.seat_point)
 ##   stand_at(spot)                   stand at an object's spot the same way, its feet on the spot, at rest
+##   To man a gun, or anything with grips at its spot: MountedGun.take(character, "Gunner")
 ##
 ## A new face, something else in a hand or other clothes keep the rig's skeleton (LowpolyRig.build): what the game
 ## hangs on a bone (a BoneAttachment3D under rig.skeleton) stays on it, and the hair swings on. Another body or size
@@ -61,6 +62,8 @@ extends Node3D
 signal built
 ## What was asked for with hold_later, aim_later, shoulder_later or set_seated_hold is in the hands.
 signal held
+## Its hands are on an object's grips (lay_hands).
+signal hands_on
 ## A moment in a clip this character plays: "foot_L" or "foot_R" as a foot comes down (worked out for every clip), or one
 ## the clip has by name ("hit"). For a sound, dust, a shot (RigAnimator.moment).
 signal moment(what: String, clip_name: String)
@@ -151,6 +154,9 @@ const FACES_KEPT := 64
 var _hands: Dictionary = {}
 var _hands_of: Array = []
 var _shown_held: Array = [[], [], false, HeldItemShape.STANDING, HeldItemShape.LAP]             # what the figure shown holds, carries, aims (_shown_request)
+var gripping := false                                # its hands are on an object (lay_hands)
+var _grip_job: FigureBuilder.Job = null
+var _laid: Array = []                                # what lay_hands was last told: said again, nothing is done
 var _prepare: Array = []                             # prepare_holds' calls, asked before there was a figure
 ## Animations.cycle_travel's answers for the dressing they were worked out on (_dressed: the legs)
 var _travels: Dictionary = {}
@@ -343,6 +349,7 @@ func set_look(rows: float) -> void:
 
 
 func set_pose(p_pose: String) -> void:
+	let_go(0.0)
 	pose = p_pose
 	animation = ""
 	_ended_in = ""
@@ -351,6 +358,68 @@ func set_pose(p_pose: String) -> void:
 	if rig != null and rig.body_figure() != null:
 		rig.apply_pose(pose)
 	_hold_as_it_stands()
+
+
+## Lay the hands on an object's grips (MountedGun does it; the game calls that): at[i] is a place of the object (a gun's
+## tilt, rising), places[i] where the hands go there (HeldItemShape.gripped), as this figure sees them in its own units.
+## The arms are worked out on another thread, a moment, and are kept on the object by Godot from then on, through every
+## clip: animator.tree's RigAnimator.GRIP_AT says between which places. What the hands held is out of sight till let_go.
+func lay_hands(at: Array, places: Array, now: float) -> void:
+	if not _can_change():
+		return
+	var level := 0
+	for i in at.size():
+		if absf(float(at[i])) < absf(float(at[level])):
+			level = i
+	var up := places.slice(0, level + 1)
+	up.reverse()
+	var chest: Array = []
+	if pose == Poses.SITTING:
+		var f: LowpolyFigure = _dressed[0]
+		chest = LowpolyPose.transforms(Poses.get_pose(Poses.SITTING), f.parts, f.head_scale)["chest"]
+	var job := FigureBuilder.Job.new()
+	job.who = self
+	job.dressed = _dressed
+	job.grips = [[places.slice(level), chest, chest.is_empty()], [up, chest, chest.is_empty()]]
+	job.gripped = [at, now]
+	if gripping and not animator.grips.is_empty() and _laid == job.grips:
+		return
+	_laid = job.grips
+	_grip_job = job
+	if job.grips.all(func(g: Array) -> bool: return HeldItemShape.is_gripped(_dressed[0], g[0], g[1])):
+		for g in job.grips:                          # found before: at once
+			job.gripped.append(HeldItemShape.gripped(_dressed[0], g[0], g[1], g[2]))
+		take_grips(job)
+		return
+	FigureBuilder.add(job)
+
+
+## The arms are worked out (FigureBuilder).
+func take_grips(job: FigureBuilder.Job) -> void:
+	_grip_job = null
+	var down: Array = job.gripped[3].slice(1)
+	down.reverse()
+	var held: Array = down + job.gripped[2]
+	for h: Dictionary in held:
+		if float(h["miss"]) > HeldItemShape.SHORT_OF_GRIP and not _warned.has("grip"):
+			_warned["grip"] = true
+			push_warning("%s: a hand falls %.1f units short of the grip" % [definition.id, float(h["miss"])])
+	var again := gripping                            # they were on it already: other clothes
+	if not gripping:
+		gripping = true
+		_held_changed()
+	animator.grip(job.gripped[0], held, float(job.gripped[1]), 0.0 if again else 0.25)
+	_tell(hands_on)
+
+
+## Take the hands off the object again.
+func let_go(crossfade: float = 0.25) -> void:
+	_grip_job = null
+	if animator != null:
+		animator.let_go(crossfade)
+	if gripping:
+		gripping = false
+		_held_changed()
 
 
 ## Sit on a seat of an object (a spot's node in its .glb): put under it, facing its way, in the Sitting pose, with
@@ -981,6 +1050,7 @@ func _request() -> CharacterRequest:
 	request.aiming = aiming
 	request.stance = _stance()
 	request.seated_hold = seated_hold
+	request.gripping = gripping
 	for h in request.held:
 		if shouldering.has(String(h["side"])):
 			h["over"] = true
@@ -1024,6 +1094,8 @@ func _dress_later(somebody_else: bool) -> bool:
 
 ## Whether a figure being built is still the one wanted (FigureBuilder).
 func is_waiting_for(job: FigureBuilder.Job) -> bool:
+	if not job.grips.is_empty():
+		return _grip_job == job
 	if _job == job:
 		return true
 	return not job.holds.is_empty() and not _dressed.is_empty() \
@@ -1040,7 +1112,7 @@ func take_built(job: FigureBuilder.Job) -> void:
 	var changed := CharacterRequest.differences(job.request, _request())
 	if changed.any(func(n: String) -> bool: return not n in ["lids", "mouth", "look"]):
 		if not changed.all(func(n: String) -> bool: return n in ["lids", "mouth", "look", "held", "carried", "aiming",
-				"stance", "seated_hold", "mask", "glasses"]):
+				"stance", "seated_hold", "gripping", "mask", "glasses"]):
 			job.dressed = []
 		FigureBuilder.add(job)
 		return

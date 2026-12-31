@@ -57,8 +57,10 @@ func _walls(a: Vector3i, b: Vector3i, material: String) -> void:
 	_box(a, b, material)
 	_clear(a.min(b) + Vector3i(1, 0, 1), a.max(b) - Vector3i(1, 0, 1))
 
-func _stand(object: String, x: int, y: int, z: int, turn := 0) -> void:
+func _stand(object: String, x: int, y: int, z: int, turn := 0, palette := "") -> void:
 	_objects[Vector3i(x, y, z)] = {"id": object, "turn": turn}
+	if palette:
+		_objects[Vector3i(x, y, z)]["palette"] = palette
 
 ## Something round, 2 blocks across, from its northwest corner.
 func _round(x: int, z: int, from_y: int, to_y: int, material: String) -> void:
@@ -96,6 +98,9 @@ func _lay_street() -> void:
 
 # --- Homes --------------------------------------------------------------------
 
+## The door's palette by the home's wall: the division's orange on the company's black panels.
+const HOME_DOORS := {"black-plastic-panel": "plastic orange", "fiberglass": "steel"}
+
 ## A home half under the ground, one storey. `side` is -1 north of the street, 1 south. Its
 ## door is at the foot of stairs, `door` blocks from its west end; the stairs are 2 wide.
 func _home(x: int, wide: int, side: int, door: int, wall: String, rich := false) -> void:
@@ -119,7 +124,7 @@ func _home(x: int, wide: int, side: int, door: int, wall: String, rich := false)
 	for rim: int in [at - 1, at + 2]:                 # a flood runs past it
 		_box(Vector3i(rim, 0, front - side), Vector3i(rim, 0, front - 3 * side), "concrete", "slab-quarter")
 	_clear(Vector3i(at, FLOOR, front), Vector3i(at, FLOOR + 1, front))
-	_stand("door", at, FLOOR, front, 2 if side < 0 else 0)
+	_stand("door", at, FLOOR, front, 2 if side < 0 else 0, "white" if rich else HOME_DOORS[wall])
 
 	# windows in the half that is above the ground
 	var glass := range(at + 3, end - 1) if door < wide / 2 else range(x + 2, at - 1)
@@ -285,7 +290,7 @@ func _depot() -> void:
 		_round(x, 17, 4, 4, "plastic-orange")
 		_box(Vector3i(x, 6, 17), Vector3i(x + 1, 6, 18), "steel", "slab-quarter")
 		for y in 6:
-			_stand("ladder", x, y, 16, 0)
+			_stand("ladder", x, y, 19, 2)
 	for x in range(-36, -27):
 		_stand("pipe-valve" if x in [-34, -30] else "pipe", x, 0, 15, 1)
 	for x in range(-28, -25):                         # drums under a roof

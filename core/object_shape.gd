@@ -67,6 +67,14 @@ const STARTER_NAMES := {"telephone": "Telephone", "car": "Car", "chair": "Chair"
 ## The palettes the starter furniture shares, so that a room of it can match: the wood of each. Oak is first by name too, so
 ## it is the one shown first.
 const WOODS := {"oak": "warm gray 5", "walnut": "olive 1", "white": "cool gray 4"}
+## And its skins that are not wood (owner, 2026-12: "steel and various plastic skins for the door", then for the chair and the
+## windows): what is wood in the others, and the door's frame and its knob. The plastics are the first setting's division colors, as near the plastic textures' as the 64 come.
+const GLASS_COLOR := "blue 5"
+const SKINS := {"steel": ["cool gray 3", "cool gray 2", "warm gray 1"],
+	"plastic black": ["sage 1", "warm gray 1", "cool gray 3"], "plastic violet": ["purple 3", "purple 2", "cool gray 4"],
+	"plastic rust brown": ["brown 2", "brown 1", "cool gray 4"], "plastic orange": ["brown 3", "brown 2", "warm gray 1"],
+	"plastic magenta": ["pink 1", "rose 3", "cool gray 4"], "plastic green": ["green 1", "sage 1", "cool gray 4"],
+	"plastic pale blue": ["blue 5", "blue 4", "warm gray 1"]}
 
 
 ## A size in blocks from a file or a click: three whole numbers from 1 to MAX_BLOCKS.
@@ -177,6 +185,7 @@ static func starter(id: String) -> GarmentItem:
 				ObjectClips.clean_clip({"name": "Turn left", "length": 2.0, "keys": steer})]
 		"chair":                        # a real one's size: its seat 45 cm high (the table's 75 suits it), 87 cm in all
 			_woods(it, "wood", {})
+			add_skins(it)
 			it.parts = [_box("wood", [-5.0, 5.0], [-4.2, 5.0], [9.8, 10.8])]                       # the seat
 			for x: Array in [[-4.8, -3.6], [3.6, 4.8]]:
 				it.parts.append(_box("wood", x, [-4.0, -2.8], [0.0, 9.8]))                         # a front leg
@@ -191,6 +200,7 @@ static func starter(id: String) -> GarmentItem:
 			_woods(it, "door", {"frame": "", "metal": "warm gray 1"})
 			for wood: Array in [["oak", "olive 1"], ["walnut", "warm gray 5"], ["white", "cool gray 3"]]:
 				it.palettes[wood[0]]["frame"] = wood[1]
+			add_skins(it)
 			it.parts = [_box("frame", [-12.0, -11.0], [-12.0, -9.6], [0.0, 48.0]),
 				_box("frame", [11.0, 12.0], [-12.0, -9.6], [0.0, 48.0]),
 				_box("frame", [-11.0, 11.0], [-12.0, -9.6], [47.0, 48.0])]
@@ -208,7 +218,8 @@ static func starter(id: String) -> GarmentItem:
 			it.pieces = [_piece("Door", "", [-11.0, -10.0, 0.0], HINGE, "up")]                     # 0 to 90: its back edge
 			it.clips = [ObjectClips.clean_clip({"name": Openable.OPEN, "length": 0.6, "keys": {"Door": [[0.0, 0.0], [0.6, 90.0]]}})]
 		"window", "window_four_pane":   # a block across and tall, the glass in the middle of the wall: the same from both sides
-			_woods(it, "frame", {"glass": "blue 5"})
+			_woods(it, "frame", {"glass": GLASS_COLOR})
+			add_skins(it)
 			it.finishes = {"glass": LightSettings.GLASS}
 			it.parts = [_box("frame", [-12.0, 12.0], [-2.4, 2.4], [0.0, 1.4]),                     # the sill
 				_box("frame", [-12.0, 12.0], [-1.4, 1.4], [22.6, 24.0]),
@@ -218,6 +229,25 @@ static func starter(id: String) -> GarmentItem:
 				it.parts.append_array([_box("frame", [-0.5, 0.5], [-0.8, 0.8], [1.4, 22.6]),
 					_box("frame", [-10.6, -0.5], [-0.8, 0.8], [11.5, 12.5]), _box("frame", [0.5, 10.6], [-0.8, 0.8], [11.5, 12.5])])
 	return it
+
+
+## The skins that are not wood, for the starter door, chair and windows, but for a name the item already has. Only for one
+## with the starter's own roles.
+static func add_skins(it: GarmentItem) -> void:
+	if not Array(it.roles) in [["door", "frame", "metal"], ["wood"], ["frame", "glass"]]:
+		return
+	for skin: String in SKINS:
+		if it.palettes.has(skin):
+			continue
+		var colors := {it.roles[0]: SKINS[skin][0]}                # the chair, the window's frame, the door's leaf
+		if it.roles.has("door"):
+			colors["frame"] = SKINS[skin][1]
+			colors["metal"] = SKINS[skin][2]
+		if it.roles.has("glass"):
+			colors["glass"] = GLASS_COLOR
+			if skin in ["steel", "plastic pale blue"]:             # too near the glass: as the door's frame is
+				colors["frame"] = SKINS[skin][1]
+		it.palettes[skin] = colors
 
 
 ## The starter furniture's roles and palettes: a role of wood, and others, the same in every palette.
@@ -403,6 +433,11 @@ static func tidy(it: GarmentItem) -> void:
 		spot["name"] = _unique(clean_name(String(spot["name"]), SPOT_NAME), taken)
 		if not seen.has(String(spot["on"])):
 			spot["on"] = ""
+		if spot.has("hands") and not seen.has(String(spot["hands"]["on"])):
+			spot["hands"]["on"] = ""
+	for outlet in it.outlets:
+		if not seen.has(String(outlet["on"])):
+			outlet["on"] = ""
 	for piece in it.pieces:
 		var on := String(piece["on"])
 		if not seen.has(on) or on == String(piece["name"]):
@@ -518,9 +553,89 @@ static func clean_spot(raw: Dictionary) -> Dictionary:
 	var kind := String(raw.get("kind", STAND))
 	if not (kind in SPOT_KINDS):
 		kind = STAND
-	return {"name": clean_name(String(raw.get("name", SPOT_NAME)), SPOT_NAME), "kind": kind,
+	var out := {"name": clean_name(String(raw.get("name", SPOT_NAME)), SPOT_NAME), "kind": kind,
 		"on": String(raw.get("on", "")), "place": _three(raw.get("place", [])),
 		"facing": wrap_facing(_number(raw.get("facing"), 0.0))}
+	var held: Variant = raw.get("hands")
+	if held is Dictionary and not (held as Dictionary).is_empty():
+		var thumbs := String(held.get("thumbs", THUMBS[0]))
+		out["hands"] = {"on": String(held.get("on", "")), "R": _three(held.get("R", [])), "L": _three(held.get("L", [])),
+			"thumbs": thumbs if thumbs in THUMBS else THUMBS[0]}
+	return out
+
+
+## Which way the thumbs of a person with their hands on an object point: a spot may have "hands" ({"on": the piece they
+## hold, "R" and "L": where each palm goes, in the figure's units with every piece at rest, "thumbs": one of these, as the
+## person sees it}): a gun's handles have the thumbs up, a bar held from above has them in, a barrow's has them ahead.
+const THUMBS: Array[String] = ["up", "in", "ahead"]
+const THUMB_LABELS: Array[String] = ["Up", "In", "Ahead"]
+
+
+## The way a hand's ("R", "L") thumb points at a spot, in the figure's units, the pieces at rest.
+static func thumb_way(spot: Dictionary, side: String) -> Vector3:
+	var way := Vector3(0, 0, 1)
+	match String(spot["hands"]["thumbs"]):
+		"in": way = Vector3(1.0 if side == "R" else -1.0, 0, 0)
+		"ahead": way = Vector3(0, -1, 0)
+	return Basis(Vector3(0, 0, 1), deg_to_rad(float(spot["facing"]))) * way
+
+
+static func hand_place(spot: Dictionary, side: String) -> Vector3:
+	var p: Array = spot["hands"][side]
+	return Vector3(float(p[0]), float(p[1]), float(p[2]))
+
+
+## Where the hands of a figure at a spot go, as HeldItemShape.gripped asks for it, the pieces at these values and the
+## figure put there by its feet (or its seat, seat_point).
+static func grip_place(it: GarmentItem, figure: LowpolyFigure, spot: Dictionary, values: Dictionary = {}) -> Dictionary:
+	var seat := seat_point(figure) if String(spot["kind"]) == SEAT else Vector3.ZERO
+	var seen := spot_frame(it, spot, values).affine_inverse() * moved(it, String(spot["hands"]["on"]), values)
+	var out := {"up": 0.0}
+	for side: String in ["R", "L"]:
+		var from := FigureAxes.point_to_godot(seen * hand_place(spot, side)) - FigureAxes.point_to_godot(Vector3.ZERO)
+		out[side] = [Vec64.of(FigureAxes.godot_to_point((from + seat) / figure.scale)), Vec64.of(seen.basis * thumb_way(spot, side))]
+	return out
+
+
+## Who an object with grips is made for: how high (units) the joint of an average person's head is, standing, and over the
+## seat, sitting.
+const MADE_FOR := {STAND: 25.5, SEAT: 17.0}
+
+
+## How much shorter than that a figure is at a spot of this kind (below 0: taller).
+static func short_by(figure: LowpolyFigure, kind: String) -> float:
+	var head: PackedFloat64Array = figure.parts["head"]["pivot64"]
+	if kind != SEAT:
+		return MADE_FOR[STAND] - head[2] * figure.scale
+	var t := LowpolyPose.transforms(Poses.get_pose(Poses.SITTING), figure.parts, figure.head_scale)
+	var up: float = Vec64.add(Vec64.apply(t["chest"][0], head), t["chest"][1])[2]
+	return MADE_FOR[SEAT] - (up - FigureAxes.godot_to_point(seat_point(figure) / figure.scale).z) * figure.scale
+
+
+## An object set for a figure with its hands on it at a spot: slides' values. What the hands are on (a gun's post) goes down
+## for a short one, or the seat goes up, whichever slides up and down, as far as it does.
+static func fitted(it: GarmentItem, spot: Dictionary, figure: LowpolyFigure) -> Dictionary:
+	var out := {}
+	if not spot.has("hands") or figure == null:
+		return out
+	var short := short_by(figure, String(spot["kind"]))
+	for piece in it.pieces:
+		var name := String(piece["name"])
+		var held: bool = String(spot["hands"]["on"]) == name or is_under(it, String(spot["hands"]["on"]), name)
+		var under: bool = String(spot["on"]) == name or is_under(it, String(spot["on"]), name)
+		if String(piece["motion"]) == SLIDE and String(piece["axis"]) == "up" and held != under:
+			out[name] = clampf(-short if held else short, float(piece["low"]), float(piece["high"]))
+	return out
+
+
+## Hands for a spot that has none yet: at a standing or sitting person's elbows' height, in front of them.
+static func new_hands(spot: Dictionary) -> Dictionary:
+	var turned := Basis(Vector3(0, 0, 1), deg_to_rad(float(spot["facing"])))
+	var out := {"on": String(spot["on"]), "thumbs": THUMBS[0]}
+	for side: String in ["R", "L"]:
+		var at := place_of(spot) + turned * Vector3(-3.0 if side == "R" else 3.0, -8.0, 22.0 if String(spot["kind"]) == STAND else 8.0)
+		out[side] = [snappedf(at.x, 0.05), snappedf(at.y, 0.05), snappedf(at.z, 0.05)]
+	return out
 
 
 static func _three(raw: Variant) -> Array:

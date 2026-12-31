@@ -22,7 +22,7 @@ const FADE_OVER := 15.0
 @export var player_path: NodePath
 
 var _world: Node
-var _nodes := {}                                     ## cell -> [the object's name, its turn, its node]
+var _nodes := {}                                     ## cell -> [the object's name, its turn, its node, its palette]
 var _opens := {}                                     ## cell -> what of it moves: [[its body, its box], ...]
 var _moving := {}                                    ## those whose moving pieces are not in the way just now
 var _lights: Array[Light3D] = []
@@ -38,7 +38,7 @@ func _ready() -> void:
 func _put_up() -> void:
 	for at: Vector3i in _nodes.keys():
 		var now: Dictionary = _world.objects.get(at, {})
-		if now.get("id") != _nodes[at][0] or now.get("turn") != _nodes[at][1]:
+		if now.get("id") != _nodes[at][0] or now.get("turn") != _nodes[at][1] or now.get("palette", "") != _nodes[at][3]:
 			_nodes[at][2].queue_free()
 			_nodes.erase(at)
 			_opens.erase(at)
@@ -48,18 +48,21 @@ func _put_up() -> void:
 			continue
 		var id: String = _world.objects[at]["id"]
 		var turn: int = _world.objects[at]["turn"]
-		var one := ObjectRegistry.make(id)
+		var palette: String = _world.objects[at].get("palette", "")
+		var one := ObjectRegistry.make(id, palette)
+		one.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # its clips move it every frame
 		one.transform = ObjectRegistry.transform_of(id, at, turn)
 		if Openable.player_of(one):
 			_opens[at] = _give_bodies(id, one)
 		else:
 			one.add_child(_body(id, collision_of(id)[0]))
 		add_child(one)
+		Running.start(one, ObjectRegistry.facts(id))
 		for light: Light3D in one.find_children("*", "Light3D", true, false):
 			light.distance_fade_enabled = true
 			light.distance_fade_begin = FADE_FROM
 			light.distance_fade_length = FADE_OVER
-		_nodes[at] = [id, turn, one]
+		_nodes[at] = [id, turn, one, palette]
 	for at: Vector3i in _opens:
 		var open: bool = _world.objects[at].get("open", false)
 		if Openable.is_open(_nodes[at][2]) != open:

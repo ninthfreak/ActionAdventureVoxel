@@ -33,6 +33,8 @@ func _ready() -> void:
 	set_mode.call_deferred(Mode.EXPLORE)
 
 func set_mode(m: int) -> void:
+	if _player and _player.car:
+		_player.car.let_out()
 	mode = m
 	var sun := get_node_or_null("../Sun") as Sun
 	if sun:

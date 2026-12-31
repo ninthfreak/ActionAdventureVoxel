@@ -40,6 +40,8 @@ const STAYS := 0.07
 ## tell the two apart (RigAnimator).
 const HEARS := ^"."
 const HEARS_OVER := ^"Skeleton/.."
+## The rig itself, which steps nearer a gun (gripping).
+const ITSELF := ^"."
 
 ## clip id -> {"clip": the clip it was made from, "animation": the turns, "stands": [Vector3, ...], "legs": {part: [turn,
 ## ...]}, "clavicles": {side: [turn, ...]}}
@@ -111,6 +113,23 @@ static func still(skeleton: Skeleton3D) -> Animation:
 		_rotations(out, bone, [0.0], [skeleton.get_bone_pose_rotation(i)])
 	for bone in ["pelvis"] + ARMS:
 		_positions(out, bone, [0.0], [skeleton.get_bone_pose_position(skeleton.find_bone(bone))])
+	return out
+
+
+## Some parts held in a pose, as an Animation: a gunner's hands on the gun at one of its tilts (RigAnimator.grip). It moves
+## only them, and the whole figure `ahead` (its own units, straight ahead) from where it stands.
+static func gripping(rig: LowpolyRig, pose: Dictionary, ahead: float) -> Animation:
+	var out := Animation.new()
+	out.length = 1.0
+	for part: String in pose:
+		_rotations(out, part, [0.0], [LowpolyRig.godot_basis(LowpolyPose.limb_turn(part, pose[part])).get_rotation_quaternion()])
+	for part in ARMS:
+		var clavicle := _clavicle(pose, part.right(1))
+		_rotations(out, "clavicle_" + part.right(1), [0.0], [clavicle])
+		_positions(out, part, [0.0], _shoulder(rig, part, [clavicle]))
+	var track := out.add_track(Animation.TYPE_POSITION_3D)
+	out.track_set_path(track, ITSELF)
+	out.position_track_insert_key(track, 0.0, Vector3(0.0, 0.0, -ahead * FigureAxes.UNIT * rig.scale.z))
 	return out
 
 

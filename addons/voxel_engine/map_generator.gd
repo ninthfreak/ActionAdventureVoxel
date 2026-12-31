@@ -59,6 +59,10 @@ static func generate(world: Node, params: MapGenParams = null) -> Dictionary:
 	return g._objects
 
 func _run(world: Node) -> void:
+	if p.strip_enabled:
+		_objects = StripMaker.build(world)
+		world.rebuild_all()
+		return
 	half = p.world_size / 2
 	_rng.seed = p.world_seed
 	_detail.seed = p.world_seed + 1

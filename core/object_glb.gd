@@ -8,13 +8,15 @@ extends RefCounted
 ##   - `<name>.glb`: its shape, in Godot's axes and meters (x across, y up, front at -z; the origin the middle of its
 ##     floor), flat-shaded: a surface for each color role it uses, with a material named for the role, in the first
 ##     palette's color. Its moving pieces are nodes, each at its pivot, nested as they sit on each other, and its
-##     spots empty nodes, each at its place, facing its way, under what it sits on (scene_of). Its clips are its
+##     spots empty nodes, each at its place, facing its way, under what it sits on (scene_of), and so its muzzles and
+##     exhausts (ItemPoints), each facing out. Its clips are its
 ##     animations, each named for its clip, moving the pieces' nodes (ObjectClips.animation_of).
 ##     What glows is a mesh of its own beside "shape", "glow", and the light it gives Godot's own, "light" (ItemLight).
 ##     Written by Godot's own glTF writer.
 ##   - `<name>.json`: what a .glb does not say: its name, its size in blocks, its roles in order, every palette (each
 ##     role's color by name and by value: the game recolors the role's material), how each piece moves, each spot's
-##     kind (stand or seat), its light with how it flickers, and each clip's length, whether it loops (a .glb does not say) and the pieces it moves.
+##     kind (stand or seat) and where the hands go there, its muzzles and exhausts and how fast it is aimed (what
+##     MountedGun goes by), its light with how it flickers, and each clip's length, whether it loops (a .glb does not say) and the pieces it moves.
 ##
 ## Unlike a block's, an object's file is not under PrismCraft's contract: it has colors and moving pieces. Nothing is refused for a part outside its space (ObjectShape.parts_outside says it, on the tab).
 
@@ -64,6 +66,17 @@ static func scene_of(it: GarmentItem) -> Node3D:
 		node.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(float(spot["facing"]))),
 			to_godot(ObjectShape.place_of(spot) - at))
 		parent.add_child(node)
+	var names := ItemPoints.outlet_names(it)
+	for i in it.outlets.size():                        # its muzzles and exhausts, each facing out
+		var on := String(it.outlets[i]["on"])
+		var parent: Node3D = root if on.is_empty() else root.get_node(NodePath(String(paths[on])))
+		var at := Vector3.ZERO if on.is_empty() else ObjectShape.pivot_of(it.pieces[ObjectShape.piece_index(it, on)])
+		var node := Node3D.new()
+		node.name = names[i]
+		var way := to_godot(ItemPoints.outlet_way(it, i)).normalized()
+		node.transform = Transform3D(Basis.looking_at(way, Vector3.UP if absf(way.y) < 0.99 else Vector3.BACK),
+			to_godot(ItemPoints.place_of(it.outlets[i]) - at))
+		parent.add_child(node)
 	if not it.light.is_empty():                        # its light, on what it moves with (LightSettings)
 		var on := String(it.light["on"])
 		if not paths.has(on):
@@ -100,6 +113,7 @@ static func materials_of(it: GarmentItem) -> Dictionary:
 		var color: Color = colors.get(role, Color.GRAY)
 		var material := StandardMaterial3D.new()
 		material.resource_name = role
+		material.set_meta("extras", {"role": role})      # Godot renames a material that has a piece's name ("door2"): this stays
 		match LightSettings.finish_of(it, role):
 			LightSettings.GLOWS:
 				material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED       # KHR_materials_unlit
@@ -276,10 +290,35 @@ static func spots_of(it: GarmentItem) -> Array:
 		var on := String(spot["on"])
 		var name := String(spot["name"])
 		var place := to_godot(ObjectShape.place_of(spot))
-		out.append({"name": name, "kind": String(spot["kind"]), "on": on,
+		var facts := {"name": name, "kind": String(spot["kind"]), "on": on,
 			"path": name if on.is_empty() else String(paths[on]) + "/" + name,
-			"place": [_r(place.x), _r(place.y), _r(place.z)], "facing": _r(float(spot["facing"]))})
+			"place": [_r(place.x), _r(place.y), _r(place.z)], "facing": _r(float(spot["facing"]))}
+		if spot.has("hands"):
+			facts["hands"] = {"on": String(spot["hands"]["on"])}
+			for side: String in ["R", "L"]:
+				facts["hands"][side] = {"place": _three(to_godot(ObjectShape.hand_place(spot, side))),
+					"thumb": _three(to_godot(ObjectShape.thumb_way(spot, side)) / FigureAxes.UNIT)}
+		out.append(facts)
 	return out
+
+
+## What the .json says of each muzzle and exhaust, in the order they fire: its kind, what it moves with, its node's path,
+## its place (Godot's axes, meters, from the object's origin, at rest) and the way it goes out.
+static func outlets_of(it: GarmentItem) -> Array:
+	var out: Array = []
+	var paths := piece_paths(it)
+	var names := ItemPoints.outlet_names(it)
+	for i in it.outlets.size():
+		var on := String(it.outlets[i]["on"])
+		out.append({"kind": String(it.outlets[i]["kind"]), "on": on,
+			"path": names[i] if on.is_empty() else String(paths[on]) + "/" + names[i],
+			"place": _three(to_godot(ItemPoints.place_of(it.outlets[i]))),
+			"way": _three(to_godot(ItemPoints.outlet_way(it, i)) / FigureAxes.UNIT)})
+	return out
+
+
+static func _three(v: Vector3) -> Array:
+	return [_r(v.x), _r(v.y), _r(v.z)]
 
 
 ## A number kept to six places (no float dust, such as -0.0 or 0.30000000000000004, in the file).
@@ -295,6 +334,10 @@ static func facts_of(it: GarmentItem) -> Dictionary:
 		"size": {"across": size[0], "deep": size[1], "tall": size[2]},
 		"roles": Array(it.roles), "first_palette": it.first_palette(), "palettes": palettes_of(it), "pieces": pieces_of(it),
 		"spots": spots_of(it), "clips": ObjectClips.facts_of(it)}
+	if not it.outlets.is_empty():
+		out["outlets"] = outlets_of(it)
+		out["meets"] = _r(it.meets)
+		out["turns_at"] = _r(it.turns_at)
 	if not it.finishes.is_empty():
 		out["finishes"] = it.finishes.duplicate()
 	if not it.light.is_empty():

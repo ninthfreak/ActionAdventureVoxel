@@ -44,7 +44,43 @@ Owner, 2026-12-31: "Make the doors open. "E" is a pretty standard activation key
 - The townsfolk go through no door, open or shut: to them it is always shut (`Walkable`).
 - `tools/interact_test.gd` checks it.
 
+## What runs
+
+Owner, 2026-12-31: "we need the pump jack to have movement". A clip marked "Runs by itself" in the
+editor is started when the object is put up (VoxelCharacterMaker's `Running`, Godot's AnimationPlayer).
+Two side by side are out of step. What the player bumps into does not move with it.
+
+## Skins
+
+Owner, 2026-12-31: "we need steel and various plastic skins for the door." An object in
+`VoxelWorld.objects` may have a `"palette"`; `ObjectRegistry.make` puts it in that (`ObjectPalette`).
+
+- The door, chair and windows have steel, white and seven plastics, the colors of the divisions: black
+  oil, violet refining, rust brown mining, orange manufacturing, magenta polymer, green food, pale
+  blue water.
+- There is no oak or walnut in this world, so they are not offered (`ObjectRegistry.NOT_HERE`). They
+  are still in the files, and first: with no palette named such an object is drawn in **steel**.
+- In Build mode (Tab, Objects) an object that has several is chosen in two clicks: the object, then
+  its color, a square with its name. Owner, 2026-12-31: "Swatches in the picker". A click outside
+  instead of the second keeps the color shown. The picker remembers each object's last color.
+- It is saved with the map, undone, and copied with the object, by Tab held and by Claude's step
+  `copy`. Claude's step `object` takes a `palette`.
+
+## Ladders
+
+Owner, 2026-12-31: "Ladders should be climbable." Any object with a spot named "Climb" is one
+(`scripts/ladder.gd`); pieces over each other, turned alike, are one ladder.
+
+- Walk at it, or jump at it, to get on. Up and down are the up and down keys whichever way it faces;
+  the key that got on goes on the same way until it is let go. No keys: it stays where it is.
+- At the top it climbs over onto the floor there. Walking off that edge gets back on, and down.
+- A jump leaps off, away from the wall. A block over the ladder stops the head.
+- 1.2 m/s (`LADDER_SPEED` in `player.gd`). Build mode too; the flashlight hangs at the hip, lit.
+- There is no clip made for it: `scripts/ladder_grip.gd` is Godot's `TwoBoneIK3D`, and puts hands and
+  feet on the rungs, 25 cm apart as VoxelCharacterMaker makes them. Other spacing needs `Ladder.RUNG`.
+- From the top of one that stands up past the floor, the player goes through its rails to get on.
+- The townsfolk do not climb. `tools/ladder_test.gd` checks the rest.
+
 ## Not there yet
 
-- An object's other palettes: each is drawn in its first.
-- Clips other than Open (the pump jack stands still), and spots (driving, sitting down).
+- Spots (driving, sitting down).

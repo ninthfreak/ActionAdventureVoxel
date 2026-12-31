@@ -164,6 +164,23 @@ func _check_sun(main: Node) -> void:
 	_expect(tuner._sun_label.text.contains("set") and sun.night() == 1.0, "the slider's end: %s" % tuner._sun_label.text)
 	_expect(sun.light_energy < 0.3 and sky.ambient_light_energy < day[2] * 0.4 and sky.background_energy_multiplier < 0.1, "dark: the light, the shade and the sky")
 	_expect(sun.basis.z.y > 0.5, "the moon is up")
+	var ball: MeshInstance3D = sun.get_node("GasGiant")
+	var dark_night := [sun.light_energy, sky.ambient_light_energy, sky.background_energy_multiplier]
+	_expect(not ball.visible and not tuner._giant.disabled, "no gas giant until it is asked for")
+	tuner._giant.button_pressed = true
+	await _ticks(5)
+	_expect(ball.visible and sun.light_energy > dark_night[0] * 2.0 and sky.ambient_light_energy > dark_night[1] * 2.0 \
+		and sky.background_energy_multiplier > dark_night[2], "the giant is up: a brighter night")
+	_expect(sun.light_energy < day[0] * 0.4, "and still a night")
+	var toward: Vector3 = ball.material_override.get_shader_parameter("toward")
+	_expect(toward.distance_to(sun.global_basis.z) < 0.01, "its light comes from where it stands")
+	_modes.set_mode(2)
+	_expect(not ball.visible, "God mode: no giant by day")
+	_modes.set_mode(0)
+	tuner._giant.button_pressed = false
+	await _ticks(5)
+	_expect(not ball.visible and is_equal_approx(sun.light_energy, dark_night[0]), "it is down, and dark again")
+	tuner._giant.button_pressed = true
 	_modes.set_mode(2)
 	_expect(sun.night() == 0.0 and sky.background_energy_multiplier == 1.0, "God mode has the day to work in")
 	_modes.set_mode(0)
@@ -171,5 +188,6 @@ func _check_sun(main: Node) -> void:
 	_expect(sun.night() == 1.0, "and it is night again after")
 	tuner._sun_slider.value = roundf(-day[1].x)
 	await _ticks(5)
+	_expect(not ball.visible and tuner._giant.disabled and tuner._giant.text.contains("night"), "by day it is not there, and its box is gray and says why")
 	_expect(is_equal_approx(sun.light_energy, day[0]) and sun.rotation_degrees.distance_to(day[1]) < 1.0 and absf(sky.ambient_light_energy - day[2]) < 0.01,
 		"back to day, as it was (%s, now %s)" % [day, [sun.light_energy, sun.rotation_degrees, sky.ambient_light_energy]])
