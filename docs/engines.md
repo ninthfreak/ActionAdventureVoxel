@@ -8,7 +8,7 @@ game yet.
 - Engines will be a major thing. Equipment with a motor mated to it has a slot for one, like an
   inventory slot, and the engine that is in it is seen on it.
 - Engines that are swapped come in four sizes: **small, medium, large, huge**.
-- **A small engine goes in anything.** "The only question will be if it has enough power to actually move
+- **"Mounts can hold any engine size up to their own size."** So a small engine goes in anything: "The only question will be if it has enough power to actually move
   it."
 - **Every vehicle can take a medium engine. Only large vehicle chassis can take a large one.**
 - Huge is for things bigger than vehicles.
@@ -21,9 +21,7 @@ and say so in the handoff note.
 
 ## The one rule that makes swapping work
 
-**A mount has one size: the biggest engine it takes. Every smaller one goes in it too.** (Decided for
-small engines, and for medium ones in vehicles. That a medium or a large one also goes in a huge mount
-follows the same rule, and is proposed.)
+**A mount has one size: the biggest engine it takes. Every smaller one goes in it too.** (Decided.)
 
 So that any engine lines up with any mount, **they meet at the shaft**, not at the bolts:
 
