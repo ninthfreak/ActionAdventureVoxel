@@ -44,6 +44,25 @@ Owner, 2026-12-31: "Make the doors open. "E" is a pretty standard activation key
 - The townsfolk go through no door, open or shut: to them it is always shut (`Walkable`).
 - `tools/interact_test.gd` checks it.
 
+## What runs
+
+Owner, 2026-12-31: "we need the pump jack to have movement". A clip marked "Runs by itself" in the
+editor is started when the object is put up (VoxelCharacterMaker's `Running`, Godot's AnimationPlayer).
+Two side by side are out of step. What the player bumps into does not move with it.
+
+## Skins
+
+Owner, 2026-12-31: "we need steel and various plastic skins for the door." An object in
+`VoxelWorld.objects` may have a `"palette"`; `ObjectRegistry.make` puts it in that (`ObjectPalette`).
+
+- The door, chair and windows have steel, white and seven plastics, the colors of the divisions: black
+  oil, violet refining, rust brown mining, orange manufacturing, magenta polymer, green food, pale
+  blue water.
+- There is no oak or walnut in this world, so they are not offered (`ObjectRegistry.NOT_HERE`). They
+  are still in the files, and first: with no palette named such an object is drawn in **steel**.
+- It is saved with the map, undone, and copied with the object, by Tab held and by Claude's step
+  `copy`. Claude's step `object` takes a `palette`.
+
 ## Ladders
 
 Owner, 2026-12-31: "Ladders should be climbable." Any object with a spot named "Climb" is one
@@ -61,5 +80,5 @@ Owner, 2026-12-31: "Ladders should be climbable." Any object with a spot named "
 
 ## Not there yet
 
-- An object's other palettes: each is drawn in its first.
-- Clips other than Open (the pump jack stands still), and spots (driving, sitting down).
+- Choosing a skin in Build mode.
+- Spots (driving, sitting down).

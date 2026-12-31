@@ -72,6 +72,24 @@ static func is_on(id: String) -> String:
 static func has(object: String) -> bool:
 	return object in names() or _placed.has(object)
 
+## What its .json says, {} for one there is no more: for Running and ObjectPalette.
+static func facts(object: String) -> Dictionary:
+	return _facts[object] if has(object) else {}
+
+## The palettes (skins) to choose from. Owner, 2026-12-31: there is no oak or walnut in this world.
+const NOT_HERE: Array[String] = ["oak", "walnut"]
+
+static func palettes_of(object: String) -> Array[String]:
+	return ObjectPalette.names(facts(object)).filter(func(palette: String) -> bool: return not palette in NOT_HERE)
+
+## The one it is in when none is named: its first, unless that is one this world has not.
+static func usual_palette(object: String) -> String:
+	var first := str(facts(object).get("first_palette", ""))
+	if not first in NOT_HERE:
+		return first
+	var here := palettes_of(object)
+	return "steel" if "steel" in here else here[0] if here else first
+
 ## For people: "Telephone".
 static func label(object: String) -> String:
 	return str(_facts[object].get("name", object.capitalize())) if has(object) else object.capitalize()
@@ -107,14 +125,17 @@ static func cells_of(at: Vector3i, object: Dictionary) -> Array[Vector3i]:
 				out.append(at + Vector3i(x, y, z))
 	return out
 
-## A new one, to put in the scene, giving light if it does. A magenta box, if there is no such
-## object any more.
-static func make(object: String) -> Node3D:
+## A new one, to put in the scene, in this palette (or its usual one), giving light if it does. A
+## magenta box, if there is no such object any more.
+static func make(object: String, palette := "") -> Node3D:
 	if has(object):
 		var one: Node3D = _scenes[object if _scenes.has(object) else placed_as(object, places_of(object)[0])].instantiate()
 		var light: Variant = _facts[object].get("light")
 		if light is Dictionary and not light.is_empty():
 			ItemLight.light_up(one, light)
+		var wears := palette if palette in ObjectPalette.names(facts(object)) else usual_palette(object)
+		if wears != str(facts(object).get("first_palette", "")):      # the .glb is in that one
+			ObjectPalette.wear(one, facts(object), wears)
 		return one
 	var box := MeshInstance3D.new()
 	box.mesh = BoxMesh.new()

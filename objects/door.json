@@ -55,6 +55,118 @@
 				"color": "warm gray 1",
 				"value": "#2e222f"
 			}
+		},
+		"steel": {
+			"door": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"frame": {
+				"color": "cool gray 2",
+				"value": "#7f708a"
+			},
+			"metal": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			}
+		},
+		"plastic black": {
+			"door": {
+				"color": "sage 1",
+				"value": "#313638"
+			},
+			"frame": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
+			"metal": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			}
+		},
+		"plastic violet": {
+			"door": {
+				"color": "purple 3",
+				"value": "#905ea9"
+			},
+			"frame": {
+				"color": "purple 2",
+				"value": "#6b3e75"
+			},
+			"metal": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			}
+		},
+		"plastic rust brown": {
+			"door": {
+				"color": "brown 2",
+				"value": "#9e4539"
+			},
+			"frame": {
+				"color": "brown 1",
+				"value": "#7a3045"
+			},
+			"metal": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			}
+		},
+		"plastic orange": {
+			"door": {
+				"color": "brown 3",
+				"value": "#cd683d"
+			},
+			"frame": {
+				"color": "brown 2",
+				"value": "#9e4539"
+			},
+			"metal": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			}
+		},
+		"plastic magenta": {
+			"door": {
+				"color": "pink 1",
+				"value": "#831c5d"
+			},
+			"frame": {
+				"color": "rose 3",
+				"value": "#cf657f"
+			},
+			"metal": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			}
+		},
+		"plastic green": {
+			"door": {
+				"color": "green 1",
+				"value": "#165a4c"
+			},
+			"frame": {
+				"color": "sage 1",
+				"value": "#313638"
+			},
+			"metal": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			}
+		},
+		"plastic pale blue": {
+			"door": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			},
+			"frame": {
+				"color": "blue 4",
+				"value": "#4d9be6"
+			},
+			"metal": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			}
 		}
 	},
 	"pieces": [
@@ -84,6 +196,7 @@
 			"name": "Open",
 			"length": 0.6,
 			"loop": false,
+			"runs": false,
 			"pieces": [
 				"Door"
 			]

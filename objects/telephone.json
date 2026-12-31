@@ -71,6 +71,7 @@
 			"name": "Dial",
 			"length": 1.5,
 			"loop": false,
+			"runs": false,
 			"pieces": [
 				"Dial"
 			]

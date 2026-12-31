@@ -237,7 +237,7 @@ static func _pump_jack(it: GarmentItem) -> void:
 			var values: Array = (keys[piece["name"]] as Array).map(func(key: Array) -> float: return key[1])
 			piece["low"] = floorf(values.min())
 			piece["high"] = ceilf(values.max())
-	it.clips = [ObjectClips.clean_clip({"name": "Pump", "length": STROKE_TIME, "loop": true, "keys": keys})]
+	it.clips = [ObjectClips.clean_clip({"name": "Pump", "length": STROKE_TIME, "runs": true, "keys": keys})]
 
 
 # ------------------------------------------------------------------------------------------------- parts ---

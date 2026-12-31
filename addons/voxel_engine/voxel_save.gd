@@ -178,6 +178,8 @@ static func _objects_in(found: Variant) -> Dictionary:
 			out[at] = {"id": object["id"], "turn": posmod(object["turn"], 4)}
 			if object.get("open") == true:
 				out[at]["open"] = true
+			if object.get("palette") is String:
+				out[at]["palette"] = object["palette"]
 	return out
 
 static func _name_at(palette: Array, id: int) -> String:

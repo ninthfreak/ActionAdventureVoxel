@@ -21,6 +21,10 @@ class Job:
 	## Instead of a figure: how a body as dressed holds these, [[item, side, way], ...] (HeldItemShape.way_of), worked out
 	## so that HeldItemShape has them kept (GameCharacter.hold_later, aim_later, shoulder_later, prepare_holds)
 	var holds: Array = []
+	## Or the arms of a body as dressed with its hands on an object: what HeldItemShape.gripped is asked, [places, chest,
+	## steps], one for each run from the level place out; and `gripped` what it said (GameCharacter.lay_hands)
+	var grips: Array = []
+	var gripped: Array = []
 	var task := -1
 	var landed := false
 
@@ -100,7 +104,9 @@ static func _work(job: Job) -> void:
 	var library := GameCharacter.library()
 	for h in job.holds:
 		HeldItemShape.held_in(job.dressed[0], h[0], h[1], h[2])
-	if not job.holds.is_empty():
+	for g in job.grips:
+		job.gripped.append(HeldItemShape.gripped(job.dressed[0], g[0], g[1], g[2]))
+	if not job.holds.is_empty() or not job.grips.is_empty():
 		_land.call_deferred(job)
 		return
 	if job.dressed.is_empty():
@@ -140,7 +146,9 @@ static func _hand_over() -> bool:
 	var job: Job = _finished.pop_front()
 	if not job.wanted():
 		return false
-	if job.holds.is_empty():
+	if not job.grips.is_empty():
+		job.who.take_grips(job)
+	elif job.holds.is_empty():
 		job.who.take_built(job)
 	else:
 		job.who.take_holds(job)

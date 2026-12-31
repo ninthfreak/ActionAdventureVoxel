@@ -18,6 +18,8 @@ same popup window will be a grid that holds the items the player is carrying."
 - `items/Guns.chargame` is VoxelCharacterMaker's `examples/Guns.chargame`, unchanged (its commit is
   `CHARACTER_SYSTEM_VERSION`). For more items, save a game file from the editor into `items/`.
 - Clothes are not in it: they are worn, not held. Guns do nothing yet but be carried.
+- The nine large guns and their parts in `Guns.chargame` (cannons, radials, the Bam, the Air BAR) are
+  objects, not held items, so they are not in the inventory. They are not in the block menu either.
 
 ## Places
 

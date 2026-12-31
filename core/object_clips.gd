@@ -10,7 +10,10 @@ extends RefCounted
 ## moved by it. A hinge's or a slide's value is kept between its ends when it is played; a spin's is not (a wheel turns
 ## round and round: a key of 360 is a whole turn), within SPIN_REACH.
 ##
-## Kept in the object as "clips": [{"name", "length", "loop", "keys": {piece name: [[time, value], ...]}}], each
+## One of an object's clips can run by itself ("runs"; it loops then): the game starts it when it puts the object in the
+## world (Running).
+##
+## Kept in the object as "clips": [{"name", "length", "loop", "runs", "keys": {piece name: [[time, value], ...]}}], each
 ## piece's keys in time order, never two at one time. In the .glb each clip is an animation of that name, the pieces it
 ## keys moved on their nodes (ObjectGlb), written out FPS frames a second, so that a turn of more than half round
 ## between two keys turns the long way, as it was keyed (Godot's turns go the short way).
@@ -48,7 +51,8 @@ static func clean_clip(raw: Dictionary) -> Dictionary:
 			if not track.is_empty():
 				keys[String(piece)] = track
 	return {"name": clean_name(String(raw.get("name", CLIP_NAME))), "length": length,
-		"loop": bool(raw.get("loop", false)), "keys": keys}
+		"loop": bool(raw.get("loop", false)) or bool(raw.get("runs", false)), "runs": bool(raw.get("runs", false)),
+		"keys": keys}
 
 
 static func _number(v: Variant, fallback: float) -> float:
@@ -296,10 +300,11 @@ static func animation_of(it: GarmentItem, clip: Dictionary) -> Animation:
 	return anim
 
 
-## What the .json says of each clip: its name, length in seconds, whether it loops, and the pieces it moves.
+## What the .json says of each clip: its name, length in seconds, whether it loops, whether it runs by itself (Running), and the pieces
+## it moves.
 static func facts_of(it: GarmentItem) -> Array:
 	var out: Array = []
 	for clip in it.clips:
-		out.append({"name": String(clip["name"]), "length": float(clip["length"]), "loop": bool(clip["loop"]),
+		out.append({"name": String(clip["name"]), "length": float(clip["length"]), "loop": bool(clip["loop"]), "runs": bool(clip["runs"]),
 			"pieces": pieces_moved(it, clip)})
 	return out

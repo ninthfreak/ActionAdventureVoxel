@@ -175,7 +175,10 @@ static func _hold(f: LowpolyFigure, req: CharacterRequest) -> void:
 		return
 	var sides := {}
 	var taken_up: Array = []                         # [item, over its shoulder, side, palette], one for each hand
-	for entry in req.held:
+	if req.gripping:
+		HeldItemShape.close_hand(f, RegionMap.SIDE_RIGHT)
+		HeldItemShape.close_hand(f, RegionMap.SIDE_LEFT)
+	for entry in (req.held if not req.gripping else []):
 		var e: Dictionary = entry
 		var it := req.game_file.item(String(e.get("item", "")))
 		var side := String(e.get("side", RegionMap.SIDE_RIGHT))

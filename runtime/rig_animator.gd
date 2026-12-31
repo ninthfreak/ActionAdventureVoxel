@@ -25,6 +25,10 @@ extends Node
 ## another. An AnimationPlayer alone plays the slots for a seventh less, but cannot keep a clip to some of the bones
 ## (docs/NOTES.md has the numbers).
 
+## Under what plays over it, the hands can be on an object (grip: MountedGun): the arms worked out at a few places of the
+## object, which Godot blends between (a BlendSpace1D, at GRIP_AT), so that they follow a gun as it tilts with no script.
+## Those two nodes are in the tree only while they are.
+
 signal finished(clip_name: String)
 ## A clip played over the other came to its end (not sent for one that was stopped, or that another took over from).
 signal over_finished(clip_name: String)
@@ -37,6 +41,10 @@ signal moment(what: String, clip_name: String)
 ## others start with. Not a clip's: an id has no such letters.
 const FROM := "~from"
 const OVER := "~over "
+const GRIP := "~grip "
+## Where in the tree the hands are between the places given to grip(): what a Tween moves (MountedGun).
+const GRIP_AT := "parameters/grips/blend_position"
+const GRIP_HOLDS := "parameters/hands/blend_amount"
 
 ## What a clip played over another can move, and the parts that is. The hips and the legs are always the other's.
 const UPPER := "upper body"
@@ -62,6 +70,9 @@ var over_parts: Array = []
 ## seconds into it (0 with none)
 var over_time: float: get = get_over_time
 
+## the parts that hold on to an object ([]: none do)
+var grips: Array = []
+var _letting_go: Tween = null
 var _fade := 0.0
 ## play() was called and Godot has not been told yet (_begin): at the frame's end, or when somebody looks
 var _waiting := false
@@ -169,7 +180,91 @@ func stop_over(crossfade: float = 0.15) -> void:
 		rig.get_tree().create_timer(crossfade + 0.05).timeout.connect(_look_for_ends)
 
 
-## Stop where it is, what plays over it too: the figure keeps the pose it has.
+## Put the hands on an object, blending in: held[i] is {"pose", "step"} (HeldItemShape.gripped) for the object at at[i] (a
+## gun's tilt), in rising order; `now` where it is. They stay on through every clip, but for an arm that plays another over
+## it, till let_go. Again for other places.
+func grip(at: Array, held: Array, now: float, crossfade: float = 0.25) -> void:
+	if rig.body_figure() == null:
+		return
+	_begin_if_waiting()
+	_drop_grips()
+	if not _on and not _over_shows():
+		_stand_under()
+	_keep_for(rig.clip_key())
+	grips = (held[0]["pose"] as Dictionary).keys()
+	var space := AnimationNodeBlendSpace1D.new()
+	space.min_space = float(at[0]) - 1.0
+	space.max_space = float(at[-1]) + 1.0
+	for i in at.size():
+		_put(GRIP + str(i), ClipBaker.gripping(rig, held[i]["pose"], held[i]["step"]))
+		var one := AnimationNodeAnimation.new()
+		one.animation = GRIP + str(i)
+		space.add_blend_point(one, at[i], -1, "at%d" % i)
+	var hands := AnimationNodeBlend2.new()
+	hands.filter_enabled = true
+	hands.set_filter_path(ClipBaker.ITSELF, true)
+	for part: String in grips + ["clavicle_L", "clavicle_R"]:
+		hands.set_filter_path(NodePath("%s:%s" % [ClipBaker.SKELETON, part]), true)
+	var t: AnimationNodeBlendTree = tree.tree_root
+	t.add_node("grips", space)
+	t.add_node("hands", hands)
+	t.disconnect_node("shot_a", 0)
+	t.connect_node("hands", 0, "speed")
+	t.connect_node("hands", 1, "grips")
+	t.connect_node("shot_a", 0, "hands")
+	tree.set(GRIP_AT, now)
+	tree.active = true
+	if crossfade > 0.0 and rig.is_inside_tree():
+		tree.set(GRIP_HOLDS, 0.0)
+		_letting_go = rig.create_tween()
+		_letting_go.tween_property(tree, GRIP_HOLDS, 1.0, crossfade)
+	else:
+		tree.set(GRIP_HOLDS, 1.0)
+	tree.advance(0.0)
+	rig.drive(self)
+
+
+## Take the hands off again, blending back.
+func let_go(crossfade: float = 0.25) -> void:
+	if grips.is_empty():
+		return
+	if crossfade > 0.0 and rig.is_inside_tree():
+		if _letting_go != null:
+			_letting_go.kill()
+		_letting_go = rig.create_tween()
+		_letting_go.tween_property(tree, GRIP_HOLDS, 0.0, crossfade)
+		_letting_go.tween_callback(let_go.bind(0.0))
+		return
+	tree.set(GRIP_HOLDS, 0.0)
+	tree.advance(0.0)
+	_drop_grips()
+	_look_for_ends()
+
+
+func _drop_grips() -> void:
+	if _letting_go != null:
+		_letting_go.kill()
+		_letting_go = null
+	if grips.is_empty():
+		return
+	grips = []
+	var t: AnimationNodeBlendTree = tree.tree_root
+	t.disconnect_node("shot_a", 0)
+	t.remove_node("hands")
+	t.remove_node("grips")
+	t.connect_node("shot_a", 0, "speed")
+	rig.position = Vector3.ZERO
+
+
+## With no clip: the pose the figure has is what is played under what comes over it.
+func _stand_under() -> void:
+	_under = rig._raw_pose
+	rig.highlight([])
+	_put(FROM, ClipBaker.still(rig.skeleton))
+	_node(_slot).animation = FROM
+
+
+## Stop where it is, what plays over it too: the figure keeps the pose it has. Its hands stay on what they hold.
 func stop() -> void:
 	_begin_if_waiting()
 	_waiting = false                                 # with no figure yet it is not played when there is one
@@ -179,7 +274,10 @@ func stop() -> void:
 	_on = false
 	over = ""
 	over_parts = []
-	_rest()
+	if not grips.is_empty():
+		_stand_under()
+	else:
+		_rest()
 	for layer in ["a", "b"]:
 		tree.set("parameters/shot_%s/request" % layer, AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
 
@@ -272,6 +370,8 @@ func place() -> Array:
 		if _shows(layer):
 			out.append_array([layer, tree.get("parameters/over_%s/current_position" % layer),
 				tree.get("parameters/shot_%s/fade_out_remaining" % layer)])
+	if not grips.is_empty():
+		out.append_array([tree.get(GRIP_AT), tree.get(GRIP_HOLDS)])
 	return out
 
 
@@ -325,10 +425,7 @@ func _play_over(p_clip: String, parts: Array, crossfade: float, from: float) -> 
 	if a == null:
 		return
 	if not _on and not _over_shows():                # over a pose: that is what is played under it
-		_under = rig._raw_pose
-		rig.highlight([])
-		_put(FROM, ClipBaker.still(rig.skeleton))
-		_node(_slot).animation = FROM
+		_stand_under()
 	var adds := bool(Animations.clip(p_clip).get("adds", false))
 	var fade := 0.0 if adds else clampf(crossfade, 0.0, a.length * 0.5)
 	if _shows(_layer):
@@ -369,7 +466,7 @@ func _shows(layer: String) -> bool:
 
 
 func _over_shows() -> bool:
-	return tree.active and (_shows("a") or _shows("b"))
+	return tree.active and (_shows("a") or _shows("b") or not grips.is_empty())
 
 
 func _seek(slot: String, seconds: float) -> void:
@@ -437,6 +534,10 @@ func _on_rebuilt() -> void:
 		return
 	if rig.clip_key() == _made_for:
 		tree.advance(0.0)
+		return
+	_drop_grips()                                    # another body's: who laid them there lays them again (built)
+	if not (_on or _over_shows()):
+		_rest()
 		return
 	var was_over := over
 	var at := float(tree.get("parameters/over_%s/current_position" % _layer))

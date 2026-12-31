@@ -1039,7 +1039,7 @@ func _read() -> void:
 	if absf(LowpolyPose.drop(LowpolyPose.transforms(pose, _figure.parts, _figure.head_scale), pose, _feet) - _drop) > 0.1:
 		pose[LowpolyPose.GROUND] = Vector3(0.0, 0.0, -_drop)
 	var raw := pose.duplicate()
-	for part in _figure.held_pose.keys() + driver.over_parts:
+	for part in _figure.held_pose.keys() + driver.over_parts + driver.grips:
 		if not part.begins_with("clavicle_"):
 			raw[part] = sampled.get(part, Vector3.ZERO)
 	_pose = pose

@@ -153,6 +153,13 @@ var pieces: Array = []
 ## An object's spots, where a person stands to use it or sits on it (ObjectShape.clean_spot: name, kind, on, place,
 ## facing).
 var spots: Array = []
+## An object's muzzles and exhausts, in the order they fire (ItemPoints.clean_outlet: kind, on, place, way); how far
+## ahead, in meters, the muzzles of more than one barrel meet (0: they do not); and how fast the game aims it, in
+## degrees a second (MountedGun).
+var outlets: Array = []
+var meets := 0.0
+var turns_at := USUAL_TURNS_AT
+const USUAL_TURNS_AT := 30.0
 ## An object's keyed clips (ObjectClips.clean_clip: name, length, loop, keys for its pieces).
 var clips: Array = []
 
@@ -598,6 +605,10 @@ func to_json() -> Dictionary:
 		for clip in clips:
 			list4.append(ObjectClips.clean_clip(clip))
 		out["clips"] = list4
+		if not outlets.is_empty():
+			out["outlets"] = outlets.map(func(o: Dictionary) -> Dictionary: return ItemPoints.clean_outlet(o))
+			out["meets"] = meets
+			out["turns_at"] = turns_at
 	if slot == HELD or slot == OBJECT:
 		var finished := LightSettings.clean_finishes(finishes, roles)
 		if not finished.is_empty():
@@ -727,6 +738,13 @@ static func from_json(p_id: String, data: Dictionary, p_slot: String = CLOTHES) 
 			for raw in raw_clips:
 				if raw is Dictionary:
 					item.clips.append(ObjectClips.clean_clip(raw))
+		var raw_outlets: Variant = data.get("outlets", [])                        # version 50
+		if raw_outlets is Array:
+			for raw in raw_outlets:
+				if raw is Dictionary:
+					item.outlets.append(ItemPoints.clean_outlet(raw))
+		item.meets = clampf(ObjectShape._number(data.get("meets"), 0.0), 0.0, ItemPoints.MOST_MEETS)
+		item.turns_at = clampf(ObjectShape._number(data.get("turns_at"), USUAL_TURNS_AT), 1.0, 360.0)
 		ObjectShape.tidy(item)
 	if p_slot == HELD:
 		item.raised = data.get("raised") is bool and bool(data["raised"])            # version 47

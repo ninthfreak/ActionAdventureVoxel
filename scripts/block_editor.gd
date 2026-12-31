@@ -22,6 +22,7 @@ var active := false
 var aim_from_center := false
 var tool: int = Tool.PLACE
 var selected := Blocks.AIR
+var selected_palette := ""                           ## of that object; "": its usual one
 var selected_object := ""                            ## placed instead of the block, if there is one
 var object_turn := 0
 var cursor_rot := 0
@@ -62,6 +63,7 @@ var _copy_choice := 2
 var _copy_block := Blocks.AIR
 var _copy_rot := 0
 var _copy_object := ""
+var _copy_palette := ""
 const COPY_OPTIONS := ["Copy It", "Copy Orientation", "Copy Both"]
 
 signal editor_toggled(is_active: bool)
@@ -123,8 +125,9 @@ func set_active(v: bool) -> void:
 func set_camera(cam: Camera3D) -> void:
 	_camera = cam
 
-func select_object(object: String) -> void:
+func select_object(object: String, palette := "") -> void:
 	selected_object = object
+	selected_palette = palette
 	_make_ghost(object)
 	_object_trouble = ""
 	set_tool(Tool.PLACE)
@@ -134,7 +137,7 @@ func _make_ghost(object: String) -> void:
 	if _object_ghost:
 		_object_ghost.queue_free()
 	_ghost_id = object
-	_object_ghost = ObjectRegistry.make(object)
+	_object_ghost = ObjectRegistry.make(object, selected_palette)
 	_object_ghost.visible = false
 	_object_ghost.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	for found: Array in ObjectRegistry.meshes(_object_ghost):
@@ -311,7 +314,10 @@ func _place_block() -> void:
 	if _is_placing_object():
 		var wanted := _object_place(result)
 		if _trouble_at(wanted) == "":
-			_world.edit("Place %s" % ObjectRegistry.label(selected_object), {}, {wanted[0]: {"id": wanted[2], "turn": wanted[1]}})
+			var object := {"id": wanted[2], "turn": wanted[1]}
+			if selected_palette:
+				object["palette"] = selected_palette
+			_world.edit("Place %s" % ObjectRegistry.label(selected_object), {}, {wanted[0]: object})
 			_sfx.play_place(ObjectRegistry.transform_of(wanted[2], wanted[0], wanted[1]).origin + BLOCK_MIDDLE)
 		return
 	var pos := _get_place_position(result)
@@ -485,6 +491,7 @@ func _try_open_copy() -> void:
 	if object == null and block == Blocks.AIR:
 		return
 	_copy_object = _world.objects[object]["id"] if object != null else ""
+	_copy_palette = _world.objects[object].get("palette", "") if object != null else ""
 	_copy_block = block
 	_copy_rot = _world.objects[object]["turn"] if object != null else _world.get_rot(pos.x, pos.y, pos.z)
 	_copy_choice = 2  # block + orientation is the common case
@@ -500,7 +507,7 @@ func _apply_copy() -> void:
 		if _copy_choice != 0:
 			object_turn = _copy_rot
 		if _copy_choice != 1:
-			select_object(ObjectRegistry.chosen_as(_copy_object))
+			select_object(ObjectRegistry.chosen_as(_copy_object), _copy_palette)
 		return
 	match _copy_choice:
 		0:
