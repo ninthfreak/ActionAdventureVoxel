@@ -112,6 +112,7 @@ const FLY_FAST := 16.0
 const FLY_CLIMB := 6.0
 const FLY_CHANGE := 60.0
 const FLOOR_SNAP := 0.6
+const UNSTICK := 0.004
 ## Slower than this (m/s), a skid is over and a run has not begun.
 const BARELY_MOVING := 1.0
 ## A push off that gets nowhere (a wall) is over after this long.
@@ -378,6 +379,9 @@ func _physics_process(delta: float) -> void:
 	var pre_xz := Vector2(global_position.x, global_position.z)
 	var intended := Vector2(velocity.x, velocity.z)
 	move_and_slide()
+	if is_on_floor() and not is_on_wall() and intended.length() > 0.1 \
+			and Vector2(global_position.x, global_position.z).distance_to(pre_xz) < intended.length() * delta * 0.05:
+		_unstick(intended)
 
 	# A slab or a curb is a vertical riser that floor_max_angle can't climb; if we
 	# walked into a low ledge and stalled, lift up and over it. Only for a wall: a
@@ -408,6 +412,13 @@ func _physics_process(delta: float) -> void:
 		return
 	_update_animation(delta, jumped, not input_dir.is_zero_approx())
 	_update_cutaway(delta)
+
+## Godot's physics can hold a body fast where two blocks of the floor meet by the corner of a wall:
+## every try to move, any way, ends on the floor (docs/movement-freeze.md). A hair higher it is free.
+func _unstick(intended: Vector2) -> void:
+	global_position.y += UNSTICK                     # not test_move first: held fast, that says up is blocked too
+	velocity = Vector3(intended.x, 0.0, intended.y)
+	move_and_slide()                                 # and down on the floor again: floor_snap_length
 
 ## Fell off the map: back in the middle of the town.
 func _come_back() -> void:
