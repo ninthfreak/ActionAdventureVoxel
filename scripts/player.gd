@@ -708,10 +708,11 @@ func _show_dark(under: float, daylight: float) -> void:
 	if not sky:
 		return
 	var sun := get_node_or_null("../Sun") as Sun
-	var night := sun.night() if sun else 0.0
-	sky.background_energy_multiplier = (1.0 - under) * lerpf(1.0, Sun.NIGHT_SKY, night)
-	sky.fog_light_energy = minf(1.0 - under, daylight) * lerpf(1.0, Sun.NIGHT_SKY, night)
-	sky.ambient_light_energy = lerpf(IN_THE_DARK, lerpf(1.0, Sun.MOON_BRIGHT, night), daylight) * AMBIENT
+	var sky_left := sun.sky_left() if sun else 1.0
+	var light_left := sun.light_left() if sun else 1.0
+	sky.background_energy_multiplier = (1.0 - under) * sky_left
+	sky.fog_light_energy = minf(1.0 - under, daylight) * sky_left
+	sky.ambient_light_energy = lerpf(IN_THE_DARK, light_left, daylight) * AMBIENT
 
 ## The states: idle, walk and run on the ground, and a skid out of a run; jump on the way up from a
 ## jump; fall in the air; land on touching down (a hard landing after a big

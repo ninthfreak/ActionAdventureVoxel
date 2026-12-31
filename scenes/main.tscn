@@ -1,4 +1,4 @@
-[gd_scene load_steps=30 format=3]
+[gd_scene load_steps=33 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_camrig"]
@@ -24,6 +24,13 @@
 [ext_resource type="Script" path="res://scripts/inventory.gd" id="22_inventory"]
 [ext_resource type="Script" path="res://scripts/interact.gd" id="23_interact"]
 [ext_resource type="Script" path="res://scripts/sun.gd" id="24_sun"]
+[ext_resource type="Shader" path="res://shaders/gas_giant.gdshader" id="25_giant"]
+
+[sub_resource type="ShaderMaterial" id="Giant_mat"]
+render_priority = -100
+shader = ExtResource("25_giant")
+
+[sub_resource type="QuadMesh" id="Giant_mesh"]
 
 [sub_resource type="Resource" id="GenParams"]
 script = ExtResource("7_genparams")
@@ -70,6 +77,13 @@ light_energy = 1.2
 shadow_enabled = true
 directional_shadow_max_distance = 80.0
 script = ExtResource("24_sun")
+
+[node name="GasGiant" type="MeshInstance3D" parent="Sun"]
+visible = false
+material_override = SubResource("Giant_mat")
+cast_shadow = 0
+extra_cull_margin = 16384.0
+mesh = SubResource("Giant_mesh")
 
 [node name="Player" type="CharacterBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 1, 0.5)

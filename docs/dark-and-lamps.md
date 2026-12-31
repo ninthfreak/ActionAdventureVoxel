@@ -46,10 +46,25 @@ Owner, 2026-12-31: the sun "should be able to be set to 'set.'" The Sun slider (
 to its end, where it reads "set (Night)". `scripts/sun.gd`:
 
 - It gets darker from 165 degrees and is night at 180. The one light is then the moon, from high up.
-- Blocks have `MOONLIGHT` in `voxel_blocks.gdshaderinc`; people, objects and the sky have
-  `MOON_BRIGHT` and `NIGHT_SKY` in `sun.gd`. Those three are what to change for a darker night.
+- What is left of the light on blocks, on people and objects, and of the sky is in `DARK_NIGHT` and
+  `GIANT_NIGHT` in `sun.gd`: change those for a darker or a brighter night.
 - God mode and Claude's pictures stay lit as by day, to work in.
 - The sun is not saved with a map, and does not move by itself.
 - A kerosene lamp reaches 3.5 m, so a street lit by them alone stays dark.
 - Owner, the same day: "I'd like night to be darker." It is a third or less of what it was: seen by, but
   only just. The sky is much like Earth's (`night-sky.md`).
+
+### The gas giant is up
+
+Owner, 2026-12-31: "Add the brighter 'giant is up' night, and could we also see it in the sky?" A box
+under the Sun slider (L), "Gas giant is up", gray until the sun is set. About as bright as night was
+before it was made darker, with less blue and longer shadows. It is a choice for now: nothing counts
+the 2.6 years, and it is not saved with a map.
+
+- It stands where its light comes from, 38 degrees up toward the south, with its rings and the home
+  world as a bright star beside it (`shaders/gas_giant.gdshader`, on the `GasGiant` node).
+- **Seen in Build mode only.** Explore's camera looks down at the ground. God mode has the day.
+- **Drawn 12 times as wide as it would be** (`GIANT_DRAWN`; its distance to the star grows with it). As
+  it is, 0.23 degrees (`night-sky.md`), it is a few dots on the screen.
+- A square with a shader, and not Godot's sky: its sky draws a sun as a plain disk, and a picture laid
+  on the whole sky would be too coarse for something this small.
