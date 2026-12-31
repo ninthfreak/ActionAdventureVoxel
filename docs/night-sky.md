@@ -1,11 +1,32 @@
 # The night sky
 
-**Decided** (owner, 2026-12-31): this world is not a moon of a gas giant. "I love the idea of a game
-taking place on the moon of a gas giant. But not this game, it already has to worry about so many
-other weird systems. So we'll make it a lot like Earth. Darker nights." The rest of this page is kept
-for another game.
+**Decided** (owner, 2026-12-31): this world is a planet of its own, much like Earth, with darker
+nights. It is not a moon of a gas giant ("not this game, it already has to worry about so many other
+weird systems"). But "it has an orbit close to another planet (maybe a couple) that are gas giants
+and close enough to give off similar light as Earth's moon." How many, how far and how large is open.
 
-## If it were a moon
+## Giants in the orbits beside it
+
+Worked out for a star and an orbit like Earth's, and a giant that throws back half its light. The light
+is at its best, against our full moon. "Season": how long it stays over half of that.
+
+| Giant | Its orbit is wider by | Light | Width | Season | Comes every |
+|---|---|---|---|---|---|
+| Saturn's size | 20% | 0.7 | 0.23 degrees | 2.4 months | 4.2 years |
+| Saturn's size | 25% | 0.4 | 0.18 degrees | 2.5 months | 3.5 years |
+| Jupiter's size | 30% | 0.4 | 0.18 degrees | 2.6 months | 3.1 years |
+| Saturn's size | narrower by 20% | 0.07 | 0.12 degrees | in the evening or before dawn | 2.5 years |
+
+- Our moon is 0.5 degrees wide. Rings like Saturn's, well open, would make it about twice as bright and
+  as wide as our moon.
+- In its season it rises about when the sun sets and is up all night. Far off, it is a very bright star.
+- A giant on the inside shows its dark side when it is nearest, so it never does as well.
+- It cannot be much nearer: under about 17% (Saturn's size) or 27% (Jupiter's) the two orbits are not
+  sure to last. A giant on both sides makes that harder; not worked out.
+- **Suggestion:** the home world is a moon of this giant. The World board has the home world 15 to 25%
+  further out and a launch window every 3 to 5 years, "another planet or possibly a moon": the same orbit.
+
+## If it were a moon: kept for another game
 
 Before that, the owner, 2026-12-31: "we haven't worked out the night sky for this world. There is a
 notion that this might actually be a moon of a gas giant. What would that be like?" The World board
