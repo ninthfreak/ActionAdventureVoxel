@@ -60,6 +60,9 @@ Owner, 2026-12-31: "we need steel and various plastic skins for the door." An ob
   blue water.
 - There is no oak or walnut in this world, so they are not offered (`ObjectRegistry.NOT_HERE`). They
   are still in the files, and first: with no palette named such an object is drawn in **steel**.
+- In Build mode (Tab, Objects) an object that has several is chosen in two clicks: the object, then
+  its color, a square with its name. Owner, 2026-12-31: "Swatches in the picker". A click outside
+  instead of the second keeps the color shown. The picker remembers each object's last color.
 - It is saved with the map, undone, and copied with the object, by Tab held and by Claude's step
   `copy`. Claude's step `object` takes a `palette`.
 
@@ -80,5 +83,4 @@ Owner, 2026-12-31: "Ladders should be climbable." Any object with a spot named "
 
 ## Not there yet
 
-- Choosing a skin in Build mode.
 - Spots (driving, sitting down).

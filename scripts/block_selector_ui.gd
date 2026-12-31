@@ -37,7 +37,7 @@ func _open() -> void:
 		_mode_manager.set_frozen(true)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_picker.block = _editor.selected
-	_picker.show_object(_editor.selected_object)
+	_picker.show_object(_editor.selected_object, _editor.selected_palette)
 	_picker.popup_centered()
 
 func _on_closed() -> void:

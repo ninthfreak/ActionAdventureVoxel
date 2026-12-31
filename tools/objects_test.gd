@@ -243,6 +243,7 @@ func _check_palettes(main: Node) -> void:
 	_editor._copy_layer.visible = false
 	main.get_node("ModeManager").set_frozen(false)
 	_expect(_editor.selected_object == "door" and _editor.selected_palette == "plastic orange", "Tab held on it copies the skin too")
+	await _check_picker(main)
 	_world.edit("no skin named", {}, {Vector3i(5, 0, 5): {"id": "door", "turn": 0}})
 	_expect(_drawn(objects, Vector3i(5, 0, 5), "door").is_equal_approx(_color("door", "steel", "door")), "with none named a door is steel, not oak")
 	_world.save_map(FILE)
@@ -266,6 +267,37 @@ func _check_palettes(main: Node) -> void:
 	_expect(_drawn(objects, Vector3i.ZERO, "door").is_equal_approx(_color("door", "white", "door")), "another skin is drawn")
 	_world.history.undo()
 	_expect(_drawn(objects, Vector3i.ZERO, "door").is_equal_approx(_color("door", "steel", "door")), "and undone, the one before")
+
+## The picker by mouse: an object, then its color.
+func _check_picker(main: Node) -> void:
+	root.size = Vector2i(1152, 648)
+	var selector: Node = main.get_node("BlockSelectorUI")
+	var picker: BlockPicker = selector._picker
+	_editor.select_object("telephone")
+	selector._open()
+	await _ticks(3)
+	_expect(Rect2(Vector2.ZERO, root.get_visible_rect().size).encloses(Rect2(picker.position, picker.size)), "the picker fits the screen (%s)" % picker.size)
+	await _click_on(picker, picker._objects["door"])
+	var names := picker._colors.get_children().map(func(one: Button) -> String: return one.text.strip_edges())
+	_expect(picker.visible and names.size() == ObjectRegistry.palettes_of("door").size() and "Steel" in names, "a door clicked, its colors are there to choose (%s)" % ", ".join(names))
+	_expect(_editor.selected_object == "door" and _editor.selected_palette == "steel", "and it is chosen already, in one (%s)" % _editor.selected_palette)
+	await _click_on(picker, picker._colors.get_child(names.find("Plastic Violet")))
+	_expect(not picker.visible and _editor.selected_palette == "plastic violet", "a click on violet chooses it and closes the picker")
+	selector._open()
+	await _ticks(3)
+	_expect((picker._colors.get_child(names.find("Plastic Violet")) as Button).button_pressed, "opened again, it is the one marked")
+	await _click_on(picker, picker._objects["torch"])
+	_expect(not picker.visible and _editor.selected_object == "torch", "a torch, which has only one, closes it at once")
+
+func _click_on(window: Window, button: Control) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = down
+		event.position = Vector2(window.position) + button.get_global_rect().get_center()
+		event.global_position = event.position
+		Input.parse_input_event(event)
+		await _ticks(2)
 
 func _check_runs(main: Node) -> void:
 	var objects: PlacedObjects = main.get_node("Objects")

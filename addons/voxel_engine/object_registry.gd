@@ -161,11 +161,17 @@ static func meshes(of: Node3D) -> Array:
 
 const ICON := 128
 
-## Its picture, for a button.
-static func get_icon(object: String) -> Texture2D:
-	if not _icons.has(object):
-		_icons[object] = picture_of(make(object))
-	return _icons[object]
+## Its picture, for a button, in a palette ("": its usual one).
+static func get_icon(object: String, palette := "") -> Texture2D:
+	var key := [object, palette if palette else usual_palette(object)]
+	if not _icons.has(key):
+		_icons[key] = picture_of(make(object, palette))
+	return _icons[key]
+
+## The color to show a palette by: its first role's, which is most of the thing.
+static func color_of(object: String, palette: String) -> Color:
+	var its := facts(object)
+	return Color(str(its["palettes"][palette][its["roles"][0]]["value"]))
 
 ## A picture of a thing, drawn once: from its front, or as the camera is told to look and with which way up. It takes the thing.
 static func picture_of(one: Node3D, looking := Vector3(1.0, -0.8, 1.6), up := Vector3.UP) -> Texture2D:
