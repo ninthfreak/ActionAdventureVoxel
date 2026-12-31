@@ -1,4 +1,4 @@
-[gd_scene load_steps=28 format=3]
+[gd_scene load_steps=30 format=3]
 
 [ext_resource type="Script" path="res://scripts/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="2_camrig"]
@@ -22,6 +22,8 @@
 [ext_resource type="Script" path="res://scripts/sky_light.gd" id="20_skylight"]
 [ext_resource type="Script" path="res://scripts/placed_objects.gd" id="21_objects"]
 [ext_resource type="Script" path="res://scripts/inventory.gd" id="22_inventory"]
+[ext_resource type="Script" path="res://scripts/interact.gd" id="23_interact"]
+[ext_resource type="Script" path="res://scripts/sun.gd" id="24_sun"]
 
 [sub_resource type="Resource" id="GenParams"]
 script = ExtResource("7_genparams")
@@ -67,6 +69,7 @@ light_color = Color(1, 0.95, 0.86, 1)
 light_energy = 1.2
 shadow_enabled = true
 directional_shadow_max_distance = 80.0
+script = ExtResource("24_sun")
 
 [node name="Player" type="CharacterBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 1, 0.5)
@@ -187,6 +190,12 @@ mode_manager_path = NodePath("../ModeManager")
 [node name="Inventory" type="CanvasLayer" parent="."]
 script = ExtResource("22_inventory")
 player_path = NodePath("../Player")
+mode_manager_path = NodePath("../ModeManager")
+
+[node name="Interact" type="CanvasLayer" parent="."]
+script = ExtResource("23_interact")
+player_path = NodePath("../Player")
+objects_path = NodePath("../Objects")
 mode_manager_path = NodePath("../ModeManager")
 
 [node name="BlockSelectorUI" type="CanvasLayer" parent="."]

@@ -10,7 +10,7 @@ class_name VoxelSave
 ##   mats           Vector3i -> its materials (ChunkData.mats)
 ##   rots           Vector3i -> how each block is turned (ChunkData.rots)
 ##   marks          number -> {at, name, by} (voxel_world.gd); none in a map from before 2026-12-30
-##   objects        cell -> {id, turn} (voxel_world.gd); none in a map from before 2026-12-30
+##   objects        cell -> {id, turn, open if it is} (voxel_world.gd); none in a map from before 2026-12-30
 ##   depth          how far down its rock goes; none in a map from before 2026-12-30, which had a thin crust
 ##   gen_version, params_hash   which map generator made it (voxel_world.gd)
 ##
@@ -176,6 +176,8 @@ static func _objects_in(found: Variant) -> Dictionary:
 		var object: Variant = found[at]
 		if at is Vector3i and object is Dictionary and object.get("id") is String and object.get("turn") is int:
 			out[at] = {"id": object["id"], "turn": posmod(object["turn"], 4)}
+			if object.get("open") == true:
+				out[at]["open"] = true
 	return out
 
 static func _name_at(palette: Array, id: int) -> String:

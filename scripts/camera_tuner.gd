@@ -83,7 +83,7 @@ func _build_ui() -> void:
 	vbox.add_child(sep)
 
 	_sun_label = Label.new()
-	_sun_slider = _add_slider(vbox, _sun_label, 10.0, 170.0, 1.0)
+	_sun_slider = _add_slider(vbox, _sun_label, 10.0, Sun.SET, 1.0)
 	_sun_slider.value_changed.connect(_on_sun_changed)
 
 	sep = HSeparator.new()
@@ -163,7 +163,7 @@ func _sync_from_rig() -> void:
 			_follow_sliders[row[0]].set_value_no_signal(rig.follow.get(row[0]))
 	var sun := _get_sun()
 	if sun:
-		_sun_slider.set_value_no_signal(-sun.rotation_degrees.x)
+		_sun_slider.set_value_no_signal(sun.angle)
 	else:
 		_sun_slider.set_value_no_signal(60.0)
 	_update_labels()
@@ -173,10 +173,10 @@ func _get_rig() -> Node:
 		return null
 	return get_node_or_null(camera_rig_path)
 
-func _get_sun() -> DirectionalLight3D:
+func _get_sun() -> Sun:
 	if sun_path.is_empty():
 		return null
-	return get_node_or_null(sun_path) as DirectionalLight3D
+	return get_node_or_null(sun_path) as Sun
 
 func _update_labels() -> void:
 	for row: Array in FOLLOW:
@@ -197,7 +197,7 @@ func _update_labels() -> void:
 		tod = "Afternoon"
 	else:
 		tod = "Dusk"
-	_sun_label.text = "Sun: %.0f° (%s)" % [angle, tod]
+	_sun_label.text = "Sun: set (Night)" if angle >= Sun.SET else "Sun: %.0f° (%s)" % [angle, tod]
 
 func _on_pitch_changed(value: float) -> void:
 	var rig := _get_rig()
@@ -226,5 +226,5 @@ func _on_dist_changed(value: float) -> void:
 func _on_sun_changed(value: float) -> void:
 	var sun := _get_sun()
 	if sun:
-		sun.rotation_degrees.x = -value
+		sun.angle = value
 	_update_labels()

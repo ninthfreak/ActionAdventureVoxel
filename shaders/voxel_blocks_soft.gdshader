@@ -9,7 +9,8 @@ render_mode specular_disabled, ambient_light_disabled, depth_prepass_alpha;
 void fragment() {
 	float left = cutaway_left(FRAGCOORD.xy);
 	vec4 color = block_color();
-	if (left <= 0.0 || (cutout && color.a < 0.5)) {
+	// what is thinned throws no shadow: of a roof the sides of its blocks did, a grid of thin lines
+	if (left <= 0.0 || (IN_SHADOW_PASS && left < 0.99) || (cutout && color.a < 0.5)) {
 		discard;
 	}
 	v_sky = daylight();

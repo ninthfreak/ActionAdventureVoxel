@@ -30,6 +30,7 @@ Switch with the keys, or in the **Mode** menu.
 | Run | Hold Shift | Right trigger |
 | Jump | Space | Bottom button (A) |
 | Flashlight: in hand, or away | F | Top button (Y) |
+| Open or close a door | E | Left button (X) |
 | Turn the camera (Explore) | | Right stick |
 | Camera Tuner: angle, zoom, sun | L | |
 | Movement sliders: speed, turning, jump | M | |

@@ -34,6 +34,9 @@ func _ready() -> void:
 
 func set_mode(m: int) -> void:
 	mode = m
+	var sun := get_node_or_null("../Sun") as Sun
+	if sun:
+		sun.lit = m == Mode.GOD                       # to work in
 	# tear down everything first, then activate the target mode
 	if _god:
 		_god.set_active(false)

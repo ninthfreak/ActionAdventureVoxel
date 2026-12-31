@@ -170,7 +170,7 @@ func _read_blocks(args: Dictionary) -> Dictionary:
 		if its.any(box.has):
 			legend.append("object %s, in %s to %s (shown as air), faces %s" % [ObjectRegistry.chosen_as(object["id"]) +
 				(" on the %s" % ObjectRegistry.is_on(object["id"]) if ObjectRegistry.is_on(object["id"]) else ""), _text(its[0]), _text(its[-1]),
-				ObjectRegistry.FACES[object["turn"]]])
+				ObjectRegistry.FACES[object["turn"]] + (", open" if object.get("open") else "")])
 	return _good("Each row is a z (the number before it), north at the top; its letters are x %d to %d.\n%s\n\n%s" % [
 		box.position.x, last.x, "\n".join(legend), "\n".join(layers)])
 
@@ -256,14 +256,21 @@ func _slice(above: float) -> void:
 	else:
 		Cutaway.cut(1.0, above + 1.0, 1e6, false, Vector3.ZERO, 0.0)
 	RenderingServer.global_shader_parameter_set("voxel_dark", 0.0)
+	_set_day(true)
 
 ## Back to what the mode hides. In Explore and Build the player sets it every frame.
 func _unslice() -> void:
 	_marks.enlarge(1.0)
 	_modes._reset_shader_globals()
+	_set_day(_modes.mode == _modes.Mode.GOD)
 	var god: Node = _modes._god
 	if god and god.active:
 		god._apply_slice()
+
+func _set_day(on: bool) -> void:
+	var sun := _modes.get_node_or_null("../Sun") as Sun
+	if sun:
+		sun.lit = on
 
 func _edit_map(args: Dictionary) -> Dictionary:
 	if not (args.get("steps") is Array) or args["steps"].is_empty():

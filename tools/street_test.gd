@@ -52,6 +52,14 @@ func _run() -> void:
 	folk.count = 0
 	for place: String in PLACES:
 		await _check_way(place, PLACES[place])
+	for at: Vector3i in _world.objects:                # with the doors open, into each home
+		if _world.objects[at]["id"] == "door":
+			(main.get_node("Objects") as PlacedObjects).toggle(at)
+	for i in 60:
+		await physics_frame
+	for place: String in PLACES:
+		if place.ends_with("door"):
+			await _check_home(place, PLACES[place])
 	print("street: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
 	quit(mini(_failed, 1))
 
@@ -114,3 +122,15 @@ func _steer(way: Vector3) -> void:
 			Input.action_press(one[0], one[1])
 		else:
 			Input.action_release(one[0])
+
+func _check_home(place: String, at: Vector3) -> void:
+	var inward := Vector3(0.0, 0.0, signf(at.z))
+	var from := Vector3(roundf(at.x - 0.5), at.y + 0.02, at.z)
+	_player.velocity = Vector3.ZERO
+	_player._put_feet(from)
+	_steer(inward)
+	for i in 90:
+		await physics_frame
+	_steer(Vector3.ZERO)
+	var feet: Vector3 = _player.global_position + Vector3.UP * _player._feet_height()
+	_expect((feet - from).dot(inward) > 2.0 and absf(feet.y - at.y) < 0.1, "through %s, into the home (%s)" % [place, feet])
