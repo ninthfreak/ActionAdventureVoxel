@@ -123,10 +123,11 @@ func _check_drags() -> void:
 	for id in _inventory.items:
 		for spot in Inventory.SPOTS:
 			_inventory.put(id, spot)
-			if not _agrees() or _inventory.at(spot) != id:
+			var may := not (_inventory.takes_both_hands(id) and spot in ["hip_L", "hip_R"])
+			if not _agrees() or (_inventory.at(spot) == id) != may:
 				_expect(false, "%s at %s" % [id, spot])
 		_inventory.put(id, Inventory.PACK)
-	_expect(_agrees(), "every item can be at every place")
+	_expect(_agrees(), "every item can be at every place, but none for both hands at a hip")
 
 func _check_both_hands() -> void:
 	for id: String in _inventory.equipped.values():
@@ -139,14 +140,45 @@ func _check_both_hands() -> void:
 	_expect(_inventory.at("L") == "mantle_torch" and _inventory.at("R") == "" and _agrees(), "taking the flashlight in the left puts the rifle away")
 	await _drag(_box("L"), _box("hip_L"))
 	await _drag(_tile("standard_rifle"), _box("R"))
+	await _drag(_box("R"), _box("hip_R"))
+	_expect(_inventory.at("R") == "standard_rifle" and _inventory.at("hip_R") == "" and _agrees(), "a hip box does not take the rifle")
+	var a := _middle(_box("R"))
+	await _mouse(a, MOUSE_BUTTON_LEFT, true)
+	await _mouse(a + Vector2(0, 60), MOUSE_BUTTON_NONE, false, true)
+	await _mouse(a + Vector2(0, 90), MOUSE_BUTTON_NONE, false, true)
+	_expect(_box("hip_R").modulate.a < 0.5 and _box("back").modulate.a == 1.0 and _window._help.text.contains("both hands"), "dragged, the hips are dimmed and the top line says why")
+	await _mouse(a + Vector2(0, 90), MOUSE_BUTTON_LEFT, false)
+	_expect(_box("hip_R").modulate.a == 1.0 and _window._help.text == InventoryWindow.HELP, "and let go, all is as before")
+	await _drag(_box("hip_L"), _box("R"))
+	_expect(_inventory.at("R") == "mantle_torch" and _inventory.at("back") == "standard_rifle" and _agrees(), "the flashlight dragged from the hip onto it: the rifle goes to the back")
+	_inventory.put("mantle_torch", "hip_L")
+	_inventory.put("standard_rifle", "R")
 	_window.hide()
 	await _press("use_item")
-	_expect(_inventory.at("R") == "mantle_torch" and _inventory.at("hip_L") == "standard_rifle" and _agrees(), "F swaps the right hand and the left hip")
+	_expect(_inventory.at("R") == "mantle_torch" and _inventory.at("back") == "standard_rifle" and _inventory.at("hip_L") == "" and _agrees(), "F draws the flashlight and puts the rifle on the back")
 	await _press("use_item")
-	_expect(_inventory.at("R") == "standard_rifle" and _inventory.at("hip_L") == "mantle_torch" and _agrees(), "and back")
+	_expect(_inventory.at("R") == "" and _inventory.at("hip_L") == "mantle_torch" and _agrees(), "F puts the flashlight back")
+	_inventory.put("mantle_torch", Inventory.PACK)
+	await _press("use_item")
+	_expect(_inventory.at("R") == "standard_rifle" and _inventory.at("back") == "" and _agrees(), "with nothing at the hip F draws the rifle from the back")
+	await _press("use_item")
+	_expect(_inventory.at("R") == "" and _inventory.at("back") == "standard_rifle" and _agrees(), "and puts it back there")
+	_inventory.put("standard_rifle", "R")
+	_inventory.put("standard_rifle_side_lever", "back")
+	_inventory.put("mantle_torch", "hip_L")
+	await _press("use_item")
+	_expect(_inventory.at("R") == "mantle_torch" and _inventory.where("standard_rifle") == Inventory.PACK and _agrees(), "with the back full the rifle goes to the pack")
+	_inventory.put("standard_rifle_side_lever", Inventory.PACK)
 
 func _check_ladder() -> void:
-	_inventory.put("mantle_torch", "R")               # the rifle goes to the hip
+	_inventory.put("standard_rifle", "R")
+	_player.set_physics_process(false)
+	_player._ladder = Ladder.new()
+	_inventory._physics_process(0.0)
+	_expect(_who.held_in("R") == "" and _who.carried_at("back") == "standard_rifle", "on a ladder the rifle is on the back")
+	_player._ladder = null
+	_inventory._physics_process(0.0)
+	_inventory.put("mantle_torch", "R")
 	_inventory.put("standard_rifle", "back")
 	_inventory.put("small_pistol", "hip_L")
 	_inventory.put("standard_pistol", "L")

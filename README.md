@@ -29,7 +29,7 @@ Switch with the keys, or in the **Mode** menu.
 | Move | WASD or arrow keys | Left stick |
 | Run | Hold Shift | Right trigger |
 | Jump | Space | Bottom button (A) |
-| Draw what is at the left hip, or put it back (the flashlight, to start) | F | Top button (Y) |
+| Draw what is at the left hip (or on the back), or put it back (the flashlight, to start) | F | Top button (Y) |
 | Inventory: open or close | I | |
 | Open or close a door | E | Left button (X) |
 | Turn the camera (Explore) | | Right stick |

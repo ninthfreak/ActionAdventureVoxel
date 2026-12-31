@@ -2,8 +2,8 @@ class_name Inventory
 extends CanvasLayer
 ## What the player has with them, and where: held items, by id. One can be in each hand, at each hip and
 ## on the back (the character system's own places); the rest are in the pack. The window (InventoryWindow,
-## key I) moves them; F swaps the right hand and the left hip, so what hangs there is drawn and put back.
-## An item held in both hands empties the other. An item that gives light gives it in the hand.
+## key I) moves them; F draws what is at the left hip, or puts back what is in the hand.
+## An item held in both hands empties the other, and never hangs at a hip: the back is its place. An item that gives light gives it in the hand.
 ## For now the player has one of every held item there is: the character's game file's, and those of
 ## the game files in `items/`.
 ## The hands are needed to hang from an edge and climb: meanwhile what they held hangs at a free place, still lit.
@@ -13,7 +13,9 @@ signal changed
 const RIGHT := RegionMap.SIDE_RIGHT
 const LEFT := RegionMap.SIDE_LEFT
 const HANDS: Array[String] = [RIGHT, LEFT]
-const DRAW_FROM := HeldItemShape.SPOT_LEFT_HIP       ## F swaps this and the right hand
+const DRAW_FROM := HeldItemShape.SPOT_LEFT_HIP       ## F draws from here, or with nothing here from the back
+const BACK := HeldItemShape.SPOT_BACK
+const HIPS: Array[String] = [HeldItemShape.SPOT_LEFT_HIP, HeldItemShape.SPOT_RIGHT_HIP]
 const SPOTS: Array[String] = [RIGHT, LEFT, HeldItemShape.SPOT_LEFT_HIP, HeldItemShape.SPOT_RIGHT_HIP, HeldItemShape.SPOT_BACK]
 const PACK := ""                                     ## on nobody: only in the window
 const ITEMS := "res://items"
@@ -89,33 +91,51 @@ func where(id: String) -> String:
 func takes_both_hands(id: String) -> bool:
 	return HeldItemShape.two_handed(item_of(id))
 
-## Put an item at a place, or in the PACK. What was there goes where the item came from. An item held
-## in both hands and one in the other hand cannot be: the other goes into the pack.
+## Whether an item may be at a place. Owner, 2026-12-31: "No two handed items can be stored on the hips/belt."
+func fits(id: String, spot: String) -> bool:
+	return not (spot in HIPS and takes_both_hands(id))
+
+## Put an item at a place, or in the PACK. What was there goes where the item came from; if it does not
+## fit there, onto the back if that is free, else into the pack. An item held in both hands and one in
+## the other hand cannot be: the other goes into the pack.
 func put(id: String, spot: String) -> void:
 	if not id in items or spot != PACK and not spot in SPOTS:
 		push_warning("inventory: no item '%s' to put at '%s'" % [id, spot])
 		return
 	var from := where(id)
-	if from == spot:
+	if from == spot or not fits(id, spot):
 		return
 	var there := at(spot)
 	equipped.erase(from)
 	if spot != PACK:
 		equipped[spot] = id
 		if there and from != PACK:
-			equipped[from] = there
+			if fits(there, from):
+				equipped[from] = there
+			elif at(BACK) == "":
+				equipped[BACK] = there
 	if at(LEFT) and at(RIGHT) and (takes_both_hands(at(LEFT)) or takes_both_hands(at(RIGHT))):
 		var stays := spot if spot in HANDS else from
 		equipped.erase(LEFT if stays == RIGHT else RIGHT)
 	_show()
 	changed.emit()
 
-## The key F: what is in the right hand and what is at the left hip change places.
+## What F puts back: what is in the right hand, or in both by the left.
+func in_hand() -> String:
+	return at(LEFT) if at(RIGHT) == "" and at(LEFT) and takes_both_hands(at(LEFT)) else at(RIGHT)
+
+## The key F: draw what is at the left hip, and put what was in the hand back there; an item for both
+## hands goes onto the back, and is drawn from there when nothing is at the hip.
 func draw() -> void:
+	var held := in_hand()
 	if at(DRAW_FROM):
+		if held and not fits(held, DRAW_FROM):
+			put(held, BACK if at(BACK) == "" else PACK)
 		put(at(DRAW_FROM), RIGHT)
-	elif at(RIGHT):
-		put(at(RIGHT), DRAW_FROM)
+	elif held:
+		put(held, DRAW_FROM if fits(held, DRAW_FROM) else BACK)
+	elif at(BACK):
+		put(at(BACK), RIGHT)
 
 ## Its picture. A gun is long and thin, and stands barrel up as it is made: it is seen from its side
 ## and slanted, which fills the square and tells one from another.
@@ -178,11 +198,8 @@ func _on_body() -> Dictionary:
 			continue
 		var id: String = now[hand]
 		now.erase(hand)
-		var places := HeldItemShape.SPOTS.duplicate()     # left hip, right hip, back
-		if takes_both_hands(id):
-			places.reverse()                                # a long one is best on the back
-		for place: String in places:
-			if not now.has(place):
+		for place in HeldItemShape.SPOTS:                 # left hip, right hip, back
+			if not now.has(place) and fits(id, place):
 				now[place] = id
 				break                                          # with none free it is out of sight meanwhile
 	return now
@@ -240,7 +257,7 @@ func _build_bar() -> void:
 	_draw_button = _bar_button(draw)
 	_draw_button.toggle_mode = true                  # a yellow frame around what is in the hand
 	_draw_button.add_theme_constant_override("icon_max_width", int(ICON))
-	_draw_button.tooltip_text = "Swap the right hand and the left hip"
+	_draw_button.tooltip_text = "Draw what is at the left hip, or put it back"
 	var bag := _bar_button(open)
 	bag.text = "Inventory  [I]"
 
@@ -254,8 +271,10 @@ func _bar_button(pressed: Callable) -> Button:
 	return button
 
 func _show_bar() -> void:
-	var id := at(RIGHT) if at(RIGHT) else at(DRAW_FROM)
+	var id := in_hand()
+	for spot: String in [DRAW_FROM, BACK]:
+		id = id if id else at(spot)
 	_draw_button.disabled = id == ""
 	_draw_button.icon = picture(id) if id else null
 	_draw_button.text = (item_of(id).name if id else "Nothing to draw") + "  [F]"
-	_draw_button.set_pressed_no_signal(at(RIGHT) != "")
+	_draw_button.set_pressed_no_signal(in_hand() != "")

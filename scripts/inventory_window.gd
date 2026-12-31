@@ -5,6 +5,7 @@ extends PopupPanel
 ## grid. The person is seen from behind, as in play, so their right hand is on the right.
 ## An item keeps its square in the grid when it is in a box: the square is dimmed and says where it is.
 
+const HELP := "Drag an item to a box. Drag it back to the grid to put it away.   I or Esc closes."
 const BOX := Vector2(88.0, 88.0)
 const TILE := Vector2(112.0, 163.0)
 const COLUMNS := 5
@@ -37,6 +38,7 @@ var inventory: Inventory
 
 var _boxes := {}                                     ## spot -> Button
 var _tiles := {}                                     ## item -> Button
+var _help: Label
 var _outline: PackedVector2Array
 
 func _ready() -> void:
@@ -46,8 +48,9 @@ func _ready() -> void:
 	add_child(rows)
 	var help := Label.new()
 	help.theme_type_variation = "PickerHelp"
-	help.text = "Drag an item to a box. Drag it back to the grid to put it away.   I or Esc closes."
+	help.text = HELP
 	rows.add_child(help)
+	_help = help
 	var sides := HBoxContainer.new()
 	sides.add_theme_constant_override("separation", 20)
 	rows.add_child(sides)
@@ -72,7 +75,7 @@ func _build_figure() -> Control:
 		var box := _square(BOX, true)
 		box.position = PLACES[spot][0] - BOX * 0.5
 		box.size = BOX
-		box.set_drag_forwarding(_drag_from.bind(spot, box), _can_drop, _drop_at.bind(spot))
+		box.set_drag_forwarding(_drag_from.bind(spot, box), _can_drop_at.bind(spot), _drop_at.bind(spot))
 		figure.add_child(box)
 		_boxes[spot] = box
 		var title := Label.new()
@@ -158,6 +161,22 @@ func _drag_item(_at: Vector2, id: String, from: Button) -> Variant:
 
 func _can_drop(_at: Vector2, data: Variant) -> bool:
 	return data is Dictionary and data.has("item")
+
+func _can_drop_at(at: Vector2, data: Variant, spot: String) -> bool:
+	return _can_drop(at, data) and inventory.fits(data["item"], spot)
+
+## While an item is dragged, the boxes it cannot go in are dimmed, and the line at the top says why.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_DRAG_BEGIN and _can_drop(Vector2.ZERO, gui_get_drag_data()):
+		var id: String = gui_get_drag_data()["item"]
+		for spot: String in _boxes:
+			_boxes[spot].modulate.a = 1.0 if inventory.fits(id, spot) else 0.3
+		if not inventory.fits(id, Inventory.DRAW_FROM):
+			_help.text = "%s takes both hands: it can go in a hand or on the back, not at a hip." % inventory.item_of(id).name
+	elif what == NOTIFICATION_DRAG_END and _help:
+		_help.text = HELP
+		for spot: String in _boxes:
+			_boxes[spot].modulate.a = 1.0
 
 func _drop_at(_at: Vector2, data: Variant, spot: String) -> void:
 	inventory.put(data["item"], spot)

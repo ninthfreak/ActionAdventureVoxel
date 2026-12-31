@@ -8,7 +8,8 @@ same popup window will be a grid that holds the items the player is carrying."
 - **Drag** an item: grid to box, box to box (the two change places), box to grid (put away).
 - The person is seen **from behind**, as in play, so their right hand is on the right.
 - An item keeps its square in the grid. In a box, the square is dimmed and says where the item is.
-- **F** swaps the right hand and the left hip: it draws what hangs there, and puts it back.
+- **F** draws what is at the left hip, or puts back what is in the hand. A two-handed item goes onto the
+  back instead (into the pack if the back is full), and F draws it from there when the hip is empty.
 
 ## Items
 
@@ -20,16 +21,16 @@ same popup window will be a grid that holds the items the player is carrying."
 
 ## Places
 
-- The five boxes are the character system's own places (`HeldItemShape.SPOTS` and the hands). Any
-  held item can be at any of them; the editor sets no limits.
+- The five boxes are the character system's own places (`HeldItemShape.SPOTS` and the hands). The
+  editor sets no limits; the game sets one. Owner, 2026-12-31: "No two handed items can be stored on
+  the hips/belt." While one is dragged the hip boxes are dimmed, and the top line says why.
 - An item with a second grip (seven of the ten guns) takes both hands: the other hand's box shows it
   dimmed, and what that hand had goes into the pack.
 - How an item hangs is its **hang point**, set in the editor's Hang page. The guns have none yet, so
-  they hang by the grip with the barrel up: fine on the back, but a long one at a hip crosses the
-  chest and reaches the face.
+  they hang by the grip with the barrel up.
 - Lights are lit in a hand, and out at a hip or on the back.
 - On a ladder or a ledge both hands are needed: what they held hangs at a free place meanwhile (a
-  long item on the back if it can), still lit. With no free place it is out of sight until after.
+  two-handed one only on the back), still lit. With no free place it is out of sight until after.
 
 ## Not there yet
 
