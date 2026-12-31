@@ -65,6 +65,7 @@ the 2.6 years, and it is not saved with a map.
   world as a bright star beside it (`shaders/gas_giant.gdshader`, on the `GasGiant` node).
 - **Seen in Build mode only.** Explore's camera looks down at the ground. God mode has the day.
 - **Drawn 12 times as wide as it would be** (`GIANT_DRAWN`; its distance to the star grows with it). As
-  it is, 0.23 degrees (`night-sky.md`), it is a few dots on the screen.
+  it is, 0.23 degrees (`night-sky.md`), it is a few dots on the screen. Decided (owner, the same day:
+  "Keep it at 12."): with its rings it is about 12 of our moons wide.
 - A square with a shader, and not Godot's sky: its sky draws a sun as a plain disk, and a picture laid
   on the whole sky would be too coarse for something this small.
