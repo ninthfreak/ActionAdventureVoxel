@@ -20,7 +20,4 @@ Tried and not taken:
   leaves the ground going down, and cannot climb while pushing into a wall alongside
   (`tools/walk_test.gd`). It would change how all movement feels.
 
-The townsfolk use the same physics and have no such cure; none has been seen held fast.
-
-Not this: `tools/townsfolk_test.gd` fails now and then at "nobody off the ground" (1 run of 6, a few
-looks of 6480), before this change too. Not looked into.
+The townsfolk cannot be held fast so: they are not moved by `move_and_slide` (`townsperson.gd`, `_go`).

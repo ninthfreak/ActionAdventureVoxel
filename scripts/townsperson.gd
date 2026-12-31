@@ -150,8 +150,9 @@ func _go(safe: Vector3) -> void:
 		to = global_position
 	elif safe.distance_to(_agent.velocity) > 0.05 and not _has_floor(safe):
 		to = global_position + _agent.velocity * delta    # aside is a drop: straight on
-	var step := _off_walls(to) - global_position
-	step = step.limit_length(PACE.y * delta)
+	var step := _step_to(to, delta)
+	if step and not _is_ground(global_position + step):   # put aside over a hole, by the others or a wall
+		step = _along_the_edge(delta)
 	global_position += step
 
 	_speed = lerpf(_speed, step.length() / delta, minf(delta * 8.0, 1.0))
@@ -163,6 +164,24 @@ func _go(safe: Vector3) -> void:
 			stop()
 	if _cycle > 0.0:
 		_animate()
+
+func _step_to(to: Vector3, delta: float) -> Vector3:
+	return (_off_walls(to) - global_position).limit_length(PACE.y * delta)
+
+## The way they were going, or as near to it as there is ground; else they wait.
+func _along_the_edge(delta: float) -> Vector3:
+	if is_standing():
+		return Vector3.ZERO
+	for turn: float in [0.0, 45.0, -45.0, 90.0, -90.0]:
+		var way := _agent.velocity.rotated(Vector3.UP, deg_to_rad(turn))
+		var step := _step_to(global_position + way * delta, delta)
+		if not _blocked(way) and _is_ground(global_position + step):
+			return step
+	return Vector3.ZERO
+
+## Whether there is something to stand on right there, no deeper than they can step down.
+func _is_ground(at: Vector3) -> bool:
+	return not _ray(at + Vector3.UP * 0.8, at + Vector3.DOWN * 0.6).is_empty()
 
 func _has_floor(that_way: Vector3) -> bool:
 	var ahead := global_position + Vector3.UP * 0.8 + that_way.normalized() * (RADIUS + 0.05)

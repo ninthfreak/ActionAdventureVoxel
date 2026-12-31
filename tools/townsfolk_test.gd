@@ -26,9 +26,11 @@ func _run() -> void:
 	_world = main.get_node("VoxelWorld")
 	_player = main.get_node("Player")
 	_folk = main.get_node("Townsfolk")
+	_world.regenerate(7)                             # the same town always, not the map last saved
 	await _come(main.get_node("Walkable"))
 	await _walk_about()
 	await _meet_player()
+	await _round_a_hole(main.get_node("Walkable"))
 	await _world_changes(main.get_node("Walkable"))
 	print("townsfolk: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
 	quit(mini(_failed, 1))
@@ -139,6 +141,46 @@ func _meet_player() -> void:
 		Input.action_release(action)
 	_expect(not hung, "the player does not hang from somebody's head (%.2f m near)" % close)
 	who._stand = 1.0
+
+## A hole a block wide, and everybody sent over to the other side of it at once, in each other's way.
+func _round_a_hole(walkable: Walkable) -> void:
+	var hole := Vector3i.MAX                         # the middle of level open ground
+	for x in range(-20, 21):
+		for z in range(-20, 21):
+			if hole == Vector3i.MAX and range(-5, 6).all(func(i: int) -> bool: return range(-5, 6).all(func(j: int) -> bool:
+					return _world.get_block(x + i, -1, z + j) != Blocks.AIR and _world.get_block(x + i, 0, z + j) == Blocks.AIR)):
+				hole = Vector3i(x, -1, z)
+	var middle := Vector3(hole.x, 0.0, hole.z)
+	var level := await _cross(middle)
+	_world.set_block(hole.x, hole.y, hole.z, Blocks.AIR)
+	await walkable.ready_to_walk
+	if walkable._changed:
+		await walkable.ready_to_walk
+	var round_it := await _cross(middle)
+	_expect(round_it[0] == 0, "round a hole, in a crowd: nobody goes down in it (%d ticks)" % round_it[0])
+	_expect(round_it[1] > 0.6 * level[1], "and they get over there: %d, of %d with no hole" % [round_it[1], level[1]])
+
+## [ticks somebody was below the ground, how many came to the other side], of six rounds.
+func _cross(middle: Vector3) -> Array:
+	var below := 0
+	var across := 0
+	for round in 6:
+		var going := {}
+		for k in _folk.people.size():
+			var who := _folk.people[k]
+			var out := Vector3.RIGHT.rotated(Vector3.UP, (k + round * 0.3) * TAU / _folk.people.size()) * 3.5
+			who.put(middle + out)
+			who._stand = 0.0
+			who._agent.target_position = middle - out
+			going[who] = middle - out
+		for i in 600:
+			await _ticks(1)
+			for who in _folk.people:
+				below += int(who.global_position.y < -0.05)
+				if going.has(who) and Vector2(who.global_position.x - going[who].x, who.global_position.z - going[who].z).length() < 1.2:
+					going.erase(who)
+					across += 1
+	return [below, across]
 
 ## A block put on somebody, then another map.
 func _world_changes(walkable: Walkable) -> void:
