@@ -3,7 +3,7 @@
 **Decided** (owner, 2026-12-31): this world is a planet of its own, much like Earth, with darker
 nights. It is not a moon of a gas giant ("not this game, it already has to worry about so many other
 weird systems"). But "it has an orbit close to another planet (maybe a couple) that are gas giants
-and close enough to give off similar light as Earth's moon." How many, how far and how large is open.
+and close enough to give off similar light as Earth's moon." How many there are, and how large, is open.
 
 ## Giants in the orbits beside it
 
@@ -23,8 +23,20 @@ is at its best, against our full moon. "Season": how long it stays over half of 
 - A giant on the inside shows its dark side when it is nearest, so it never does as well.
 - It cannot be much nearer: under about 17% (Saturn's size) or 27% (Jupiter's) the two orbits are not
   sure to last. A giant on both sides makes that harder; not worked out.
-- **Suggestion:** the home world is a moon of this giant. The World board has the home world 15 to 25%
-  further out and a launch window every 3 to 5 years, "another planet or possibly a moon": the same orbit.
+
+## The home world is a moon of the giant
+
+**Decided** (owner, 2026-12-31: "Yes, the giant's moon"). It fits what the World board has: another
+world of the same system, "another planet or possibly a moon", 15 to 25% further out. With the orbit
+20% wider, a trip takes about 7 months and a window comes every 4.2 years, in the giant's bright season.
+
+- Seen from here in that season it is a bright star beside the giant, about ten times as bright as
+  Venus is to us, if it is Earth's size. It goes from one side of the giant to the other and back in
+  days, never more than about 1.5 to 2.5 degrees off (for a moon that takes 5 to 10 days around).
+- Out of season it is lost in the giant's light to the eye, and a small telescope still finds it.
+- A moon of Earth's size is rare, and was probably captured. It never has to be explained: the board
+  has the home world as background only.
+- Still open: how large the giant is, whether it has rings, whether there is a second one.
 
 ## If it were a moon: kept for another game
 
