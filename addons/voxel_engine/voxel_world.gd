@@ -38,7 +38,8 @@ var strip := false:
 var marks := {}
 
 ## What stands in the world and is not a block (ObjectRegistry): the cell of its lowest corner
-## (least x, y and z) -> {id: its name, turn: 0 to 3, open: true if it is}. No two share a cell, nor a block and an
+## (least x, y and z) -> {id: its name, turn: 0 to 3, open: true if it is, palette, engines:
+## {mount: engine, "" for none} where they were changed}. No two share a cell, nor a block and an
 ## object. Saved with the map; changed by edit().
 var objects := {}
 var _object_cells := {}                              ## each cell one is in -> where that is in `objects`
@@ -296,6 +297,13 @@ func set_open(at: Vector3i, open: bool) -> void:
 		objects[at]["open"] = true
 	else:
 		objects[at].erase("open")
+
+## Another engine at a mount, or "" for none: saved with the map, and no step of the history either.
+func set_engine(at: Vector3i, mount: String, engine: String) -> void:
+	var engines: Dictionary = objects[at].get("engines", {}).duplicate()
+	engines[mount] = engine
+	objects[at]["engines"] = engines
+	objects_changed.emit()
 
 func remove_object(step_name: String, at: Vector3i) -> void:
 	edit(step_name, {}, {at: {}})

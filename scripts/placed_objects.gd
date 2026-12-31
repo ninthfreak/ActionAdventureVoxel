@@ -22,7 +22,7 @@ const FADE_OVER := 15.0
 @export var player_path: NodePath
 
 var _world: Node
-var _nodes := {}                                     ## cell -> [the object's name, its turn, its node, its palette]
+var _nodes := {}                                     ## cell -> [the object's name, its turn, its node, its palette, its engines]
 var _opens := {}                                     ## cell -> what of it moves: [[its body, its box], ...]
 var _moving := {}                                    ## those whose moving pieces are not in the way just now
 var _lights: Array[Light3D] = []
@@ -38,7 +38,8 @@ func _ready() -> void:
 func _put_up() -> void:
 	for at: Vector3i in _nodes.keys():
 		var now: Dictionary = _world.objects.get(at, {})
-		if now.get("id") != _nodes[at][0] or now.get("turn") != _nodes[at][1] or now.get("palette", "") != _nodes[at][3]:
+		if now.get("id") != _nodes[at][0] or now.get("turn") != _nodes[at][1] or now.get("palette", "") != _nodes[at][3] \
+				or now.get("engines", {}) != _nodes[at][4]:
 			_nodes[at][2].queue_free()
 			_nodes.erase(at)
 			_opens.erase(at)
@@ -56,13 +57,17 @@ func _put_up() -> void:
 			_opens[at] = _give_bodies(id, one)
 		else:
 			one.add_child(_body(id, collision_of(id)[0]))
+		ObjectRegistry.fit_engines(one, _world.objects[at])
+		for engine in EngineMount.engines_in(one):
+			engine.add_child(_body(id, _shape_of(engine)))
 		add_child(one)
 		Running.start(one, ObjectRegistry.facts(id))
+		EngineMount.start(one, ObjectRegistry.facts(id))
 		for light: Light3D in one.find_children("*", "Light3D", true, false):
 			light.distance_fade_enabled = true
 			light.distance_fade_begin = FADE_FROM
 			light.distance_fade_length = FADE_OVER
-		_nodes[at] = [id, turn, one, palette]
+		_nodes[at] = [id, turn, one, palette, _world.objects[at].get("engines", {})]
 	for at: Vector3i in _opens:
 		var open: bool = _world.objects[at].get("open", false)
 		if Openable.is_open(_nodes[at][2]) != open:
@@ -86,6 +91,29 @@ func _process(delta: float) -> void:
 	_lights.sort_custom(func(a: Light3D, b: Light3D) -> bool: return near.call(a) < near.call(b))
 	for i in _lights.size():
 		_lights[i].shadow_enabled = i < SHADOWS
+
+# --- Engines ------------------------------------------------------------------
+
+## Those that have a place for one.
+func with_engines() -> Array:
+	return _nodes.keys().filter(func(at: Vector3i) -> bool: return not ObjectRegistry.mounts_of(_nodes[at][0]).is_empty())
+
+## Where its engines' shafts are, there or not.
+func mounts_at(at: Vector3i) -> Array:
+	return ObjectRegistry.mounts_of(_nodes[at][0]).map(func(mount: Dictionary) -> Vector3:
+		return (_nodes[at][2].get_node(NodePath(mount["path"])) as Node3D).global_position)
+
+## An engine as it stands, for people to bump into; its wheels turn within that.
+func _shape_of(engine: Node3D) -> Shape3D:
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(_faces_of(engine))
+	return shape
+
+static func _faces_of(one: Node3D) -> PackedVector3Array:
+	var faces := PackedVector3Array()
+	for found: Array in ObjectRegistry.meshes(one):
+		faces.append_array(found[1] * found[0].mesh.get_faces())
+	return faces
 
 # --- What opens ---------------------------------------------------------------
 
@@ -173,7 +201,7 @@ func _layer(id: String) -> int:
 ## [its shape, just as it looks, and whether it is large]: made once for each object.
 static func collision_of(object: String) -> Array:
 	if not _collisions.has(object):
-		var one := ObjectRegistry.make(object)
+		var one := ObjectRegistry.make(object)        # without its engine: that has a body of its own
 		var faces := PackedVector3Array()
 		var box := AABB()
 		for found: Array in ObjectRegistry.meshes(one):
@@ -193,8 +221,19 @@ static func faces_in(objects: Dictionary) -> Array:
 		var id: String = objects[at]["id"]
 		var found := collision_of(id)
 		if found[1]:
-			out.append([(found[0] as ConcavePolygonShape3D).get_faces(), ObjectRegistry.transform_of(id, at, objects[at]["turn"])])
+			out.append([_faces_with_engines(objects[at]) if ObjectRegistry.mounts_of(id) else (found[0] as ConcavePolygonShape3D).get_faces(), ObjectRegistry.transform_of(id, at, objects[at]["turn"])])
 	return out
+
+static var _with_engines := {}                       ## [name, its engines] -> triangles
+
+static func _faces_with_engines(object: Dictionary) -> PackedVector3Array:
+	var key := [object["id"], object.get("engines", {})]
+	if not _with_engines.has(key):
+		var one := ObjectRegistry.make(object["id"])
+		ObjectRegistry.fit_engines(one, object)
+		_with_engines[key] = _faces_of(one)
+		one.free()
+	return _with_engines[key]
 
 ## Those above a cut are not drawn. They stay where they are, and a lamp stays lit.
 func apply_cut() -> void:

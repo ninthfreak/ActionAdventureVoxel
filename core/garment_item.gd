@@ -75,6 +75,8 @@ const BLOCK := "block"
 ## gun on a mount, a telephone. Parts, colors in roles and palettes as a held item has, and a size in blocks: the
 ## space it takes in the world. Kept in the game file under "objects".
 const OBJECT := "object"
+## The objects the Engines tab makes (made_on): engines, each made from a few values (GarmentItem.engine; EngineShape).
+const ENGINE := "engine"
 const HELD_CATEGORIES: Array[String] = ["weapon", "shield", "tool", "consumable", "other"]
 const DEFAULT_PALETTE := "default"
 const DEFAULT_ROLE := "cloth"
@@ -162,6 +164,11 @@ var turns_at := USUAL_TURNS_AT
 const USUAL_TURNS_AT := 30.0
 ## An object's keyed clips (ObjectClips.clean_clip: name, length, loop, keys for its pieces).
 var clips: Array = []
+## An engine's values (EngineShape), from which an object that is one has all the rest made; {} for any other object.
+var engine: Dictionary = {}
+## The mounts for engines in an object that is none itself (a truck's): each {"size", "engine": the id of the one it comes with,
+## "palette", "on", "place", "facing", "clip", "turns"} (EngineShape.clean_place). Linked: the engine is an item of the same game file.
+var engines: Array = []
 
 
 static func create(p_id: String, p_name: String, p_category: String = "other") -> GarmentItem:
@@ -274,6 +281,7 @@ static func slot_label(p_slot: String) -> String:
 		HELD: return "Held items"
 		BLOCK: return "Blocks"
 		OBJECT: return "Objects"
+		ENGINE: return "Engines"
 		CLOTHES: return "Clothes"
 	return p_slot.capitalize()
 
@@ -301,9 +309,16 @@ func is_parts_hat() -> bool:
 
 
 ## Which tab makes it, as the editor's item lists sort them: HELD for the Items tab (held items, and hats made of
-## parts), CLOTHES for the Clothes tab (clothing of regions), else its feature slot.
+## parts), CLOTHES for the Clothes tab (clothing of regions), ENGINE for the Engines tab, else its slot.
 func made_on() -> String:
+	if is_engine():
+		return ENGINE
 	return HELD if is_parts_hat() else slot
+
+
+## An object made from an engine's values (EngineShape).
+func is_engine() -> bool:
+	return slot == OBJECT and not engine.is_empty()
 
 
 ## True when the item has any special shape.
@@ -583,7 +598,9 @@ func to_json() -> Dictionary:
 				"params": JsonIO.normalize_numbers(e.get("params", {})),
 			})
 		out["specials"] = list
-	if slot == HELD or slot == OBJECT or slot == BLOCK or is_parts_hat():   # (the game file writes a block by BlockShape)
+	if is_engine():                                      # the rest of it is made from these (EngineShape)
+		out["engine"] = engine.duplicate()
+	elif slot == HELD or slot == OBJECT or slot == BLOCK or is_parts_hat():   # (the game file writes a block by BlockShape)
 		var list: Array = []
 		for part in parts:
 			var clean := HeldItemShape.clean_part(part, roles[0] if not roles.is_empty() else DEFAULT_ROLE)
@@ -591,7 +608,7 @@ func to_json() -> Dictionary:
 				clean["piece"] = String(part["piece"])
 			list.append(clean)
 		out["parts"] = list
-	if slot == OBJECT:
+	if slot == OBJECT and not is_engine():
 		out["size"] = ObjectShape.clean_size(blocks_size)
 		var list2: Array = []
 		for piece in pieces:
@@ -609,6 +626,8 @@ func to_json() -> Dictionary:
 			out["outlets"] = outlets.map(func(o: Dictionary) -> Dictionary: return ItemPoints.clean_outlet(o))
 			out["meets"] = meets
 			out["turns_at"] = turns_at
+		if not engines.is_empty():
+			out["engines"] = engines.map(func(e: Dictionary) -> Dictionary: return EngineShape.clean_place(e))
 	if slot == HELD or slot == OBJECT:
 		var finished := LightSettings.clean_finishes(finishes, roles)
 		if not finished.is_empty():
@@ -707,6 +726,12 @@ static func from_json(p_id: String, data: Dictionary, p_slot: String = CLOTHES) 
 		var raw_band: Variant = data.get("band", LowpolyHat.BAND)
 		item.band = clampf(float(raw_band) if (raw_band is float or raw_band is int) else LowpolyHat.BAND,
 			LowpolyHat.BAND_LOW, LowpolyHat.BAND_HIGH)
+	if p_slot == OBJECT and data.get("engine") is Dictionary:                        # version 53
+		item.engine = EngineShape.clean(data["engine"])
+		item.finishes = LightSettings.clean_finishes(data.get("finishes"), item.roles)
+		EngineShape.build(item)
+		item.light = LightSettings.clean(data.get("light"))
+		return item
 	if p_slot == OBJECT:
 		item.blocks_size = ObjectShape.clean_size(data.get("size", [1, 1, 1]))
 	if p_slot == HELD or p_slot == OBJECT or p_slot == BLOCK or item.made_of_parts:
@@ -743,6 +768,11 @@ static func from_json(p_id: String, data: Dictionary, p_slot: String = CLOTHES) 
 			for raw in raw_outlets:
 				if raw is Dictionary:
 					item.outlets.append(ItemPoints.clean_outlet(raw))
+		var raw_engines: Variant = data.get("engines", [])                        # version 54
+		if raw_engines is Array:
+			for raw in raw_engines:
+				if raw is Dictionary:
+					item.engines.append(EngineShape.clean_place(raw))
 		item.meets = clampf(ObjectShape._number(data.get("meets"), 0.0), 0.0, ItemPoints.MOST_MEETS)
 		item.turns_at = clampf(ObjectShape._number(data.get("turns_at"), USUAL_TURNS_AT), 1.0, 360.0)
 		ObjectShape.tidy(item)

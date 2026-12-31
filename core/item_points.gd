@@ -20,9 +20,10 @@ extends RefCounted
 const MUZZLE := "muzzle"
 const EXHAUST := "exhaust"
 const HOSE := "hose"                   ## an object's only: where a hose goes on (AirHose)
+const SHAFT := "shaft"                 ## an engine's only: the end of its shaft, which it is mounted by (EngineShape)
 const KINDS: Array[String] = [MUZZLE, EXHAUST]
-const OUTLET_KINDS: Array[String] = [MUZZLE, EXHAUST, HOSE]
-const OUTLET_LABELS: Array[String] = ["Muzzle", "Exhaust", "Hose"]
+const OUTLET_KINDS: Array[String] = [MUZZLE, EXHAUST, HOSE, SHAFT]
+const OUTLET_LABELS: Array[String] = ["Muzzle", "Exhaust", "Hose", "Shaft"]
 const WAYS: Array[String] = ["+x", "-x", "+y", "-y", "+z", "-z"]
 
 

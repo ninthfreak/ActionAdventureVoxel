@@ -162,6 +162,13 @@ extends RefCounted
 ##      game keeps it going; Running). In an older file the starter door gets its skins that are not wood, and the starter
 ##      pump jack's clip "Pump" runs.
 ##  52  Nothing new to hold. In an older file the starter chair and windows get the door's skins that are not wood.
+##  53  An object may be an "engine" ({"layout", "cylinders", "bore", "valves", "cooling", "fuel", "feed", "mount"}; EngineShape):
+##      its parts, pieces, clip and exhausts are made from those, and are not in the file. Nothing to change in an older file.
+##  54  An object may have "engines" in it ([{"engine": its id, "palette", "on", "place", "facing"}]; EngineShape.clean_place).
+##      Nothing to change in an older file.
+##  55  Those are mounts, each with a "size" and what the engine drives ("clip", "turns"), and "place" is where the end of the
+##      engine's shaft is. In an older file it was the middle of its floor: moved to its shaft, the mount as big as the engine.
+##  56  A mount has "needs_kw", the power it takes to move what is there (0: any). Nothing to change in an older file.
 ##
 ## The game's name is its file's name ("Action Adventure.chargame" is Action Adventure): one way to name it.
 
@@ -169,7 +176,7 @@ extends RefCounted
 const FORMAT := "chargame"
 ## Before version 31 the file was its JSON alone, under this format name, from when the characters were voxels.
 const OLD_FORMAT := "voxel_wardrobe"
-const VERSION := 52                 ## 52: the chair and windows' skins; 51: hose ends, clips that run by themselves; 50: objects' muzzles, hands at spots; 49: muzzle and exhaust points; 48: items aimed in one hand; 47: lights, placed items; 46: the table's materials; 45: which end goes over the shoulder; 44: haunted portraits' eyes; 43: portraits in three shapes; 42: portraits; 41: crudely painted sign icons; 40: static sign (39: sweep icons; 38: sweep board; 37: object clips; 36: spots; 35: moving pieces; ...)
+const VERSION := 56                 ## 56: what a mount needs in power; 55: engine mounts; 54: engines in objects; 53: engines; 52: the chair and windows' skins; 51: hose ends, clips that run by themselves; 50: objects' muzzles, hands at spots; 49: muzzle and exhaust points; 48: items aimed in one hand; 47: lights, placed items; 46: the table's materials; 45: which end goes over the shoulder; 44: haunted portraits' eyes; 43: portraits in three shapes; 42: portraits; 41: crudely painted sign icons; 40: static sign (39: sweep icons; 38: sweep board; 37: object clips; 36: spots; 35: moving pieces; ...)
 const EXTENSION := "chargame"
 ## The file within a .chargame that holds the game file's JSON; and the folder that holds its clips.
 const GAME_JSON := "game.json"
@@ -289,7 +296,7 @@ func _add_starter_sign_icons() -> void:
 
 ## The starter objects (ObjectShape.STARTERS). (An id an older file's item already has keeps that item.)
 func _add_starter_objects() -> void:
-	for it in ObjectShape.starters():
+	for it: GarmentItem in ObjectShape.starters() + ([StarterWorks.engine()] as Array[GarmentItem]):
 		if not items.has(it.id):
 			items[it.id] = it
 
@@ -775,6 +782,7 @@ func add_item(item: GarmentItem) -> void:
 
 func remove_item(item_id: String) -> void:
 	items.erase(item_id)
+	_empty_places()
 	for outfit in outfits.keys():
 		var worn: Array = outfits[outfit]
 		for i in range(worn.size() - 1, -1, -1):
@@ -785,6 +793,25 @@ func remove_item(item_id: String) -> void:
 	for archetype_id in archetypes.keys():
 		(archetypes[archetype_id] as Archetype).drop_item(item_id)
 	mark_dirty()
+
+
+## The objects an engine is in, by name.
+func objects_with(engine_id: String) -> Array[String]:
+	var out: Array[String] = []
+	for id in item_ids_made_on(GarmentItem.OBJECT):
+		if item(id).engines.any(func(e: Dictionary) -> bool: return String(e["engine"]) == engine_id):
+			out.append(id)
+	return out
+
+
+## Where an object had an engine that is not here: an empty place.
+func _empty_places() -> void:
+	for it: GarmentItem in items.values():
+		for place: Dictionary in it.engines:
+			var engine := item(String(place["engine"]))
+			if engine == null or not engine.is_engine():
+				place["engine"] = ""
+				place["palette"] = ""
 
 
 func item(item_id: String) -> GarmentItem:
@@ -810,7 +837,7 @@ func item_ids_by_draw_order(p_slot: String = GarmentItem.CLOTHES) -> Array[Strin
 ## Ids of the items one tab of the editor makes (GarmentItem.made_on: HELD for the Items tab, held items and hats
 ## made of parts; CLOTHES for the Clothes tab, clothing of regions), in the same order.
 func item_ids_made_on(p_maker: String) -> Array[String]:
-	var pool: Array[String] = item_ids_by_draw_order(p_maker)
+	var pool: Array[String] = item_ids_by_draw_order(GarmentItem.OBJECT if p_maker == GarmentItem.ENGINE else p_maker)
 	if p_maker in [GarmentItem.HELD, GarmentItem.CLOTHES]:
 		pool = item_ids_by_draw_order(GarmentItem.HELD)
 		pool.append_array(item_ids_by_draw_order(GarmentItem.CLOTHES))
@@ -926,6 +953,10 @@ func rename_palette(item_id: String, old_name: String, new_name: String) -> bool
 		(characters[character_id] as CharacterDef).rename_palette(item_id, old_name, new_name, was_first)
 	for archetype_id in archetypes.keys():
 		(archetypes[archetype_id] as Archetype).rename_palette(item_id, old_name, new_name)
+	for object_id in objects_with(item_id):
+		for place: Dictionary in item(object_id).engines:
+			if String(place["engine"]) == item_id and String(place["palette"]) == old_name:
+				place["palette"] = new_name
 	mark_dirty()
 	return true
 
@@ -1518,7 +1549,7 @@ static func from_json(data: Dictionary) -> GameFile:
 	if version < 51:                                     # the starter door's skins, and the pump jack runs
 		if w.items.has("door"):
 			ObjectShape.add_skins(w.item("door"))
-		if w.items.has("pump_jack"):
+		if w.items.has("pump_jack") and w.item("pump_jack").engines.is_empty():
 			for clip in w.item("pump_jack").clips:
 				clip["runs"] = String(clip["name"]) == "Pump" and bool(clip["loop"])
 	if version < 52:
@@ -1526,6 +1557,15 @@ static func from_json(data: Dictionary) -> GameFile:
 			if w.items.has(id):
 				ObjectShape.add_skins(w.item(id))
 
+	w._empty_places()
+	if version == 54:                                    # none had any before; a starter added just now is right as it is
+		for it: GarmentItem in w.items.values():
+			for mount: Dictionary in it.engines:
+				var engine := w.item(String(mount["engine"]))
+				if engine != null:
+					var at := ObjectShape.place_of(mount) + EngineShape.shaft_of(engine).rotated(Vector3(0, 0, 1), deg_to_rad(float(mount["facing"])))
+					mount["place"] = [snappedf(at.x, 0.001), snappedf(at.y, 0.001), snappedf(at.z, 0.001)]
+					mount["size"] = EngineShape.size_of(engine) if not EngineShape.size_of(engine).is_empty() else "huge"
 	w.left_out = bad + _drop_unread(w)
 	if not bad.is_empty():
 		push_warning("left out, as they were not what they should be: %s" % ", ".join(bad))

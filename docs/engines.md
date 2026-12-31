@@ -1,7 +1,7 @@
 # Engines: what the game needs from the editor
 
-For the VoxelCharacterMaker session that builds the engine builder. Nothing of this is built in the
-game yet.
+For the VoxelCharacterMaker session that builds the engine builder. What the game does with engines now is
+in `docs/objects.md` ("Engines").
 
 **Decided** (owner, 2026-12-31):
 

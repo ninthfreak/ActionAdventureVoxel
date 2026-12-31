@@ -103,9 +103,9 @@ static func make(id: String, name: String) -> GarmentItem:
 
 
 ## A free name for a new object ("Object", "Object 2", ...).
-static func free_name(game: GameFile, base: String = "Object") -> String:
+static func free_name(game: GameFile, base: String = "Object", maker: String = GarmentItem.OBJECT) -> String:
 	var taken := {}
-	for id in game.item_ids_made_on(GarmentItem.OBJECT):
+	for id in game.item_ids_made_on(maker):
 		taken[game.item(id).name] = true
 	if not taken.has(base):
 		return base
@@ -438,6 +438,9 @@ static func tidy(it: GarmentItem) -> void:
 	for outlet in it.outlets:
 		if not seen.has(String(outlet["on"])):
 			outlet["on"] = ""
+	for engine in it.engines:
+		if not seen.has(String(engine["on"])):
+			engine["on"] = ""
 	for piece in it.pieces:
 		var on := String(piece["on"])
 		if not seen.has(on) or on == String(piece["name"]):
@@ -457,6 +460,7 @@ static func tidy(it: GarmentItem) -> void:
 	if not it.light.is_empty() and not seen.has(String(it.light["on"])):
 		it.light["on"] = ""
 	ObjectClips.tidy(it)
+	EngineShape.tidy_mounts(it)
 
 
 ## base, or "base 2", "base 3" ... if that is taken; the name is then taken.

@@ -11,7 +11,7 @@
 		"frame",
 		"beam",
 		"weights",
-		"engine",
+		"gearbox",
 		"metal"
 	],
 	"first_palette": "rust",
@@ -29,7 +29,7 @@
 				"color": "warm gray 5",
 				"value": "#ab947a"
 			},
-			"engine": {
+			"gearbox": {
 				"color": "warm gray 2",
 				"value": "#3e3546"
 			},
@@ -51,7 +51,7 @@
 				"color": "blue 3",
 				"value": "#4d65b4"
 			},
-			"engine": {
+			"gearbox": {
 				"color": "warm gray 2",
 				"value": "#3e3546"
 			},
@@ -73,7 +73,7 @@
 				"color": "flame 5",
 				"value": "#f9c22b"
 			},
-			"engine": {
+			"gearbox": {
 				"color": "olive 2",
 				"value": "#676633"
 			},
@@ -164,13 +164,38 @@
 			"name": "Pump",
 			"length": 6.0,
 			"loop": true,
-			"runs": true,
+			"runs": false,
 			"pieces": [
 				"Crank",
 				"Beam",
 				"Arms",
 				"Rod"
 			]
+		}
+	],
+	"engine_mounts": [
+		{
+			"name": "Engine",
+			"size": "medium",
+			"on": "",
+			"path": "Engine",
+			"place": [
+				0.0,
+				0.508333,
+				2.25
+			],
+			"way": [
+				0.0,
+				0.0,
+				-1.0
+			],
+			"up": 0.3,
+			"clip": "Pump",
+			"turns": 120.0,
+			"rpm": 1200.0,
+			"needs_kw": 10.0,
+			"comes_with": "single-cylinder",
+			"palette": ""
 		}
 	]
 }

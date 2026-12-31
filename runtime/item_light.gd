@@ -66,7 +66,7 @@ static func light_up(scene: Node, facts: Dictionary, shadows: bool = false) -> b
 		return false
 	light.shadow_enabled = shadows
 	light.shadow_caster_mask &= ~OWN
-	for node in scene.find_children("*", "MeshInstance3D", true, false):
+	for node in EngineMount.own(scene, "*", "MeshInstance3D"):
 		(node as MeshInstance3D).layers = OWN
 	_shine(scene, light.visible)
 	light.light_energy = float(facts.get("bright", light.light_energy))
@@ -97,7 +97,7 @@ static func set_lit(scene: Node, on: bool) -> void:
 ## white: the light is a hand's breadth from it.) Its material is its scene's own from here: another of the same lamp may
 ## be out.
 static func _shine(scene: Node, on: bool) -> void:
-	for node in scene.find_children("*", "MeshInstance3D", true, false):
+	for node in EngineMount.own(scene, "*", "MeshInstance3D"):
 		var shown := node as MeshInstance3D
 		for i in shown.mesh.get_surface_count():
 			var material := shown.get_active_material(i) as BaseMaterial3D
@@ -115,14 +115,14 @@ static func is_lit(scene: Node) -> bool:
 
 
 static func _light_in(scene: Node) -> Light3D:
-	for node in scene.find_children(LIGHT + "*", "Light3D", true, false):
+	for node in EngineMount.own(scene, LIGHT + "*", "Light3D"):
 		return node as Light3D
 	return null
 
 
 static func _glows_in(scene: Node) -> Array[Node3D]:
 	var out: Array[Node3D] = []
-	for node in scene.find_children(GLOW + "*", "MeshInstance3D", true, false):
+	for node in EngineMount.own(scene, GLOW + "*", "MeshInstance3D"):
 		out.append(node as Node3D)
 	return out
 

@@ -1,0 +1,135 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "small_utility_engine",
+	"name": "Small utility engine",
+	"size": {
+		"across": 1,
+		"deep": 1,
+		"tall": 1
+	},
+	"roles": [
+		"iron",
+		"paint",
+		"steel",
+		"bright",
+		"exhaust",
+		"rubber",
+		"slots",
+		"lead",
+		"standard cap"
+	],
+	"first_palette": "default",
+	"palettes": {
+		"default": {
+			"iron": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"paint": {
+				"color": "brown 3",
+				"value": "#cd683d"
+			},
+			"steel": {
+				"color": "sage 2",
+				"value": "#374e4a"
+			},
+			"bright": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			},
+			"exhaust": {
+				"color": "warm gray 3",
+				"value": "#625565"
+			},
+			"rubber": {
+				"color": "sage 1",
+				"value": "#313638"
+			},
+			"slots": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
+			"lead": {
+				"color": "brown 5",
+				"value": "#fbb954"
+			},
+			"standard cap": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			}
+		}
+	},
+	"pieces": [
+		{
+			"name": "Crank",
+			"on": "",
+			"path": "Crank",
+			"pivot": [
+				-0.007471,
+				0.19,
+				0.000971
+			],
+			"motion": "spin",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			]
+		}
+	],
+	"spots": [],
+	"clips": [
+		{
+			"name": "Running",
+			"length": 1.2,
+			"loop": true,
+			"runs": false,
+			"pieces": [
+				"Crank"
+			],
+			"turns": 2
+		}
+	],
+	"outlets": [
+		{
+			"kind": "exhaust",
+			"on": "",
+			"path": "Exhaust",
+			"place": [
+				-0.114721,
+				0.37395,
+				0.075721
+			],
+			"way": [
+				0.0,
+				0.0,
+				1.0
+			]
+		},
+		{
+			"kind": "shaft",
+			"on": "",
+			"path": "Shaft",
+			"place": [
+				-0.007471,
+				0.19,
+				0.130971
+			],
+			"way": [
+				0.0,
+				0.0,
+				1.0
+			]
+		}
+	],
+	"meets": 0.0,
+	"turns_at": 30.0,
+	"engine": {
+		"size": "small",
+		"cylinders": 1,
+		"power_kw": 7.4,
+		"rpm": 3150.0,
+		"idle_rpm": 1150.0,
+		"shaft_up": 0.19
+	}
+}

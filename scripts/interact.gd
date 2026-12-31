@@ -1,7 +1,7 @@
 class_name Interact
 extends CanvasLayer
-## What the player can do with the thing beside them, by the key E: open and close what
-## opens (Openable: a door, a valve), and get into a car. A note over the thing says which.
+## What the player can do with the thing beside them, by the key E: open and close what opens
+## (Openable: a door, a valve), change its engine, and get into a car. A note over the thing says which.
 
 const REACH := 1.7                                    ## from the player's middle to its middle, level
 const OVER := 0.35                                    ## the note is this far above it
@@ -10,11 +10,15 @@ const OVER := 0.35                                    ## the note is this far ab
 @export var objects_path: NodePath
 @export var mode_manager_path: NodePath
 
+## From the player's middle to where an engine's shaft is.
+const ENGINE_REACH := 2.2
+
 var _player: CharacterBody3D
 var _objects: PlacedObjects
 var _modes: Node
 var _note: PanelContainer
 var _text: Label
+var _engines: EngineWindow
 
 func _ready() -> void:
 	_player = get_node(player_path)
@@ -28,6 +32,20 @@ func _ready() -> void:
 	_text = Label.new()
 	_note.add_child(_text)
 	add_child(_note)
+	_engines = EngineWindow.new()
+	_engines.world = _objects._world
+	_engines.popup_hide.connect(_on_window_closed)
+	add_child(_engines)
+
+func _on_window_closed() -> void:
+	_modes.set_frozen(false)
+	if _modes.mode == _modes.Mode.BUILD:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _open_engines(at: Vector3i) -> void:
+	_modes.set_frozen(true)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_engines.open(at)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("interact") and not event.is_echo():
@@ -38,7 +56,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		var at: Variant = target()
 		if at != null:
-			_objects.toggle(at)
+			if _objects.with_engines().has(at):
+				_open_engines(at)
+			else:
+				_objects.toggle(at)
 			get_viewport().set_input_as_handled()
 
 func _process(_delta: float) -> void:
@@ -51,6 +72,9 @@ func _process(_delta: float) -> void:
 	if car:
 		_text.text = "E   Drive"
 		above = car.global_position + Vector3.UP * (Car.TALL + OVER)
+	elif _objects.with_engines().has(at):
+		_text.text = "E   Engine"
+		above = _nearest_mount(at) + Vector3.UP * (0.6 + OVER)
 	else:
 		_text.text = "E   %s" % ("Close" if _objects.is_open(at) else "Open")
 		above = _objects.middle_of(at)
@@ -92,4 +116,21 @@ func target() -> Variant:
 		if far < least:
 			least = far
 			best = at
+	for at: Vector3i in _objects.with_engines():
+		var to := _nearest_mount(at) - feet
+		if to.y < -1.0 or to.y > 2.0:
+			continue
+		to.y = 0.0
+		var facing := ahead.dot(to.normalized())
+		if to.length() > ENGINE_REACH or _player.first_person and to.length() > 0.6 and facing < 0.5:
+			continue
+		var far := to.length() * (1.5 - 0.5 * facing)
+		if far < least:
+			least = far
+			best = at
 	return best
+
+func _nearest_mount(at: Vector3i) -> Vector3:
+	var from := _player.global_position
+	return _objects.mounts_at(at).reduce(func(a: Vector3, b: Vector3) -> Vector3:
+		return a if a.distance_squared_to(from) < b.distance_squared_to(from) else b)

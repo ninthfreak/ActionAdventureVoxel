@@ -9,13 +9,17 @@ extends RefCounted
 ## block going up, and every pipe's end is a flange at the middle of a side of its block, resting on the floor, so any two
 ## side by side join. The game turns an object about up only, so these pipes run level.
 ##
-## The pump jack nods in its clip "Pump". It is worked out here, not keyed by hand: the crank turns evenly, and the beam, the
+## The pump jack has a mount for an engine up to medium, and nods in its clip "Pump" when the engine there runs (EngineMount). It is worked out here, not keyed by hand: the crank turns evenly, and the beam, the
 ## arms from it to the crank, and the rod follow from their lengths (_stroke), so that the joints stay together.
 
 const IDS: Array[String] = ["ladder", "fuel_drum", "pipe", "pipe_corner", "pipe_valve", "pump_jack"]
 const NAMES := {"ladder": "Ladder", "fuel_drum": "Fuel drum", "pipe": "Pipe", "pipe_corner": "Pipe corner",
 	"pipe_valve": "Pipe valve", "pump_jack": "Pump jack"}
 
+const ENGINE := "single_cylinder"       ## the engine the pump jack comes with: an item of its own (EngineShape)
+const ENGINE_AT := [54.0, 12.2]         ## where the end of its shaft comes ([y, z])
+const SHAFT_TURNS := 120.0              ## of the engine's shaft to a stroke: 1200 rpm, all its own engine has, is ten strokes a minute
+const NEEDS_KW := 10.0                  ## more than the small utility engine gives (7.4), a little less than its own engine (11)
 const PIPE := 8.0                       ## a pipe's width: 33 cm
 const FLANGE := 12.0                    ## and its flanges'
 const PIPE_UP := 6.0                    ## how high its middle is: the flanges rest on the floor
@@ -133,6 +137,10 @@ static func _pipe_valve(it: GarmentItem) -> void:
 
 # ------------------------------------------------------------------------------------------ the pump jack ---
 
+static func engine() -> GarmentItem:
+	return EngineShape.make(ENGINE, "Single-cylinder engine", {"layout": EngineShape.INLINE, "cylinders": 1, "bore": 10.0, "fuel": "duty"})
+
+
 ## Where its pieces are when the crank has turned this far (degrees): {piece: value}. At 0 the beam is level.
 static func _stroke(turned: float) -> Dictionary:
 	var rise := CRANK * CRANK / (2.0 * ARM)                  # the crank pin above its shaft, the beam level
@@ -152,7 +160,7 @@ static func _stroke(turned: float) -> Dictionary:
 	return {"Crank": turned, "Beam": _r(rad_to_deg(low)), "Arms": _r(rad_to_deg(arms - low)), "Rod": _r(-BEAM_FRONT * low)}
 
 
-## A small one, 5 m tall and 6 long, with its well and engine. 3 blocks across, 7 deep and 6 tall: the well and its
+## A small one, 5 m tall and 6 long, with its well and a mount for its engine. 3 blocks across, 7 deep and 6 tall: the well and its
 ## outlet are in the middle of the front blocks, where a pipe joins on.
 static func _pump_jack(it: GarmentItem) -> void:
 	it.blocks_size = [3, 7, 6]
@@ -162,29 +170,32 @@ static func _pump_jack(it: GarmentItem) -> void:
 	var cz := float(CRANK_AT[1])
 	var tail := by + BEAM_BACK
 	var cable := WELL
-	_roles(it, {"rust": {"frame": "red 1", "beam": "brown 2", "weights": "warm gray 5", "engine": "warm gray 2", "metal": "cool gray 3"},
-		"steel": {"frame": "cool gray 3", "beam": "cool gray 3", "weights": "blue 3", "engine": "warm gray 2", "metal": "cool gray 4"},
-		"tar black": {"frame": "warm gray 2", "beam": "warm gray 1", "weights": "flame 5", "engine": "olive 2", "metal": "cool gray 3"}})
+	_roles(it, {"rust": {"frame": "red 1", "beam": "brown 2", "weights": "warm gray 5", "gearbox": "warm gray 2", "metal": "cool gray 3"},
+		"steel": {"frame": "cool gray 3", "beam": "cool gray 3", "weights": "blue 3", "gearbox": "warm gray 2", "metal": "cool gray 4"},
+		"tar black": {"frame": "warm gray 2", "beam": "warm gray 1", "weights": "flame 5", "gearbox": "olive 2", "metal": "cool gray 3"}})
 	var box := ObjectShape._box
 	it.parts = []
 	for side in [-1.0, 1.0]:                                 # the skid, the post's legs and their ties
-		it.parts.append(box.call("frame", [side * 13.0 - 2.0, side * 13.0 + 2.0], [by - 28.0, 80.0], [0.0, 5.0]))
+		it.parts.append(box.call("frame", [side * 13.0 - 2.0, side * 13.0 + 2.0], [by - 28.0, 83.5], [0.0, 5.0]))
 		for end in [-1.0, 1.0]:
 			it.parts.append(_bar("frame", "box", [side * 13.0, by + end * 21.0, 4.0], [side * 4.5, by + end * 3.0, bz - 5.0], 3.4))
 		it.parts.append(box.call("frame", [side * 9.0 - 0.8, side * 9.0 + 0.8], [by - 12.0, by + 12.0], [44.0, 47.0]))
 	for end in [-1.0, 1.0]:
 		it.parts.append(box.call("frame", [-9.0, 9.0], [by + end * 12.2 - 0.8, by + end * 12.2 + 0.8], [44.0, 47.0]))
-	for y in [by - 26.0, by + 21.0, 79.0 - 3.0]:
+	for y in [by - 26.0, by + 21.0]:
 		it.parts.append(box.call("frame", [-11.0, 11.0], [y - 2.0, y + 2.0], [0.5, 4.5]))
+	it.parts.append(box.call("frame", [-11.0, 11.0], [54.0, 83.0], [2.6, 5.0]))                       # what the engine stands on
 	it.parts.append_array([box.call("frame", [-6.5, 6.5], [by - 5.0, by + 5.0], [bz - 6.0, bz - 2.5]),
 		_bar("metal", "cylinder", [-7.0, by, bz], [7.0, by, bz], 5.0, 10),
-		box.call("frame", [-10.0, 10.0], [cy - 9.0, cy + 9.0], [3.0, 30.0]),                            # the gearbox, on its stand
-		box.call("engine", [-11.0, 11.0], [cy - 11.0, cy + 11.0], [30.0, 50.0]),
+		box.call("frame", [-10.0, 10.0], [cy - 9.0, cy + 7.0], [3.0, 30.0]),                            # the gearbox, on its stand
+		box.call("gearbox", [-11.0, 11.0], [cy - 11.0, cy + 8.0], [30.0, 50.0]),
 		_bar("metal", "cylinder", [-16.0, cy, cz], [16.0, cy, cz], 5.0, 10),
-		box.call("engine", [-8.0, 8.0], [60.0, 80.0], [4.0, 22.0]),                                    # the engine
-		box.call("metal", [-5.0, 5.0], [63.0, 77.0], [22.0, 26.0]),
-		_bar("metal", "cylinder", [-5.0, 77.0, 20.0], [-5.0, 77.0, 42.0], 2.4, 8),
-		_bar("weights", "box", [5.0, 72.0, 12.0], [5.0, cy + 9.0, 44.0], 4.0)])                        # its belt, in a guard
+		_bar("metal", "cylinder", [0.0, 52.5, ENGINE_AT[1]], [0.0, ENGINE_AT[0], ENGINE_AT[1]], 5.0, 10)])     # what a shaft goes in
+	var guard := ObjectShape._part("outline", "weights", [0.0, 51.7, 26.0], [13.0, 2.6, 42.0])     # the belt up from it, in a guard
+	guard["points"] = [[4, 0], [12, 0], [16, 2], [16, 14], [12, 16], [4, 16], [0, 14], [0, 2]]
+	it.parts.append(guard)
+	it.engines = [EngineShape.clean_place({"size": "medium", "engine": ENGINE, "place": [0.0, ENGINE_AT[0], ENGINE_AT[1]], "facing": 180.0,
+		"clip": "Pump", "turns": SHAFT_TURNS, "needs_kw": NEEDS_KW})]
 	# the well: its outlet's flange is a pipe's, at the front face
 	it.parts.append_array([_bar("metal", "cylinder", [0.0, WELL, 0.0], [0.0, WELL, 3.0], 12.0, 12),
 		_bar("metal", "cylinder", [0.0, WELL, 3.0], [0.0, WELL, 19.0], 9.0, 12), _bar("metal", "cylinder", [0.0, WELL, 18.0], [0.0, WELL, 19.6], 11.0, 12),
@@ -237,7 +248,7 @@ static func _pump_jack(it: GarmentItem) -> void:
 			var values: Array = (keys[piece["name"]] as Array).map(func(key: Array) -> float: return key[1])
 			piece["low"] = floorf(values.min())
 			piece["high"] = ceilf(values.max())
-	it.clips = [ObjectClips.clean_clip({"name": "Pump", "length": STROKE_TIME, "runs": true, "keys": keys})]
+	it.clips = [ObjectClips.clean_clip({"name": "Pump", "length": STROKE_TIME, "loop": true, "keys": keys})]
 
 
 # ------------------------------------------------------------------------------------------------- parts ---

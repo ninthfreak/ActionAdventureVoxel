@@ -16,7 +16,7 @@ extends RefCounted
 ##   - `<name>.json`: what a .glb does not say: its name, its size in blocks, its roles in order, every palette (each
 ##     role's color by name and by value: the game recolors the role's material), how each piece moves, each spot's
 ##     kind (stand or seat) and where the hands go there, its muzzles and exhausts and how fast it is aimed (what
-##     MountedGun goes by), its light with how it flickers, and each clip's length, whether it loops (a .glb does not say) and the pieces it moves.
+##     MountedGun goes by), its mounts for engines and what is in them (EngineMount), its light with how it flickers, and each clip's length, whether it loops (a .glb does not say) and the pieces it moves.
 ##
 ## Unlike a block's, an object's file is not under PrismCraft's contract: it has colors and moving pieces. Nothing is refused for a part outside its space (ObjectShape.parts_outside says it, on the tab).
 
@@ -76,6 +76,15 @@ static func scene_of(it: GarmentItem) -> Node3D:
 		var way := to_godot(ItemPoints.outlet_way(it, i)).normalized()
 		node.transform = Transform3D(Basis.looking_at(way, Vector3.UP if absf(way.y) < 0.99 else Vector3.BACK),
 			to_godot(ItemPoints.place_of(it.outlets[i]) - at))
+		parent.add_child(node)
+	names = EngineShape.place_names(it)
+	for i in it.engines.size():                        # where an engine's shaft comes, facing out along it (EngineMount)
+		var on := String(it.engines[i]["on"])
+		var parent: Node3D = root if on.is_empty() else root.get_node(NodePath(String(paths[on])))
+		var at := Vector3.ZERO if on.is_empty() else ObjectShape.pivot_of(it.pieces[ObjectShape.piece_index(it, on)])
+		var node := Node3D.new()
+		node.name = names[i]
+		node.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(float(it.engines[i]["facing"]) + 180.0)), to_godot(ObjectShape.place_of(it.engines[i]) - at))
 		parent.add_child(node)
 	if not it.light.is_empty():                        # its light, on what it moves with (LightSettings)
 		var on := String(it.light["on"])
@@ -317,6 +326,30 @@ static func outlets_of(it: GarmentItem) -> Array:
 	return out
 
 
+## What the .json says of each mount for an engine (EngineMount): its name, the biggest size it takes, what it moves with, its
+## node's path, where the end of an engine's shaft comes and which way it points (Godot's axes, meters, from the object's
+## origin, at rest), how high that is over what the engine stands on, the clip the engine drives ("": none) how many turns
+## of the shaft one round of it takes, how fast the shaft goes when that clip goes at its own speed ("rpm"; 0: no clip), the
+## power it needs, and the engine it comes with: its file in the same folder, without its ending ("": none),
+## and which of its palettes it is in ("": its first).
+static func mounts_of(it: GarmentItem) -> Array:
+	var out: Array = []
+	var paths := piece_paths(it)
+	var names := EngineShape.place_names(it)
+	for i in it.engines.size():
+		var mount: Dictionary = it.engines[i]
+		var on := String(mount["on"])
+		var clip := ObjectClips.clip_index(it, String(mount["clip"]))
+		out.append({"name": names[i], "size": String(mount["size"]), "on": on,
+			"path": names[i] if on.is_empty() else String(paths[on]) + "/" + names[i],
+			"place": _three(to_godot(ObjectShape.place_of(mount))),
+			"way": _three(Basis(Vector3.UP, deg_to_rad(float(mount["facing"]))) * Vector3(0, 0, 1)),
+			"up": EngineShape.ROOMS[mount["size"]]["up"], "clip": String(mount["clip"]), "turns": _r(float(mount["turns"])),
+			"rpm": 0.0 if clip < 0 else _r(60.0 * float(mount["turns"]) / float(it.clips[clip]["length"])), "needs_kw": float(mount["needs_kw"]),
+			"comes_with": base_name(String(mount["engine"])), "palette": String(mount["palette"])})
+	return out
+
+
 static func _three(v: Vector3) -> Array:
 	return [_r(v.x), _r(v.y), _r(v.z)]
 
@@ -338,6 +371,13 @@ static func facts_of(it: GarmentItem) -> Dictionary:
 		out["outlets"] = outlets_of(it)
 		out["meets"] = _r(it.meets)
 		out["turns_at"] = _r(it.turns_at)
+	if not it.engines.is_empty():
+		out["engine_mounts"] = mounts_of(it)
+	if it.is_engine():
+		out["engine"] = {"size": EngineShape.size_of(it), "cylinders": int(it.engine["cylinders"]),
+			"power_kw": EngineShape.power_of(it.engine), "rpm": EngineShape.rpm_of(it.engine), "idle_rpm": EngineShape.idle_of(it.engine),
+			"shaft_up": _r((EngineShape.shaft_of(it).z - (EngineShape.bounds(it)[0] as Vector3).z) * FigureAxes.UNIT)}
+		out["clips"][0]["turns"] = EngineShape.TURNS[EngineShape.CRANK]
 	if not it.finishes.is_empty():
 		out["finishes"] = it.finishes.duplicate()
 	if not it.light.is_empty():
@@ -400,7 +440,7 @@ static func export_all(game: GameFile, folder: String) -> Dictionary:
 	var keep: Array[String] = []
 	var files: Array[String] = []
 	DirAccess.make_dir_recursive_absolute(folder)
-	for id in game.item_ids_made_on(GarmentItem.OBJECT):
+	for id in game.item_ids_made_on(GarmentItem.OBJECT) + game.item_ids_made_on(GarmentItem.ENGINE):
 		var it := game.item(id)
 		keep.append_array([base_name(id) + ".glb", base_name(id) + ".json"])
 		var why := export(it, folder)

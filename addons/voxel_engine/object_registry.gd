@@ -76,6 +76,66 @@ static func has(object: String) -> bool:
 static func facts(object: String) -> Dictionary:
 	return _facts[object] if has(object) else {}
 
+## The engines there are, small to huge and weak to strong.
+static func engines() -> Array[String]:
+	var out: Array[String] = []
+	for object in names():
+		if facts(object).has("engine"):
+			out.append(object)
+	var rank := func(object: String) -> float:
+		var its: Dictionary = facts(object)["engine"]
+		return EngineMount.SIZES.find(its["size"]) * 1e6 + float(its["power_kw"])
+	out.sort_custom(func(a: String, b: String) -> bool: return rank.call(a) < rank.call(b))
+	return out
+
+## Where engines go in an object, as its .json has them.
+static func mounts_of(object: String) -> Array:
+	return facts(object).get("engine_mounts", [])
+
+## The engine at a mount of an object that stands in the world ({id, turn, engines}): the one it comes
+## with, unless it was changed. "" for none, or one there is no more.
+static func engine_at(object: Dictionary, mount: Dictionary) -> String:
+	var id: String = object.get("engines", {}).get(mount["name"], mount["comes_with"])
+	return id if facts(id).has("engine") else ""
+
+## Put its engines in, and under one with its feet in the air a stand.
+static func fit_engines(one: Node3D, object: Dictionary) -> void:
+	for mount: Dictionary in mounts_of(object["id"]):
+		var id := engine_at(object, mount)
+		if id and EngineMount.fits(mount, facts(id)):
+			var engine := make(id)
+			EngineMount.put(one, mount["name"], engine, facts(id), mount["palette"])
+			_put_stand(engine, EngineMount.gap_under(mount, facts(id)))
+
+## Two steel rails on four legs, as high as the gap.
+static func _put_stand(engine: Node3D, gap: float) -> void:
+	const RAIL := 0.06
+	if gap < 0.01:
+		return
+	var box := AABB()
+	for found: Array in meshes(engine):
+		var its: AABB = found[1] * found[0].get_aabb()
+		box = its if box.size == Vector3.ZERO else box.merge(its)
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color(0.3, 0.32, 0.36)
+	var stand := Node3D.new()
+	stand.name = "Stand"
+	var middle := box.get_center()
+	var put := func(size: Vector3, at: Vector3) -> void:
+		var bar := MeshInstance3D.new()
+		bar.mesh = BoxMesh.new()
+		bar.mesh.size = size
+		bar.mesh.material = steel
+		bar.position = at
+		stand.add_child(bar)
+	var rail := minf(RAIL, gap)
+	for x: float in [-0.3, 0.3]:
+		put.call(Vector3(RAIL, rail, box.size.z * 0.8), Vector3(middle.x + x * box.size.x, -rail / 2.0, middle.z))
+		if gap > rail:
+			for z: float in [-0.35, 0.35]:
+				put.call(Vector3(RAIL, gap - rail, RAIL), Vector3(middle.x + x * box.size.x, -(gap + rail) / 2.0, middle.z + z * box.size.z))
+	engine.add_child(stand)
+
 ## The palettes (skins) to choose from. Owner, 2026-12-31: there is no oak or walnut in this world.
 const NOT_HERE: Array[String] = ["oak", "walnut"]
 
@@ -165,7 +225,9 @@ const ICON := 128
 static func get_icon(object: String, palette := "") -> Texture2D:
 	var key := [object, palette if palette else usual_palette(object)]
 	if not _icons.has(key):
-		_icons[key] = picture_of(make(object, palette))
+		var one := make(object, palette)
+		fit_engines(one, {"id": object})
+		_icons[key] = picture_of(one)
 	return _icons[key]
 
 ## The color to show a palette by: its first role's, which is most of the thing.

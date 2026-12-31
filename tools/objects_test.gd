@@ -305,7 +305,7 @@ func _check_runs(main: Node) -> void:
 	_world.edit("jacks", {}, {Vector3i(0, 0, 0): {"id": "pump-jack", "turn": 0}, Vector3i(6, 0, 0): {"id": "pump-jack", "turn": 0}, Vector3i(-4, 0, 0): {"id": "door", "turn": 0}})
 	var parts: Array = objects._nodes[Vector3i.ZERO][2].find_children("*", "Node3D", true, false)
 	var was: Array = parts.map(func(part: Node3D) -> Transform3D: return part.global_transform)
-	var player := func(at: Vector3i) -> AnimationPlayer: return objects._nodes[at][2].find_children("*", "AnimationPlayer", true, false)[0]
+	var player := func(at: Vector3i) -> AnimationPlayer: return EngineMount.own(objects._nodes[at][2], "*", "AnimationPlayer")[0]
 	await _ticks(60)
 	var moved := range(parts.size()).filter(func(i: int) -> bool: return not parts[i].global_transform.is_equal_approx(was[i])).size()
 	_expect(moved > 0 and player.call(Vector3i.ZERO).is_playing(), "the pump jack runs (%d parts moved in a second)" % moved)
