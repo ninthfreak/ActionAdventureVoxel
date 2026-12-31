@@ -90,6 +90,15 @@ const ALONG_SPEED := 0.75
 const CORNER_SPEED := 0.4
 const CORNER_RISE := 0.08
 const LEGS_SWING := deg_to_rad(12.0)
+## On a ladder: meters a second up and down, how fast hands and feet come to rest on their rungs
+## once it stops, and how long getting on takes, from the ground and from the floor at its top.
+const LADDER_SPEED := 1.2
+const LADDER_REST := 0.4
+const LADDER_ON := 0.2
+const LADDER_OVER := 0.55
+## A jump off one: away from it, and up, as a share of a jump.
+const LADDER_LEAP := 3.0
+const LADDER_JUMP := 0.6
 ## In the air facing a wall this near, and nearer by this many seconds at its speed, the player
 ## stretches up along it; falling hunched, its head would be in the wall.
 const WALL_NEAR := 0.6
@@ -143,6 +152,22 @@ var _caught_going := Vector3.ZERO
 ## What is steered to go along the edge, and which way that is: 1 to the right, -1 to the left.
 var _along_going := Vector3.ZERO
 var _along_side := 0.0
+## The ladder the player is on (null: none), how high its feet are, where it got on from and how
+## long that has been, from above or not.
+var _ladder: Ladder
+var _ladder_high := 0.0
+var _ladder_from := Vector3.ZERO
+var _ladder_time := 0.0
+var _ladder_over := false
+## In the air off a ladder: not steered, it goes on the way it leapt.
+var _leapt := false
+var _grip: LadderGrip
+## What was steered as it got on: until it changes it means on the same way, up (1) or down (-1).
+var _on_going := Vector3.ZERO
+var _on_way := 0.0
+## What was steered as it got off: until it changes no ladder is got on, nor, up on a floor, does
+## it lead back over the edge.
+var _off_going := Vector3.ZERO
 ## How much the player stretches up along a wall, 0 to 1.
 var _stretch := 0.0
 var _landing := false
@@ -269,7 +294,7 @@ func _place_eyes() -> void:
 
 ## Whether both hands are on an edge, or reaching for one.
 func needs_hands() -> bool:
-	return _ledge != null or _clip != "" and _clip == _clips.hang
+	return _ledge != null or _ladder != null or _clip != "" and _clip == _clips.hang
 
 func set_body_visible(v: bool) -> void:
 	if _character:
@@ -296,6 +321,12 @@ func _physics_process(delta: float) -> void:
 		return
 	var input_dir := _read_input_direction()
 	_since_drop += delta
+	if input_dir.dot(_off_going) < 0.95:
+		_off_going = Vector3.ZERO
+	if _ladder:
+		_on_ladder(input_dir, delta)
+		_update_cutaway(delta)
+		return
 	if _ledge:
 		_on_ledge(input_dir, delta)
 		_update_cutaway(delta)
@@ -303,6 +334,11 @@ func _physics_process(delta: float) -> void:
 	if _update_flying(input_dir, delta):
 		_update_cutaway(delta)
 		return
+	if _catch_ladder(input_dir):
+		_update_cutaway(delta)
+		return
+	if _off_going and Ladder.near(_voxel_world, _feet(), input_dir, is_on_floor()):
+		input_dir = Vector3.ZERO
 	var running := Input.is_action_pressed("run")
 	var speed := movement.run_speed if running else movement.walk_speed
 	_wants_run = running and not input_dir.is_zero_approx()
@@ -314,7 +350,9 @@ func _physics_process(delta: float) -> void:
 
 	var change := movement.slow_down if target.is_zero_approx() else movement.speed_up
 	if not is_on_floor():
-		change = movement.air_steer
+		change = 0.0 if _leapt and input_dir.is_zero_approx() else movement.air_steer
+	else:
+		_leapt = false
 	over_ground = over_ground.move_toward(target, change * delta)
 	velocity.x = over_ground.x
 	velocity.z = over_ground.z
@@ -419,7 +457,7 @@ func _fly(on: bool) -> void:
 ## The height the camera keeps to, with the player drawn at a height: the floor it jumped
 ## from until it is below that, and its own on an edge.
 func camera_height(drawn: float) -> float:
-	return drawn if is_on_floor() or _ledge else minf(drawn, _floor_y)
+	return drawn if is_on_floor() or _ledge or _ladder else minf(drawn, _floor_y)
 
 ## Where the feet are, in the world.
 func _feet() -> Vector3:
@@ -499,7 +537,10 @@ func _on_ledge(input_dir: Vector3, delta: float) -> void:
 	_ledge_time += delta
 	var catching := clampf(delta * 20.0, 0.0, 1.0)
 	var out := _ledge.normal()
-	rotation.y = lerp_angle(rotation.y, atan2(out.x, out.z), catching)
+	if not first_person:
+		rotation.y = lerp_angle(rotation.y, atan2(out.x, out.z), catching)
+	if is_instance_valid(_grip):                     # up from a ladder: the hands go from it to the edge
+		_grip.influence = move_toward(_grip.influence, 0.0, delta * 6.0)
 	_lean.lean = lerpf(_lean.lean, 0.0 if _climbing else -HANG_BACK, catching)
 	if _climbing:
 		_climb()
@@ -573,11 +614,142 @@ func _let_go() -> void:
 	_air_time = AIR_GRACE                            # falling, at once
 	_floor_y = global_position.y
 
+## Steering at a ladder gets on it, from the ground or in the air; so does steering out over the
+## edge at its top.
+func _catch_ladder(input_dir: Vector3) -> bool:
+	if not _character or not _voxel_world or input_dir.is_zero_approx() or _off_going or _since_drop < DROP_TIME:
+		return false
+	var ladder := Ladder.near(_voxel_world, _feet(), input_dir, is_on_floor())
+	if not ladder:
+		return false
+	var over := input_dir.dot(ladder.into) < 0.0
+	if over and not ladder.edge_at_top(_voxel_world, self):
+		return false
+	_ready_to_hang()
+	if not is_instance_valid(_grip):
+		_grip = LadderGrip.new()
+		_put_on_skeleton(_grip, "LadderGrip")
+	_ladder = ladder
+	_ladder_over = over
+	_ladder_time = 0.0
+	_ladder_from = _feet()
+	var high := ladder.high(_grip.hands_over())
+	_ladder_high = high if over else clampf(snappedf(_feet().y - ladder.low(), Ladder.RUNG) + ladder.low(),
+		minf(ladder.low() + Ladder.RUNG, high), high)
+	_on_going = input_dir
+	_on_way = -1.0 if over else 1.0
+	_is_jumping = false
+	_landing = false
+	_rolling = false
+	_skid = Skid.NONE
+	_since_press = INF
+	_ground_speed = 0.0
+	velocity = Vector3.ZERO
+	_stretch = 0.0
+	_hands.influence = 0.0
+	_legs.influence = 0.0
+	_play(_clips.hang, 0.15)
+	_character.animator.speed = 1.0
+	return true
+
+## Up and down it, rung by rung. A jump leaps off.
+func _on_ladder(input_dir: Vector3, delta: float) -> void:
+	_ladder_time += delta
+	var into := _ladder.into
+	if not first_person:
+		rotation.y = lerp_angle(rotation.y, atan2(-into.x, -into.z), clampf(delta * (9.0 if _ladder_over else 20.0), 0.0, 1.0))
+	_lean.lean = lerpf(_lean.lean, 0.0, clampf(delta * 20.0, 0.0, 1.0))
+	_grip.hold(_ladder, _ladder_high)
+	var share := minf(_ladder_time / (LADDER_OVER if _ladder_over else LADDER_ON), 1.0)
+	_grip.influence = smoothstep(0.5, 1.0, share) if _ladder_over else share
+	var to := _ladder.place(_ladder_high)
+	if share < 1.0:                                  # from above: out over the edge first, then down
+		var out := smoothstep(0.0, 0.6, share) if _ladder_over else share
+		var down := smoothstep(0.3, 1.0, share) if _ladder_over else share
+		_put_feet(Vector3(lerpf(_ladder_from.x, to.x, out), lerpf(_ladder_from.y, to.y, down), lerpf(_ladder_from.z, to.z, out)))
+		return
+	if not Ladder.at(_voxel_world, Orientations.cell_at(_ladder.foot + Vector3.UP * 0.5)):
+		_leave_ladder()                              # taken away
+		return
+	if Input.is_action_just_pressed("jump"):
+		_leap_off()
+		return
+	var way := _ladder_way(input_dir)
+	var low := _ladder.low()
+	var high := _ladder.high(_grip.hands_over())
+	if way > 0.0 and _ladder_high >= high:
+		var edge := _ladder.edge_at_top(_voxel_world, self)
+		if edge:
+			_climb_off(edge, input_dir)
+			return
+	elif way < 0.0 and _ladder_high <= low:
+		_off_going = input_dir
+		_leave_ladder()
+		return
+	if way > 0.0 and not _ladder.is_clear(_voxel_world, _ladder_high, _height() + LADDER_SPEED * delta):
+		way = 0.0
+	if way:
+		_ladder_high = clampf(_ladder_high + way * LADDER_SPEED * delta, low, high)
+	else:
+		var rest := low + roundf((_ladder_high - low) / Ladder.RUNG) * Ladder.RUNG
+		if rest > _ladder_high and not _ladder.is_clear(_voxel_world, rest, _height()):
+			rest -= Ladder.RUNG
+		_ladder_high = move_toward(_ladder_high, clampf(rest, low, high), LADDER_REST * delta)
+	_put_feet(_ladder.place(_ladder_high))
+
+## 1 up, -1 down, 0 neither. The up and down keys are up and down whichever way the ladder faces;
+## on one seen from the side, steering at it is up too.
+func _ladder_way(input_dir: Vector3) -> float:
+	if input_dir.dot(_on_going) > 0.95:
+		return _on_way
+	_on_going = Vector3.ZERO
+	var keys := Input.get_axis("move_down", "move_up")
+	if absf(keys) > 0.4:
+		return signf(keys)
+	var at_it := input_dir.dot(_ladder.into)
+	return signf(at_it) if absf(at_it) > 0.5 else 0.0
+
+## Over the edge at its top, as up from hanging by it.
+func _climb_off(edge: Ledge, input_dir: Vector3) -> void:
+	_ladder = null
+	_off_going = input_dir
+	_ledge = edge
+	_climbing = true
+	_ledge_time = 0.0
+	_hang_from = _feet()
+	_hands.hold(edge)
+
+func _leap_off() -> void:
+	var out := -_ladder.into
+	_leave_ladder()
+	velocity = out * LADDER_LEAP + Vector3.UP * movement.jump_speed() * LADDER_JUMP
+	move_and_slide()                                 # off the floor it got on from, if it did
+	_leapt = true
+	_is_jumping = true
+	_jump_let_go = false
+	_play(_clips.jump, 0.1)
+
+## Off it where it is, clear of its rails.
+func _leave_ladder() -> void:
+	if not _ladder:
+		return
+	_put_feet(_ladder.place(_ladder.low()) + Vector3.UP * (_feet().y - _ladder.low()))
+	_ladder = null
+	_grip.influence = 0.0
+	_since_drop = 0.0
+	_since_floor = INF
+	_air_time = 0.0
+	_floor_y = global_position.y
+	velocity = Vector3.ZERO
+
+func _height() -> float:
+	return (($Collision as CollisionShape3D).shape as CapsuleShape3D).height
+
 ## What changes the pose over the clip goes before the hair's spring, and the lean before the hands.
 func _put_on_skeleton(modifier: SkeletonModifier3D, called: String) -> void:
 	modifier.name = called
 	_character.rig.skeleton.add_child(modifier)
-	for each: SkeletonModifier3D in [_hands, _legs, _lean]:
+	for each: SkeletonModifier3D in [_grip, _hands, _legs, _lean]:
 		if is_instance_valid(each) and each.is_inside_tree():
 			_character.rig.skeleton.move_child(each, 0)
 
@@ -588,6 +760,7 @@ func start_at_middle() -> void:
 		y -= 1
 	_ledge = null
 	_climbing = false
+	_leave_ladder()
 	_fly(false)
 	velocity = Vector3.ZERO
 	_put_feet(Vector3(0.0, y + 0.02, 0.0))

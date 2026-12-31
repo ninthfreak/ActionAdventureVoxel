@@ -285,7 +285,7 @@ func _depot() -> void:
 		_round(x, 17, 4, 4, "plastic-orange")
 		_box(Vector3i(x, 6, 17), Vector3i(x + 1, 6, 18), "steel", "slab-quarter")
 		for y in 6:
-			_stand("ladder", x, y, 16, 0)
+			_stand("ladder", x, y, 19, 2)
 	for x in range(-36, -27):
 		_stand("pipe-valve" if x in [-34, -30] else "pipe", x, 0, 15, 1)
 	for x in range(-28, -25):                         # drums under a roof

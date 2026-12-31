@@ -27,6 +27,6 @@ where everything stands.
 
 - The doors are oak, which the board makes a luxury: the owner is making other ones. Every car and
   drum is blue, as an object is drawn in its first palette only.
-- Ladders cannot be climbed, and the shaft does not turn.
+- The shaft does not turn.
 - No icons, signs or painted marks. The board has them on every wall.
 - The game's people are villagers, not the city's workers.

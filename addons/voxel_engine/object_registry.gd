@@ -84,6 +84,10 @@ static func size_of(object: String, turn: int = 0) -> Vector3i:
 	var out := Vector3i(int(size["across"]), int(size["tall"]), int(size["deep"]))
 	return out if turn % 2 == 0 else Vector3i(out.z, out.y, out.x)
 
+## The places on it to be at, as its .json has them: where to stand and climb it, or to sit.
+static func spots_of(object: String) -> Array:
+	return _facts[object].get("spots", []) if has(object) else []
+
 ## Where its origin is and how it is turned, for its lowest corner's cell.
 static func transform_of(object: String, at: Vector3i, turn: int) -> Transform3D:
 	var size := size_of(object, turn)

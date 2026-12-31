@@ -44,6 +44,21 @@ Owner, 2026-12-31: "Make the doors open. "E" is a pretty standard activation key
 - The townsfolk go through no door, open or shut: to them it is always shut (`Walkable`).
 - `tools/interact_test.gd` checks it.
 
+## Ladders
+
+Owner, 2026-12-31: "Ladders should be climbable." Any object with a spot named "Climb" is one
+(`scripts/ladder.gd`); pieces over each other, turned alike, are one ladder.
+
+- Walk at it, or jump at it, to get on. Up and down are the up and down keys whichever way it faces;
+  the key that got on goes on the same way until it is let go. No keys: it stays where it is.
+- At the top it climbs over onto the floor there. Walking off that edge gets back on, and down.
+- A jump leaps off, away from the wall. A block over the ladder stops the head.
+- 1.2 m/s (`LADDER_SPEED` in `player.gd`). Build mode too; the flashlight hangs at the hip, lit.
+- There is no clip made for it: `scripts/ladder_grip.gd` is Godot's `TwoBoneIK3D`, and puts hands and
+  feet on the rungs, 25 cm apart as VoxelCharacterMaker makes them. Other spacing needs `Ladder.RUNG`.
+- From the top of one that stands up past the floor, the player goes through its rails to get on.
+- The townsfolk do not climb. `tools/ladder_test.gd` checks the rest.
+
 ## Not there yet
 
 - An object's other palettes: each is drawn in its first.
