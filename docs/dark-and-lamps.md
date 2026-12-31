@@ -51,3 +51,5 @@ to its end, where it reads "set (Night)". `scripts/sun.gd`:
 - God mode and Claude's pictures stay lit as by day, to work in.
 - The sun is not saved with a map, and does not move by itself.
 - A kerosene lamp reaches 3.5 m, so a street lit by them alone stays dark.
+- Owner, the same day: "I'd like night to be darker." It is a third or less of what it was: seen by, but
+  only just. The sky is much like Earth's (`night-sky.md`).

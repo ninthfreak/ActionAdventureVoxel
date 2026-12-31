@@ -10,8 +10,8 @@ const LOWEST := 175.0                                 ## it shines from no lower
 const MOON := Vector3(-55.0, 40.0, 0.0)
 const MOONLIGHT := Color(0.62, 0.74, 1.0)
 ## On people and objects, and of the sky, compared with day. The blocks have theirs in the shader.
-const MOON_BRIGHT := 0.22
-const NIGHT_SKY := 0.05
+const MOON_BRIGHT := 0.08
+const NIGHT_SKY := 0.015
 
 ## Degrees over the ground, from the one side to the other.
 var angle := 60.0:
