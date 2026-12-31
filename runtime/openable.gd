@@ -20,7 +20,7 @@ const _META := &"is_open"
 
 ## The player that has its Open clip, or null: it does not open.
 static func player_of(object: Node) -> AnimationPlayer:
-	for player: AnimationPlayer in object.find_children("*", "AnimationPlayer", true, false):
+	for player: AnimationPlayer in EngineMount.own(object, "*", "AnimationPlayer"):
 		if player.has_animation(OPEN):
 			return player
 	return null

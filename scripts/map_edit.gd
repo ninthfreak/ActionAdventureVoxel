@@ -211,6 +211,8 @@ func _do_copy(step: Dictionary) -> void:
 		var object := {"id": also[at]["id"], "turn": (also[at]["turn"] + turns) % 4}
 		if also[at].has("palette"):
 			object["palette"] = also[at]["palette"]
+		if also[at].has("engines"):
+			object["engines"] = also[at]["engines"]
 		var far := at + ObjectRegistry.size_of(also[at]["id"], also[at]["turn"]) - Vector3i.ONE
 		_stand(_placed(at - box.position).min(_placed(far - box.position)), object)
 	_place_at(Vector3i.ONE, Vector3i.ZERO, 0)

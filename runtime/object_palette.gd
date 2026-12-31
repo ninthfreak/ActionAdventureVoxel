@@ -23,7 +23,7 @@ static func wear(object: Node, facts: Dictionary, palette: String) -> bool:
 	var colors: Variant = (facts.get("palettes", {}) as Dictionary).get(palette)
 	if not colors is Dictionary:
 		return false
-	for found: MeshInstance3D in object.find_children("*", "MeshInstance3D", true, false):
+	for found: MeshInstance3D in EngineMount.own(object, "*", "MeshInstance3D"):
 		for k in found.mesh.get_surface_count():
 			var was := found.mesh.surface_get_material(k) as BaseMaterial3D
 			var value := String((colors.get(role_of(was), {}) as Dictionary).get("value", "")) if was != null else ""

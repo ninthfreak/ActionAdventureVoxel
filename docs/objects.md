@@ -15,6 +15,7 @@ its export code (`core/object_glb.gd`); the owner's next export replaces them.
 | `scripts/block_editor.gd` | Puts them down and takes them away in Build mode |
 | `scripts/map_edit.gd` | Claude's step `object` |
 | `scripts/cutaway.gd` | One place for what is cut from view, so objects and people hide too |
+| `scripts/engine_window.gd` | Which engine is in a thing |
 | `tools/objects_test.gd` | Checks all of it |
 
 ## Rules
@@ -49,6 +50,26 @@ Owner, 2026-12-31: "Make the doors open. "E" is a pretty standard activation key
 Owner, 2026-12-31: "we need the pump jack to have movement". A clip marked "Runs by itself" in the
 editor is started when the object is put up (VoxelCharacterMaker's `Running`, Godot's AnimationPlayer).
 Two side by side are out of step. What the player bumps into does not move with it.
+
+The pump jack does not run by itself any more: its engine drives it.
+
+## Engines
+
+Brought in 2026-12-31 from VoxelCharacterMaker (its `docs/HANDOFF_engine_mounts.md`; what the owner decided
+is in `docs/engines.md`). An engine is an object of its own. What holds one has a mount in its `.json`
+(`engine_mounts`), and VoxelCharacterMaker's `EngineMount` puts engines in and runs them, with Godot's
+AnimationPlayer. So far only the pump jack has a mount.
+
+- By an engine, or its empty place, **E** opens a window (`scripts/engine_window.gd`). Engines are dragged in
+  and out. One too big is dimmed and says so; one too weak runs, and the pump stands still.
+- The window offers every engine there is, without end. Engines are not things the player has yet.
+- An engine whose feet do not reach the floor gets a stand of two steel rails, made here
+  (`ObjectRegistry.fit_engines`).
+- An object in `VoxelWorld.objects` has `"engines"` only where they were changed: `{"Engine": "v8"}`, `""` for
+  none. Saved with the map, not a step of Undo. Claude's step `copy` keeps them; Build mode's Tab held does not.
+- Every number is read from the `.json`: the power rules will change.
+- The engines are the editor's examples (`examples/Engines.chargame`) and the pump jack's own.
+- `tools/engine_test.gd` checks it.
 
 ## Skins
 

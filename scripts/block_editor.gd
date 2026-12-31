@@ -138,6 +138,7 @@ func _make_ghost(object: String) -> void:
 		_object_ghost.queue_free()
 	_ghost_id = object
 	_object_ghost = ObjectRegistry.make(object, selected_palette)
+	ObjectRegistry.fit_engines(_object_ghost, {"id": object})
 	_object_ghost.visible = false
 	_object_ghost.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	for found: Array in ObjectRegistry.meshes(_object_ghost):
