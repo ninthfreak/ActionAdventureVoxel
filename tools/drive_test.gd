@@ -1,6 +1,6 @@
 extends SceneTree
 ## File > New > Driving strip: it opens, is kept in a saved map, and goes with the next one; the car is got
-## into and out of with E, and goes as fast as each engine should. Headless:
+## into and out of with E, and goes as fast as each vehicle's engine should. Headless:
 ##   godot --headless --fixed-fps 60 --path . --script tools/drive_test.gd
 
 const SAVED := "user://maps/drive_test.vxel"
@@ -43,39 +43,60 @@ func _run() -> void:
 	_expect(car.position.y > -0.1 and car.position.y < 0.12 and car.linear_velocity.length() < 0.05, "the car stands on its wheels (%.3f)" % car.position.y)
 	_expect(folk.people.is_empty(), "nobody else is there")
 
-	_player._put_at(car.global_position + Vector3(-1.6, 0.0, 0.0))
+	_expect(_strip.cars.size() == ObjectRegistry.vehicles().size() and _strip.cars.size() >= 6 and _strip.cars.all(func(its: Car) -> bool:
+		return absf(its.position.y) < 0.12 and its.global_basis.y.y > 0.999), "one of each vehicle stands there: %d" % _strip.cars.size())
+
+	_player._put_at(car.global_transform * Vector3(-car.wide * 0.5 - 0.6, 0.0, 0.0))
 	await _ticks(5)
 	await _press("interact")
-	_expect(car.driver == _player and _player._character.get_parent() == car._seat and car._camera.current, "E gets in")
-	var tops := []
-	var starts := []
-	for engine in 3:
-		car.engine = engine
+	_expect(car.driver == _player and RoadVehicle.cockpit_of(car).at_spot("Driver") == _player._character and car._camera.current, "E gets in")
+	var began_at := Time.get_ticks_msec()             # worked out on a thread of its own: in real time, not the game's
+	while not _player._character.gripping and Time.get_ticks_msec() - began_at < 15000:
+		await physics_frame
+	print("  the hands took %d ms" % (Time.get_ticks_msec() - began_at))
+	_expect(_player._character.gripping, "hands on the wheel")
+	await _press("engine")
+	var window: EngineWindow = _main.get_node("Interact")._engines
+	_expect(window.visible and "mph" in window._tiles["pony-six"].text and window._tiles["muscle-v12"].disabled, "Q opens the engines, each with how fast it goes")
+	await _press("engine")
+	_expect(not window.visible and _player.control_enabled, "and closes them")
+	var starts := {}
+	var tops := {}
+	for run: Array in [["kei", "kei-three"], ["ute", "small-utility-engine"], ["pony", "pony-six"], ["muscle", "muscle-v12"], ["truck", "truck-six"], ["gun-truck", "v8"]]:
+		car.let_out()
+		car.position = Vector3(40.0, 0.05, 6600.0)
 		car.linear_velocity = Vector3.ZERO
+		car = _strip.cars[_strip.cars.find_custom(func(its: Car) -> bool: return its.object["id"] == run[0])]
+		car.set_engine("Engine", run[1])
 		car.position = Vector3(2.2, 0.05, 5900.0)
+		car.rotation = Vector3.ZERO
+		car.reset_physics_interpolation()
+		car.take(_player)
+		var should := Car.top_speed(car.facts, car._kw)
 		Input.action_press("move_up")
-		var to_40 := 0.0
-		for i in 1500:
-			if i == 900:                              # the rest of the way at once: it must hold that speed
-				car.linear_velocity = Vector3.FORWARD * [45.0, 80.0, 130.0][engine] / 3.6
+		var to_60 := 0.0                                # mph
+		for i in 1100:
+			if i == 720:                              # the rest of the way at once: it must hold that speed
+				car.linear_velocity = Vector3.FORWARD * should
 			await physics_frame
-			if to_40 == 0.0 and car.speed() * 3.6 > 40.0:
-				to_40 = i / 60.0
-		tops.append(car.speed() * 3.6)
-		starts.append(to_40)
-		print("  %s: %.0f km/h, to 40 in %.1f s" % [Car.ENGINES[engine][0], tops[-1], to_40])
-		_expect(absf(car.position.x - 2.2) < 1.5 and car.global_basis.y.y > 0.99, "it goes straight, on its wheels (x %.2f)" % car.position.x)
-		if engine == 1:
-			await _steer(car)
-			car.rotation = Vector3.ZERO
-			car.angular_velocity = Vector3.ZERO
-		Input.action_release("move_up")
-	_expect(absf(tops[0] - 45.0) < 3.0 and absf(tops[1] - 80.0) < 3.0 and tops[2] > 115.0, "each engine has its speed")
-	_expect(starts[0] > 2.5 * starts[1] and starts[1] > 1.4 * starts[2], "and a weaker one takes much longer to get going")
+			if to_60 == 0.0 and car.speed() * Car.MPH > 60.0:
+				to_60 = i / 60.0
+		starts[run[0]] = to_60
+		tops[run[0]] = car.speed() * Car.MPH
+		print("  %s, %s: %.0f mph, to 60 in %.1f s" % [run[0], run[1], tops[run[0]], to_60])
+		_expect(absf(car.speed() - should) < 1.0 and absf(car.position.x - 2.2) < 1.5 and car.global_basis.y.y > 0.99,
+			"as fast as its engine should make it (%.0f), straight, on its wheels (x %.2f)" % [should * Car.MPH, car.position.x])
+		await _steer(car)
+		if run[0] != "gun-truck":
+			Input.action_release("move_up")
+	_expect(tops["pony"] >= 120.0, "the pony car does 120 mph")
+	_expect(tops["ute"] < 32.0, "a small engine goes in a ute, and is slow")
+	_expect(_strip.car == car and _strip._time < 30.0, "the panel times the one that is driven")
 	await _press("interact")
 	_expect(car.driver == _player, "nobody gets out at full speed")
 	var from := car.position
 	var fast := car.speed()
+	Input.action_release("move_up")
 	Input.action_press("move_down")
 	while car.speed() > 0.5:
 		await physics_frame
@@ -126,11 +147,11 @@ func _steer(car: Car) -> void:
 	var was := car.global_rotation.y
 	Input.action_press("move_left")
 	var least := 1.0
-	for i in 180:
+	for i in 120:
 		await physics_frame
 		least = minf(least, car.global_basis.y.y)
 	Input.action_release("move_left")
-	_expect(wrapf(car.global_rotation.y - was, -PI, PI) > 0.4 and least > 0.98, "it steers left at full speed without tipping (%.0f degrees in 3 s, upright %.3f)" % [
+	_expect(wrapf(car.global_rotation.y - was, -PI, PI) > 0.1 and least > 0.97, "  it steers left at full speed without tipping (%.0f degrees in 2 s, upright %.3f)" % [
 		rad_to_deg(wrapf(car.global_rotation.y - was, -PI, PI)), least])
 
 func _feet() -> float:

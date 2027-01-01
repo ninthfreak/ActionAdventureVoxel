@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://trpb1scw8er1"
-path="res://.godot/imported/v12.glb-d22b4680bb86cd1e7ce4d15d0e48d7ac.scn"
+uid="uid://d1b62v4qequwh"
+path="res://.godot/imported/truck-frame.glb-13f363ecddc6820f4aced6fcde6a1d38.scn"
 
 [deps]
 
-source_file="res://objects/v12.glb"
-dest_files=["res://.godot/imported/v12.glb-d22b4680bb86cd1e7ce4d15d0e48d7ac.scn"]
+source_file="res://objects/truck-frame.glb"
+dest_files=["res://.godot/imported/truck-frame.glb-13f363ecddc6820f4aced6fcde6a1d38.scn"]
 
 [params]
 

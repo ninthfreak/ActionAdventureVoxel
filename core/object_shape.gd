@@ -60,9 +60,9 @@ const SPOT_NAME := "Spot"
 const FACING_STEP := 15.0                       ## a facing dragged in the view goes by this many degrees
 
 ## The starter objects: id -> name. A new game starts with these, to start from and to see what an object is.
-const STARTERS: Array[String] = ["telephone", "car", "chair", "door", "window", "window_four_pane", "ladder", "fuel_drum",
+const STARTERS: Array[String] = ["telephone", "chair", "door", "window", "window_four_pane", "ladder", "fuel_drum",
 	"pipe", "pipe_corner", "pipe_valve", "pump_jack"]
-const STARTER_NAMES := {"telephone": "Telephone", "car": "Car", "chair": "Chair", "door": "Door", "window": "Window",
+const STARTER_NAMES := {"telephone": "Telephone", "chair": "Chair", "door": "Door", "window": "Window",
 	"window_four_pane": "Window, four panes"}
 ## The palettes the starter furniture shares, so that a room of it can match: the wood of each. Oak is first by name too, so
 ## it is the one shown first.
@@ -143,46 +143,6 @@ static func starter(id: String) -> GarmentItem:
 			# a number dialed: the dial turned clockwise, seen from above (the left-hand way about up), and back
 			it.clips = [ObjectClips.clean_clip({"name": "Dial", "length": 1.5,
 				"keys": {"Dial": [[0.0, 0.0], [0.5, -270.0], [1.5, 0.0]]}})]
-		"car":                          # a small car, 2 blocks across, 4 long and 2 tall, its front at -y
-			it.blocks_size = [2, 4, 2]
-			it.roles = ["paint", "glass", "tire"]
-			it.palettes = {"red": {"paint": "red 2", "glass": "blue 5", "tire": "warm gray 1"},
-				"blue": {"paint": "blue 3", "glass": "blue 5", "tire": "warm gray 1"}}
-			it.parts = [_part("box", "paint", [0.0, 0.0, 14.0], [40.0, 88.0, 14.0]),
-				_part("box", "glass", [0.0, 6.0, 32.5], [36.0, 40.0, 23.0]),     # tall: a seated person's head is big
-				_part("box", "paint", [0.0, 6.0, 44.5], [37.0, 41.0, 1.0])]
-			# each wheel spins about the car's across; a front wheel spins on a steering hinge, which turns it about
-			# up, 30 degrees each way
-			for y in [-28.0, 28.0]:
-				for x in [-20.0, 20.0]:
-					var front: bool = y < 0.0
-					var side := "left" if x > 0.0 else "right"        # +x is the object's left (SPEC.md section 2)
-					var wheel := "%s %s wheel" % ["Front" if front else "Back", side]
-					it.parts.append(_part("cylinder", "tire", [x, y, 7.0], [14.0, 14.0, 6.0], [0.0, 90.0, 0.0], 12))
-					it.parts[-1]["piece"] = wheel
-					var on := ""
-					if front:
-						on = "Front %s steering" % side
-						var steer := _piece(on, "", [x, y, 7.0], HINGE, "up")
-						steer["low"] = -30.0
-						steer["high"] = 30.0
-						it.pieces.append(steer)
-					it.pieces.append(_piece(wheel, on, [x, y, 7.0], SPIN, "across"))
-			# the driver on the car's left (+x), the passenger beside, and where the driver stands to get in
-			it.spots = [_spot("Driver", SEAT, "", [9.0, 4.0, 9.0], 0.0),
-				_spot("Passenger", SEAT, "", [-9.0, 4.0, 9.0], 0.0),
-				_spot("Driver door", STAND, "", [32.0, 4.0, 0.0], 270.0)]
-			# driving forward: each wheel a whole turn a second, its top going to the front (-y), the right-hand way
-			# about across; turning left: the front wheels steered to the car's left (+x), held, and back
-			var drive := {}
-			var steer := {}
-			for piece in it.pieces:
-				if String(piece["motion"]) == SPIN:
-					drive[piece["name"]] = [[0.0, 0.0], [1.0, 360.0]]
-				else:
-					steer[piece["name"]] = [[0.0, 0.0], [0.5, 30.0], [1.5, 30.0], [2.0, 0.0]]
-			it.clips = [ObjectClips.clean_clip({"name": "Drive", "length": 1.0, "loop": true, "keys": drive}),
-				ObjectClips.clean_clip({"name": "Turn left", "length": 2.0, "keys": steer})]
 		"chair":                        # a real one's size: its seat 45 cm high (the table's 75 suits it), 87 cm in all
 			_woods(it, "wood", {})
 			add_skins(it)
@@ -344,8 +304,11 @@ static func clean_piece(raw: Dictionary) -> Dictionary:
 	for i in 3:
 		pivot.append(_number((raw_pivot as Array)[i] if raw_pivot is Array and i < (raw_pivot as Array).size()
 			else 0.0, 0.0))
-	return {"name": clean_name(String(raw.get("name", PIECE_NAME))), "on": String(raw.get("on", "")),
+	var out := {"name": clean_name(String(raw.get("name", PIECE_NAME))), "on": String(raw.get("on", "")),
 		"pivot": pivot, "motion": motion, "axis": axis, "low": minf(low, high), "high": maxf(low, high)}
+	if not is_zero_approx(_number(raw.get("tip"), 0.0)):      # a steering wheel's axis, tipped up (VehicleShape); no tab sets it
+		out["tip"] = float(raw["tip"])
+	return out
 
 
 static func _number(v: Variant, fallback: float) -> float:
@@ -487,10 +450,11 @@ static func free_piece_name(it: GarmentItem, base: String = PIECE_NAME) -> Strin
 
 ## A piece's axis as a way in the figure's units.
 static func axis_way(piece: Dictionary) -> Vector3:
+	var way := Vector3(0, 0, 1)
 	match String(piece["axis"]):
-		"across": return Vector3(1, 0, 0)
-		"deep": return Vector3(0, 1, 0)
-	return Vector3(0, 0, 1)
+		"across": way = Vector3(1, 0, 0)
+		"deep": way = Vector3(0, 1, 0)
+	return Basis(Vector3(1, 0, 0), deg_to_rad(float(piece["tip"]))) * way if piece.has("tip") else way
 
 
 static func pivot_of(piece: Dictionary) -> Vector3:
@@ -560,11 +524,16 @@ static func clean_spot(raw: Dictionary) -> Dictionary:
 	var out := {"name": clean_name(String(raw.get("name", SPOT_NAME)), SPOT_NAME), "kind": kind,
 		"on": String(raw.get("on", "")), "place": _three(raw.get("place", [])),
 		"facing": wrap_facing(_number(raw.get("facing"), 0.0))}
+	for key: String in ["lean", "floor"]:                     # how a vehicle's seat is sat on (sitting; VehicleShape); no tab sets them
+		if kind == SEAT and not is_zero_approx(_number(raw.get(key), 0.0)):
+			out[key] = float(raw[key])
 	var held: Variant = raw.get("hands")
 	if held is Dictionary and not (held as Dictionary).is_empty():
 		var thumbs := String(held.get("thumbs", THUMBS[0]))
 		out["hands"] = {"on": String(held.get("on", "")), "R": _three(held.get("R", [])), "L": _three(held.get("L", [])),
 			"thumbs": thumbs if thumbs in THUMBS else THUMBS[0]}
+		if not is_zero_approx(_number(held.get("tip"), 0.0)):   # what they hold is tipped, a steering wheel, and the thumbs with it
+			out["hands"]["tip"] = float(held["tip"])
 	return out
 
 
@@ -581,6 +550,7 @@ static func thumb_way(spot: Dictionary, side: String) -> Vector3:
 	match String(spot["hands"]["thumbs"]):
 		"in": way = Vector3(1.0 if side == "R" else -1.0, 0, 0)
 		"ahead": way = Vector3(0, -1, 0)
+	way = Basis(Vector3(1, 0, 0), deg_to_rad(float(spot["hands"].get("tip", 0.0)))) * way
 	return Basis(Vector3(0, 0, 1), deg_to_rad(float(spot["facing"]))) * way
 
 
@@ -687,7 +657,7 @@ static func facing_way(spot: Dictionary) -> Vector3:
 ## Where a spot is, and which way it faces, with its pieces at these values (ObjectShape.moved): a frame in the
 ## figure's units whose -y is the spot's facing (as a figure's front is), its origin the place.
 static func spot_frame(it: GarmentItem, spot: Dictionary, values: Dictionary = {}) -> Transform3D:
-	var own := Transform3D(Basis(Vector3(0, 0, 1), deg_to_rad(float(spot["facing"]))), place_of(spot))
+	var own := Transform3D(Basis(Vector3(0, 0, 1), deg_to_rad(float(spot["facing"]))) * Basis(Vector3(1, 0, 0), -deg_to_rad(float(spot.get("lean", 0.0)))), place_of(spot))
 	return moved(it, String(spot["on"]), values) * own
 
 
@@ -713,3 +683,43 @@ static func seat_point(figure: LowpolyFigure) -> Vector3:
 	if low == INF:
 		low = hip[2]
 	return FigureAxes.point_to_godot(Vector3(hip[0], hip[1], low)) * figure.scale
+
+
+## How a figure sits on a seat (owner, 2026-12: the low cars' driving pose): the Sitting pose, and with a floor under the seat
+## its feet on that floor: the lower the seat, the higher the knees and, REACH times as much, the further ahead the shins. On a seat
+## too high for its legs they hang. floor: how far under the seat it is, in units (0: none said, the shins straight down); lean: how far back the
+## whole of it leans (the spot's own turn), in degrees: it looks ahead all the same. One rule for every body and seat.
+static func sitting(figure: LowpolyFigure, floor: float = 0.0, lean: float = 0.0) -> Dictionary:
+	var out := Poses.get_pose(Poses.SITTING)
+	if lean != 0.0:
+		out["head"] = Vector3(-HeldItemShape.GRIP_LOOK * lean, 0, 0)
+	if figure == null or floor <= 0.0:
+		return out
+	var hip: float = LowpolyPose.hip_point(figure.parts)[2]
+	var knee: float = figure.parts["shin_L"]["pivot64"][2]
+	var ankle: float = figure.parts["foot_L"]["pivot64"][2]
+	var over := FigureAxes.godot_to_point(seat_point(figure) / figure.scale).z      # of its rest, where its seat is
+	var high := floor / figure.scale + (hip - over) * cos(deg_to_rad(lean))         # its hips over the floor
+	var low := 0.0
+	var most := 90.0 / REACH
+	for _i in 20:                                         # how far the thighs go up, for the feet to come down on it
+		var up := 0.5 * (low + most)
+		var foot := high + (hip - knee) * sin(deg_to_rad(up)) - (knee - ankle) * cos(deg_to_rad(REACH * up)) - ankle
+		if foot < 0.0:
+			low = up
+		else:
+			most = up
+	for side: String in ["L", "R"]:
+		out["thigh_" + side] = Vector3(90.0 + low - lean, 0, -4.0 if side == "L" else 4.0)
+		out["shin_" + side] = Vector3((REACH - 1.0) * low - 90.0, 0, 0)
+		out["foot_" + side] = Vector3(-FOOT * REACH * low, 0, 0)
+		var flip := 1.0 if side == "L" else -1.0              # and the hands on the thighs, the elbows clear of a door
+		out["upper_arm_" + side] = Vector3(LAP.x, LAP.y * flip, LAP.z * flip)
+		out["forearm_" + side] = Vector3(LAP_BEND, 0, 0)
+	return out
+
+
+const REACH := 3.0
+const LAP := Vector3(10, -34, -6)       ## the left upper arm, and how far the elbows bend
+const LAP_BEND := 46.0
+const FOOT := 0.6                       ## how much of its shin's slant a foot takes back: the rest of it the toes are up

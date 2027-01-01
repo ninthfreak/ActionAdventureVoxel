@@ -33,7 +33,7 @@ static func bytes_of(it: GarmentItem) -> PackedByteArray:
 	var hi := -lo
 	for f in BlockShape.faces(it):
 		var pts: PackedVector3Array = f["pts"]
-		var n: Vector3 = f["normal"]
+		var n := ObjectGlb.level(f["normal"])
 		var idx: Array = []
 		for p in pts:
 			# Welded by place and normal only: a normal shared across faces would smooth them, and the game picks

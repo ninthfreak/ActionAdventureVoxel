@@ -32,6 +32,14 @@ static func wear(object: Node, facts: Dictionary, palette: String) -> bool:
 	return true
 
 
+## The same, or, with no such palette, as its .glb is: in its first.
+static func wear_or_first(object: Node, facts: Dictionary, palette: String) -> void:
+	if not wear(object, facts, palette):
+		for shape: MeshInstance3D in EngineMount.own(object, "*", "MeshInstance3D"):
+			for k in shape.mesh.get_surface_count():
+				shape.set_surface_override_material(k, null)
+
+
 ## The color role a material of an object's .glb is. Its name is not always that: Godot, reading a .glb, gives one that has
 ## a piece's name another ("door2", on the piece "Door").
 static func role_of(material: Material) -> String:

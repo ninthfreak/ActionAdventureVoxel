@@ -58,7 +58,7 @@ The pump jack does not run by itself any more: its engine drives it.
 Brought in 2026-12-31 from VoxelCharacterMaker (its `docs/HANDOFF_engine_mounts.md`; what the owner decided
 is in `docs/engines.md`). An engine is an object of its own. What holds one has a mount in its `.json`
 (`engine_mounts`), and VoxelCharacterMaker's `EngineMount` puts engines in and runs them, with Godot's
-AnimationPlayer. So far only the pump jack has a mount.
+AnimationPlayer. The pump jack has a mount, and every vehicle (for those, `docs/driving-strip.md`).
 
 - By an engine, or its empty place, **E** opens a window (`scripts/engine_window.gd`). Engines are dragged in
   and out. One too big is dimmed and says so; one too weak runs, and the pump stands still.
@@ -68,8 +68,15 @@ AnimationPlayer. So far only the pump jack has a mount.
 - An object in `VoxelWorld.objects` has `"engines"` only where they were changed: `{"Engine": "v8"}`, `""` for
   none. Saved with the map, not a step of Undo. Claude's step `copy` keeps them; Build mode's Tab held does not.
 - Every number is read from the `.json`: the power rules will change.
-- The engines are the editor's examples (`examples/Engines.chargame`) and the pump jack's own.
+- The engines are the editor's examples (`examples/Engines.chargame`, `Vehicles.chargame`) and the pump jack's own,
+  less three that were the same as another under a second name (Big single, Inline six, V12).
 - `tools/engine_test.gd` checks it.
+
+## Vehicles
+
+Owner, 2027-01-01: "We replaced the old car with new cars". Six from the editor's `examples/Vehicles.chargame`. Each
+is a frame and a body in files of their own (`pony-frame.glb`, `pony-body.glb`, `pony.json`); `ObjectRegistry.make`
+puts them together, with what is bolted on. An old map's "car" is a kei car now (`VoxelSave.RENAMED`), which fits in its room.
 
 ## Skins
 

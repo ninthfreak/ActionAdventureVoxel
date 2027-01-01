@@ -77,7 +77,7 @@ func _hut(z: int, side: int) -> void:
 	_stand("fuel-drum", near, 0, z + 7)
 
 func _wreck(z: int, side: int) -> void:
-	_stand("car", side * 13, 0, z, 1)
+	_stand("ute", side * 13, 0, z, 1)
 	_box(Vector3i(side * 17, 0, z + 5), Vector3i(side * 19, 0, z + 6), "steel-rusted")
 	_stand("fuel-drum", side * 12, 0, z + 6)
 

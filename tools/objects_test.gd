@@ -60,10 +60,10 @@ func _click(from: Vector3, to: Vector3) -> void:
 func _check_build(main: Node) -> void:
 	_player.global_position = Vector3(20, 1, 20)
 	main.get_node("ModeManager").set_mode(1)
-	_editor.select_object("car")
+	_editor.select_object("kei")
 	await _click(Vector3(0, 4, 6), Vector3(0.2, 0, 0.1))
-	_expect(_world.objects == {Vector3i(0, 0, -1): {"id": "car", "turn": 0}}, "a car put on the ground (%s)" % _world.objects)
-	_expect(_world.object_at(Vector3i(1, 1, 2)) == Vector3i(0, 0, -1) and _world.object_at(Vector3i(2, 0, 0)) == null, "it is in 2 x 2 x 4 cells")
+	_expect(_world.objects == {Vector3i(0, 0, -1): {"id": "kei", "turn": 0}}, "a car put on the ground (%s)" % _world.objects)
+	_expect(_world.object_at(Vector3i(1, 1, 1)) == Vector3i(0, 0, -1) and _world.object_at(Vector3i(2, 0, 0)) == null, "it is in 2 x 2 x 3 cells")
 	await _click(Vector3(0, 6, 6), Vector3(3.0, 0, 2.6))
 	_expect(_world.objects.size() == 2, "another beside it")
 	_world.history.undo()
@@ -113,8 +113,8 @@ func _check_bump(main: Node) -> void:
 		await process_frame
 	var map := _player.get_world_3d().navigation_map
 	var way := NavigationServer3D.map_get_path(map, Vector3(-5, 0, 0.5), Vector3(6, 0, 0.5), true)
-	var through := Array(way).any(func(at: Vector3) -> bool: return at.y < 0.6 and at.x > -0.3 and at.x < 1.3 and at.z > -1.3 and at.z < 2.3)
-	var aside := Array(way).map(func(at: Vector3) -> float: return absf(at.z - 0.5)).max() as float
+	var through := Array(way).any(func(at: Vector3) -> bool: return at.y < 0.6 and at.x > -0.3 and at.x < 1.3 and at.z > -1.3 and at.z < 1.3)
+	var aside := Array(way).map(func(at: Vector3) -> float: return absf(at.z)).max() as float
 	_expect(not through and aside > 1.5, "people walk around it (%.1f m aside)" % aside)
 
 func _check_file() -> void:
@@ -124,7 +124,7 @@ func _check_file() -> void:
 	_world.new_map(24)
 	_expect(_world.objects.is_empty(), "a new map has none")
 	_world.load_map(FILE)
-	_expect(_world.objects == before and _world.object_at(Vector3i(1, 1, 2)) != null, "saved with the map, one there is no more too")
+	_expect(_world.objects == before and _world.object_at(Vector3i(1, 1, 1)) != null, "saved with the map, one there is no more too")
 	DirAccess.remove_absolute(FILE)
 	_world.regenerate(7)
 	_expect(_world.objects.is_empty(), "another world has none")
@@ -135,17 +135,18 @@ func _edit(steps: Array) -> Dictionary:
 	return await _link.answer_to("edit_map", JSON.parse_string(JSON.stringify({"name": "Test", "steps": steps})))
 
 func _check_claude() -> void:
+	_expect(VoxelSave._objects_in({Vector3i.ZERO: {"id": "car", "turn": 1}}) == {Vector3i.ZERO: {"id": "kei", "turn": 1}}, "the car of an old map is a kei car")
 	_world.new_map(24)
 	var said := await _link.answer_to("list_blocks", {})
-	_expect("car (2 x 2 x 4" in said["text"] and "telephone" in said["text"], "Claude is told which there are")
+	_expect("kei (2 x 2 x 3" in said["text"] and "telephone" in said["text"], "Claude is told which there are")
 	var answer := await _edit([{"do": "box", "from": [4, 0, 4], "to": [4, 0, 4], "material": "stone"},
-		{"do": "object", "object": "telephone", "at": [4, 1, 4], "faces": "east"}, {"do": "object", "object": "car", "at": [10, 0, 10], "faces": "west"}])
-	_expect(answer["ok"] and _world.objects == {Vector3i(4, 1, 4): {"id": "telephone", "turn": 3}, Vector3i(9, 0, 10): {"id": "car", "turn": 1}},
+		{"do": "object", "object": "telephone", "at": [4, 1, 4], "faces": "east"}, {"do": "object", "object": "kei", "at": [10, 0, 10], "faces": "west"}])
+	_expect(answer["ok"] and _world.objects == {Vector3i(4, 1, 4): {"id": "telephone", "turn": 3}, Vector3i(9, 0, 10): {"id": "kei", "turn": 1}},
 		"it puts them down (%s)" % answer["text"])
 	said = await _link.answer_to("read_blocks", {"from": [0.0, 0.0, 0.0], "to": [12.0, 2.0, 12.0]})
 	_expect("object telephone, in [4, 1, 4] to [4, 1, 4] (shown as air), faces east" in said["text"], "and reads where they are")
-	for wrong: Dictionary in [{"do": "object", "object": "car", "at": [10, 0, 9]}, {"do": "object", "object": "boat", "at": [0, 0, 0]},
-			{"do": "object", "object": "car", "at": [0, -3, 0]}, {"do": "object", "object": "car", "at": [0, 0, 0], "faces": "up"}, {"do": "object"}]:
+	for wrong: Dictionary in [{"do": "object", "object": "kei", "at": [10, 0, 9]}, {"do": "object", "object": "boat", "at": [0, 0, 0]},
+			{"do": "object", "object": "kei", "at": [0, -3, 0]}, {"do": "object", "object": "kei", "at": [0, 0, 0], "faces": "up"}, {"do": "object"}]:
 		answer = await _edit([wrong])
 		_expect(not answer["ok"] and _world.objects.size() == 2, "not so: %s" % answer["text"].left(110))
 	answer = await _edit([{"do": "copy", "from": [3, 0, 3], "to": [5, 2, 5], "to_corner": [-10, 0, -10], "turn": 1}])

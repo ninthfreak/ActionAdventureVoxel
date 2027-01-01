@@ -18,6 +18,10 @@ extends RefCounted
 ##     kind (stand or seat) and where the hands go there, its muzzles and exhausts and how fast it is aimed (what
 ##     MountedGun goes by), its mounts for engines and what is in them (EngineMount), its light with how it flickers, and each clip's length, whether it loops (a .glb does not say) and the pieces it moves.
 ##
+## A vehicle (VehicleShape) has two .glb files, `<name>-frame.glb` and `<name>-body.glb`, so that the game can change its body; its
+## spots and exhausts are nodes of the body's, its wheels and engine mount of the frame's; one .json says it all. What is bolted on it (BoltedThings) has files of its own: the body has only an empty node where each goes, and the .json
+## says which file and palette ("bolted"; BoltedOn).
+##
 ## Unlike a block's, an object's file is not under PrismCraft's contract: it has colors and moving pieces. Nothing is refused for a part outside its space (ObjectShape.parts_outside says it, on the tab).
 
 const FOLDER := "objects"
@@ -63,7 +67,7 @@ static func scene_of(it: GarmentItem) -> Node3D:
 		var at := Vector3.ZERO if on.is_empty() else ObjectShape.pivot_of(it.pieces[ObjectShape.piece_index(it, on)])
 		var node := Node3D.new()
 		node.name = String(spot["name"])
-		node.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(float(spot["facing"]))),
+		node.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(float(spot["facing"]))) * Basis(Vector3.RIGHT, deg_to_rad(float(spot.get("lean", 0.0)))),
 			to_godot(ObjectShape.place_of(spot) - at))
 		parent.add_child(node)
 	var names := ItemPoints.outlet_names(it)
@@ -197,6 +201,15 @@ static func shapes_of(it: GarmentItem, polys: Array, materials: Dictionary, piec
 	return out
 
 
+## A face's normal as a .glb file has it: one a hair off straight up or down is made exactly so. Loading a mesh, Godot packs a normal
+## and a tangent it makes for it as one turn, which for straight up is half a turn, and a hair off that (1e-7 to 1e-4) comes back
+## pointing sideways: the fuel drum's top was shaded as a wall (found and measured in 4.7, 2026-12-31).
+static func level(normal: Vector3) -> Vector3:
+	if absf(normal.x) < 0.002 and absf(normal.z) < 0.002:
+		return Vector3(0.0, signf(normal.y), 0.0)
+	return normal
+
+
 ## Polygons as one MeshInstance3D, "shape", from a point: a surface for each color role, in the roles' own order, with the
 ## role's material (materials: role -> it). Null if there are none.
 static func _shape_of(it: GarmentItem, polys: Array, materials: Dictionary, pivot: Vector3) -> MeshInstance3D:
@@ -218,7 +231,7 @@ static func _shape_of(it: GarmentItem, polys: Array, materials: Dictionary, pivo
 			normal += Vector3((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y))
 		if normal.length() < 1e-9:
 			continue
-		normal = normal.normalized()
+		normal = level(normal.normalized())
 		var lists: Array = by_role[role]                 # packed arrays are values: taken out, added to, put back
 		var verts: PackedVector3Array = lists[0]
 		var normals: PackedVector3Array = lists[1]
@@ -302,6 +315,10 @@ static func spots_of(it: GarmentItem) -> Array:
 		var facts := {"name": name, "kind": String(spot["kind"]), "on": on,
 			"path": name if on.is_empty() else String(paths[on]) + "/" + name,
 			"place": [_r(place.x), _r(place.y), _r(place.z)], "facing": _r(float(spot["facing"]))}
+		if spot.has("lean"):
+			facts["lean"] = _r(float(spot["lean"]))
+		if spot.has("floor"):
+			facts["floor"] = _r(float(spot["floor"]) * FigureAxes.UNIT)
 		if spot.has("hands"):
 			facts["hands"] = {"on": String(spot["hands"]["on"])}
 			for side: String in ["R", "L"]:
@@ -378,6 +395,10 @@ static func facts_of(it: GarmentItem) -> Dictionary:
 			"power_kw": EngineShape.power_of(it.engine), "rpm": EngineShape.rpm_of(it.engine), "idle_rpm": EngineShape.idle_of(it.engine),
 			"shaft_up": _r((EngineShape.shaft_of(it).z - (EngineShape.bounds(it)[0] as Vector3).z) * FigureAxes.UNIT)}
 		out["clips"][0]["turns"] = EngineShape.TURNS[EngineShape.CRANK]
+	if it.is_vehicle():
+		out["vehicle"] = VehicleShape.facts_of(it)
+		if not it.bolted.is_empty():
+			out["bolted"] = BoltedThings.facts_of(it)
 	if not it.finishes.is_empty():
 		out["finishes"] = it.finishes.duplicate()
 	if not it.light.is_empty():
@@ -399,17 +420,55 @@ static func palettes_of(it: GarmentItem) -> Dictionary:
 	return palettes
 
 
-## Write an object's two files into a folder. Returns "" or what went wrong.
-static func export(it: GarmentItem, folder: String) -> String:
+## Write an object's two files into a folder. Returns "" or what went wrong. `game` has the things bolted on a vehicle.
+static func export(it: GarmentItem, folder: String, game: GameFile = null) -> String:
 	if it.parts.is_empty():
 		return "%s has no parts" % it.name
 	var made := DirAccess.make_dir_recursive_absolute(folder)
 	if made != OK and not DirAccess.dir_exists_absolute(folder):
 		return "could not make %s" % folder
-	var wrong := write_scene(scene_of(it), folder.path_join(base_name(it.id) + ".glb"))
+	var wrong := ""
+	if it.is_vehicle():
+		for which: String in [VehicleShape.OF_FRAME, VehicleShape.OF_BODY]:
+			if wrong.is_empty():
+				wrong = write_scene(half_scene_of(it, which, game), folder.path_join("%s-%s.glb" % [base_name(it.id), which]))
+	else:
+		wrong = write_scene(scene_of(it), folder.path_join(base_name(it.id) + ".glb"))
 	if wrong.is_empty():
 		wrong = write_facts(facts_of(it), folder.path_join(base_name(it.id) + ".json"))
 	return "" if wrong.is_empty() else "%s: %s" % [it.name, wrong]
+
+
+## A vehicle's frame, or its body, as a scene of its own: a frame has an empty node "Body" where a body goes on it, and a body's own
+## place is that point, so that any body made for a frame's size goes on it (VehicleShape; RoadVehicle). A frame with a hitch has a node "Hitch" in the middle of its
+## ball; a body has an empty node for each thing bolted on it (BoltedOn).
+static func half_scene_of(it: GarmentItem, which: String, game: GameFile = null) -> Node3D:
+	var root := scene_of(VehicleShape.half_of(it, which))
+	if which == VehicleShape.OF_FRAME:
+		var at := Node3D.new()
+		at.name = "Body"
+		at.position = Vector3(0, VehicleShape.rail_of(it.vehicle), 0)
+		root.add_child(at)
+		at.owner = root
+		if it.vehicle["hitch"] == "ball":
+			var ball := Node3D.new()
+			ball.name = "Hitch"
+			ball.position = VehicleShape.hitch_of(it.vehicle)
+			root.add_child(ball)
+			ball.owner = root
+	else:
+		for node in BoltedThings.nodes(it, game):
+			root.add_child(node)
+			node.owner = root
+	return root
+
+
+## The names of an object's files.
+static func files_of(it: GarmentItem) -> Array[String]:
+	var name := base_name(it.id)
+	if it.is_vehicle():
+		return [name + "-frame.glb", name + "-body.glb", name + ".json"]
+	return [name + ".glb", name + ".json"]
 
 
 ## Write a scene as a .glb, with Godot's own writer, and free it. Returns "" or what went wrong.
@@ -440,13 +499,13 @@ static func export_all(game: GameFile, folder: String) -> Dictionary:
 	var keep: Array[String] = []
 	var files: Array[String] = []
 	DirAccess.make_dir_recursive_absolute(folder)
-	for id in game.item_ids_made_on(GarmentItem.OBJECT) + game.item_ids_made_on(GarmentItem.ENGINE):
+	for id in game.item_ids_made_on(GarmentItem.OBJECT) + game.item_ids_made_on(GarmentItem.ENGINE) + game.item_ids_made_on(GarmentItem.VEHICLE):
 		var it := game.item(id)
-		keep.append_array([base_name(id) + ".glb", base_name(id) + ".json"])
-		var why := export(it, folder)
+		keep.append_array(files_of(it))
+		var why := export(it, folder, game)
 		if why.is_empty():
 			written.append(base_name(id))
-			files.append_array([base_name(id) + ".glb", base_name(id) + ".json"])
+			files.append_array(files_of(it))
 		else:
 			refused.append(why)
 	return {"written": written, "refused": refused, "removed": ExportLedger.prune(folder, keep, files)}

@@ -792,15 +792,17 @@ func _put_at(at: Vector3) -> void:
 	reset_physics_interpolation()
 
 ## Into a car's seat: the character sits there, and this node only goes along.
-func get_in(its: Car, seat: Node3D) -> void:
+func get_in(its: Car) -> void:
 	_put_at(its.global_position)
 	car = its
 	$Collision.disabled = true
 	Cutaway.none()
 	if _character:
-		_character.sit_on(seat)
+		RoadVehicle.cockpit_of(its).take(_character, "Driver")
 
 func get_out(at: Vector3, facing: float) -> void:
+	if _character:
+		RoadVehicle.cockpit_of(car).leave(_character)
 	car = null
 	$Collision.disabled = false
 	if _character:

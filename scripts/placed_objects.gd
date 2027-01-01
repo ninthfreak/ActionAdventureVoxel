@@ -62,7 +62,8 @@ func _put_up() -> void:
 			engine.add_child(_body(id, _shape_of(engine)))
 		add_child(one)
 		Running.start(one, ObjectRegistry.facts(id))
-		EngineMount.start(one, ObjectRegistry.facts(id))
+		if not ObjectRegistry.is_vehicle(id):           # parked
+			EngineMount.start(one, ObjectRegistry.facts(id))
 		for light: Light3D in one.find_children("*", "Light3D", true, false):
 			light.distance_fade_enabled = true
 			light.distance_fade_begin = FADE_FROM

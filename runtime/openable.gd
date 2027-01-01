@@ -10,44 +10,64 @@ extends RefCounted
 ##   Openable.set_open(door, true, true)    at once: a saved game being loaded
 ##   Openable.is_open(door)                 what it is now, or is on its way to: what the game saves
 ##   Openable.toggle(door)                  the other one
+##   Openable.set_open(car, true, false, "left")      one of several, each with its own clip, "Open left" and "Open right": a car's doors
 ##
 ## Godot's own AnimationPlayer (the one in the .glb) moves it and says when it is done (`player_of(door).animation_finished`).
 ## What blocks the way is the game's: a collider put under the moving piece's node ("Door") goes with it.
 
 const OPEN := "Open"
-const _META := &"is_open"
+const _META := "is_open"
 
 
-## The player that has its Open clip, or null: it does not open.
-static func player_of(object: Node) -> AnimationPlayer:
+## The player that plays its Open clip, or null: it does not open. A part has a player of its own, made the first time, with the
+## same clips: an AnimationPlayer plays one at a time, and two doors open at once.
+static func player_of(object: Node, part: String = "") -> AnimationPlayer:
 	for player: AnimationPlayer in EngineMount.own(object, "*", "AnimationPlayer"):
-		if player.has_animation(OPEN):
-			return player
+		if not player.has_animation(clip_of(part)):
+			continue
+		var own := player if part.is_empty() else player.get_parent().get_node_or_null(NodePath(clip_of(part))) as AnimationPlayer
+		if own == null:
+			own = AnimationPlayer.new()
+			own.name = clip_of(part)
+			for library in player.get_animation_library_list():
+				own.add_animation_library(library, player.get_animation_library(library))
+			player.add_sibling(own)
+			own.root_node = player.root_node
+		return own
 	return null
 
 
-static func is_open(object: Node) -> bool:
-	return bool(object.get_meta(_META, false))
+static func clip_of(part: String) -> String:
+	return (OPEN + " " + part).strip_edges()
+
+
+static func is_open(object: Node, part: String = "") -> bool:
+	return bool(object.get_meta(_meta(part), false))
+
+
+static func _meta(part: String) -> StringName:
+	return StringName((_META + "_" + part.to_snake_case().validate_node_name()).trim_suffix("_"))
 
 
 ## Open it or close it. False if it is not a thing that opens.
-static func set_open(object: Node, open: bool = true, at_once: bool = false) -> bool:
-	var player := player_of(object)
+static func set_open(object: Node, open: bool = true, at_once: bool = false, part: String = "") -> bool:
+	var player := player_of(object, part)
 	if player == null:
 		return false
-	var was := is_open(object)
-	object.set_meta(_META, open)
+	var clip := clip_of(part)
+	var was := is_open(object, part)
+	object.set_meta(_meta(part), open)
 	if at_once:
 		player.stop(true)
-		player.assigned_animation = OPEN
-		player.seek(player.get_animation(OPEN).length if open else 0.0, true)
+		player.assigned_animation = clip
+		player.seek(player.get_animation(clip).length if open else 0.0, true)
 	elif open != was:
 		if open:
-			player.play(OPEN)
+			player.play(clip)
 		else:
-			player.play_backwards(OPEN)
+			player.play_backwards(clip)
 	return true
 
 
-static func toggle(object: Node) -> bool:
-	return set_open(object, not is_open(object))
+static func toggle(object: Node, part: String = "") -> bool:
+	return set_open(object, not is_open(object, part), false, part)

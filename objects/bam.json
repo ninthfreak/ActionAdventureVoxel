@@ -1,0 +1,206 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "bam",
+	"name": "The Bam",
+	"size": {
+		"across": 1,
+		"deep": 1,
+		"tall": 2
+	},
+	"roles": [
+		"plastic",
+		"iron",
+		"steel",
+		"slots",
+		"spec cap"
+	],
+	"first_palette": "default",
+	"palettes": {
+		"default": {
+			"plastic": {
+				"color": "sage 1",
+				"value": "#313638"
+			},
+			"iron": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"steel": {
+				"color": "sage 2",
+				"value": "#374e4a"
+			},
+			"slots": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
+			"spec cap": {
+				"color": "purple 2",
+				"value": "#6b3e75"
+			}
+		}
+	},
+	"pieces": [
+		{
+			"name": "Turn",
+			"on": "",
+			"path": "Turn",
+			"pivot": [
+				0.0,
+				0.0,
+				0.0
+			],
+			"motion": "hinge",
+			"axis": [
+				0.0,
+				1.0,
+				0.0
+			],
+			"low": -60.0,
+			"high": 60.0,
+			"units": "degrees"
+		},
+		{
+			"name": "Height",
+			"on": "Turn",
+			"path": "Turn/Height",
+			"pivot": [
+				0.0,
+				0.0,
+				0.0
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				1.0,
+				0.0
+			],
+			"low": -0.258333,
+			"high": 0.0,
+			"units": "meters"
+		},
+		{
+			"name": "Tilt",
+			"on": "Height",
+			"path": "Turn/Height/Tilt",
+			"pivot": [
+				0.0,
+				1.133333,
+				0.0
+			],
+			"motion": "hinge",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			],
+			"low": -40.0,
+			"high": 10.0,
+			"units": "degrees"
+		},
+		{
+			"name": "Barrel",
+			"on": "Tilt",
+			"path": "Turn/Height/Tilt/Barrel",
+			"pivot": [
+				0.0,
+				1.154167,
+				0.0
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"low": 0.0,
+			"high": 0.025,
+			"units": "meters"
+		}
+	],
+	"spots": [
+		{
+			"name": "Gunner",
+			"kind": "stand",
+			"on": "Turn",
+			"path": "Turn/Gunner",
+			"place": [
+				0.0,
+				0.0,
+				0.875
+			],
+			"facing": 0.0,
+			"hands": {
+				"on": "Tilt",
+				"R": {
+					"place": [
+						0.1,
+						1.091667,
+						0.516667
+					],
+					"thumb": [
+						0.0,
+						1.0,
+						0.0
+					]
+				},
+				"L": {
+					"place": [
+						-0.1,
+						1.091667,
+						0.516667
+					],
+					"thumb": [
+						0.0,
+						1.0,
+						0.0
+					]
+				}
+			}
+		}
+	],
+	"clips": [
+		{
+			"name": "Fire",
+			"length": 0.2,
+			"loop": true,
+			"runs": false,
+			"pieces": [
+				"Barrel"
+			]
+		}
+	],
+	"outlets": [
+		{
+			"kind": "muzzle",
+			"on": "Barrel",
+			"path": "Turn/Height/Tilt/Barrel/Muzzle",
+			"place": [
+				0.0,
+				1.154167,
+				-1.2
+			],
+			"way": [
+				0.0,
+				0.0,
+				-1.0
+			]
+		},
+		{
+			"kind": "exhaust",
+			"on": "Tilt",
+			"path": "Turn/Height/Tilt/Exhaust",
+			"place": [
+				0.0,
+				1.064167,
+				0.341667
+			],
+			"way": [
+				0.0,
+				-1.0,
+				0.0
+			]
+		}
+	],
+	"meets": 0.0,
+	"turns_at": 60.0
+}

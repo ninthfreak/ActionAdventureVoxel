@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cwdpsx1dte5ag"
-path="res://.godot/imported/car.glb-ba9078b939259f9fa9f8d85e8e808331.scn"
+uid="uid://cndbekvc5xo85"
+path="res://.godot/imported/pony-six.glb-9afe3de168ec577e6e09f63c604536e3.scn"
 
 [deps]
 
-source_file="res://objects/car.glb"
-dest_files=["res://.godot/imported/car.glb-ba9078b939259f9fa9f8d85e8e808331.scn"]
+source_file="res://objects/pony-six.glb"
+dest_files=["res://.godot/imported/pony-six.glb-9afe3de168ec577e6e09f63c604536e3.scn"]
 
 [params]
 

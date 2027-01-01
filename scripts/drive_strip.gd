@@ -10,11 +10,17 @@ const ROAD := 4.5                                     ## from its middle to its 
 const VERGE := 6.5
 const FOG := 0.00035                                  ## of a city 5 km off about a sixth is left
 
+## The vehicles at the start: one stands on the road, the others in a row beside it, from here to the east.
+const ON_ROAD := "pony"
+const PARKED := 8.0
+const APART := 1.6
+
 @export var world_path: NodePath
 @export var player_path: NodePath
 @export var environment_path: NodePath
 
-var car: Car
+var cars: Array[Car] = []                             ## one of each vehicle there is
+var car: Car                                          ## the one last driven, whose trip it is
 var _world: Node
 var _player: CharacterBody3D
 var _environment: Environment
@@ -37,10 +43,11 @@ func _ready() -> void:
 	_update()
 
 func _update() -> void:
-	if car:
-		if car.driver:
-			car.let_out()
-		car = null
+	for its in cars:
+		if its.driver:
+			its.let_out()
+	cars.clear()
+	car = null
 	for child in get_children():
 		child.queue_free()
 	_environment.fog_density = FOG if _world.strip else _usual_fog
@@ -52,10 +59,23 @@ func _update() -> void:
 	_draw(_faces, _flat())
 	_draw(_boxes, BoxMesh.new())
 	_make_panel()
-	car = Car.new()
-	car.position = Vector3(StripMaker.START) + Vector3(2.2, 0.1, -4.0)
-	add_child(car)
-	car.reset_physics_interpolation()
+	var x := PARKED
+	for id in ObjectRegistry.vehicles():
+		var its := Car.make(id)
+		its.position = Vector3(StripMaker.START) + Vector3(2.2, 0.1, -4.0)
+		if id != ON_ROAD:
+			its.position.x = x + its.wide * 0.5
+			x += its.wide + APART
+		add_child(its)
+		its.reset_physics_interpolation()
+		cars.append(its)
+		if id == ON_ROAD:
+			car = its
+	if car == null:
+		car = cars[0]
+	_start_trip()
+
+func _start_trip() -> void:
 	_time = 0.0
 	_far = 0.0
 	_passed = {}
@@ -214,6 +234,10 @@ func _make_panel() -> void:
 func _physics_process(delta: float) -> void:
 	if car == null:
 		return
+	for its in cars:
+		if its.driver and its != car:                 # another one: another trip
+			car = its
+			_start_trip()
 	var speed := car.linear_velocity.length()
 	if car.driver and (_time > 0.0 or speed > 0.5):
 		_time += delta
@@ -229,14 +253,14 @@ func _process(_delta: float) -> void:
 	if not _panel.visible:
 		return
 	var speed := car.linear_velocity.length()
-	var parts := ["%d km/h (%d mph)" % [roundi(speed * 3.6), roundi(speed * 2.237)],
+	var parts := ["%d mph (%d km/h)" % [roundi(speed * Car.MPH), roundi(speed * 3.6)],
 		"Drive %s, %.1f km" % [_clock(_time), _far / 1000.0]]
 	for z: int in StripMaker.CITIES:
 		if z != StripMaker.START.z:
 			parts.append("%s %s" % [StripMaker.CITIES[z], "reached in " + _clock(_passed[z]) if _passed.has(z)
 				else "in %.1f km" % (absf(car.position.z - z) / 1000.0)])
 	_text.text = "      ".join(parts) + "\nQ  Engine: %s      E  Get out%s      Space  Hand brake" % [
-		Car.ENGINES[car.engine][0], "" if car.can_get_out() else " (stop first)"]
+		car.engine_says(), "" if car.is_still() else "      (stop for Q and E)"]
 
 func _clock(seconds: float) -> String:
 	return "%d:%02d" % [int(seconds) / 60, int(seconds) % 60]

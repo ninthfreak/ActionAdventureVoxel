@@ -74,10 +74,7 @@ static func put(object: Node3D, place: String, engine: Node3D, facts: Dictionary
 	var was := take_out(object, place)
 	if was != null and was != engine:
 		was.queue_free()
-	if not ObjectPalette.wear(engine, facts, palette):                # as its .glb is: in its first
-		for shape: MeshInstance3D in own(engine, "*", "MeshInstance3D"):
-			for k in shape.mesh.get_surface_count():
-				shape.set_surface_override_material(k, null)
+	ObjectPalette.wear_or_first(engine, facts, palette)
 	engine.set_meta(_FACTS, facts)
 	var shaft := own(engine, "Shaft", "Node3D")
 	engine.transform = (shaft[0] as Node3D).transform.affine_inverse() if not shaft.is_empty() else Transform3D.IDENTITY
@@ -99,7 +96,7 @@ static func take_out(object: Node3D, place: String) -> Node3D:
 static func engines_in(object: Node3D) -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	for node: Node3D in object.find_children("*", "Node3D", true, false):
-		if node.has_meta(_FACTS):
+		if node.has_meta(_FACTS) and _whose(object, node):
 			out.append(node)
 	return out
 
@@ -161,15 +158,32 @@ static func _engine_at(at: Node3D) -> Node3D:
 	return null
 
 
-## An object's own nodes, by name and kind as Node.find_children has them: not those of the engines in it.
+## An object's own nodes, by name and kind as Node.find_children has them: not those of the engines in it, nor of what is
+## bolted on it (BoltedOn).
 static func own(object: Node, pattern: String, type: String) -> Array[Node]:
 	return object.find_children(pattern, type, true, false).filter(func(node: Node) -> bool:
-		var at := node
-		while at != null and at != object:
-			if at.has_meta(_FACTS):
-				return false
-			at = at.get_parent()
-		return true)
+		return not node.has_meta(_FACTS) and _whose(object, node))
+
+
+## Whether a node, or an engine's, is the object's: in no engine in it, and in nothing bolted on it.
+static func _whose(object: Node, node: Node) -> bool:
+	var at := node
+	while at != null and at != object:
+		if at.has_meta(BoltedOn.FACTS) or (at != node and at.has_meta(_FACTS)):
+			return false
+		at = at.get_parent()
+	return true
+
+
+## A node's place in one it is under, whether or not they are in the world yet.
+static func way_to(object: Node3D, node: Node3D) -> Transform3D:
+	var out := Transform3D.IDENTITY
+	var at: Node = node
+	while at != null and at != object:
+		if at is Node3D:
+			out = (at as Node3D).transform * out
+		at = at.get_parent()
+	return out
 
 
 static func _place(object: Node3D, name: String) -> Node3D:
