@@ -12,7 +12,7 @@ const TO_RUNG := 0.05                                 ## and the rungs this much
 const CLEAR := 0.12
 const SOLE := 0.06                                    ## a foot's rung is this far over the body's feet, at least
 
-static var _known := {}                               ## object -> [how far its front is, the way one faces], or []
+static var _known := {}                               ## object -> [how far its front is, the way one faces, how high it reaches], or []
 
 ## In the middle at its foot, where the body is as it climbs; and the way it faces.
 var foot := Vector3.ZERO
@@ -75,7 +75,7 @@ static func at(world: Node, cell: Vector3i) -> Ladder:
 	var found := Ladder.new()
 	found.into = (stands.basis * (facts[1] as Vector3)).normalized()
 	found.foot = stands.origin + found.into * (float(facts[0]) - OFF)
-	found.top = to.y + _tall(world, to)
+	found.top = to.y + float(_facts(world.objects[to]["id"])[2])     # a half or a quarter one ends within its block
 	found.wall = 0.5 - float(facts[0]) + OFF
 	return found
 
@@ -95,13 +95,15 @@ static func _facts(object: String) -> Array:
 				continue
 			var facing := Basis(Vector3.UP, deg_to_rad(float(spot["facing"]))) * Vector3.FORWARD
 			var front := INF
+			var high := 0.0
 			var one := ObjectRegistry.make(object)
 			for found: Array in ObjectRegistry.meshes(one):
 				var box: AABB = found[1] * found[0].get_aabb()
 				for i in 8:
 					front = minf(front, box.get_endpoint(i).dot(facing))
+					high = maxf(high, box.get_endpoint(i).y)
 			one.free()
-			_known[object] = [front, facing]
+			_known[object] = [front, facing, high]
 	return _known[object]
 
 ## The edge of the floor at its top, to climb over onto; null if there is none, or no room.
