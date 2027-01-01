@@ -97,7 +97,7 @@ way a ramp or stairs-4 goes up ("rot", 0 to 23, for any other turning; read_bloc
     ceiling (torches and lamps, which light what is near them) takes that too:
     {"do": "object", "object": "torch", "at": [x,y,z], "on": "wall", "faces": "east"}. On a wall it
     faces away from it, and at is the air cell in front of the wall: head height is 1 above the
-    floor's air. "palette": one of its colors, as list_blocks says them. A torch lights some 5 meters, a kerosene lamp 3. Whatever is put in an object's cells later, air too, takes it away: to remove
+    floor's air. "palette": one of its colors, as list_blocks says them. A "table" is one block of table: put several side by side, of one palette, and they are one long table. A torch lights some 5 meters, a kerosene lamp 3. Whatever is put in an object's cells later, air too, takes it away: to remove
     one, "cells" with "material": "air" on one of them.
 {"do": "trees", "at": [[x,z], ...], "kind": "oak"}  oak or birch, on the ground there.
 """

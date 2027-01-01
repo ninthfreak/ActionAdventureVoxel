@@ -333,8 +333,9 @@ func _do_object(step: Dictionary) -> void:
 	if not error and turn < 0:
 		error = "faces north, west, south or east, not %s" % step.get("faces")
 	var palette := str(step.get("palette", ""))
-	if not error and palette and not palette in ObjectRegistry.palettes_of(id):
-		error = "has no palette %s for the %s: use %s" % [palette, id, ", ".join(ObjectRegistry.palettes_of(id))]
+	if not error and palette and not ObjectRegistry.is_palette(id, palette):
+		error = "has no palette %s for the %s: use %s" % [palette, id, "one material for all of it, or three: top/frame/legs"
+			if ObjectRegistry.is_table(id) else ", ".join(ObjectRegistry.palettes_of(id))]
 	if error:
 		return
 	var places := ObjectRegistry.places_of(id)

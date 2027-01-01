@@ -125,7 +125,7 @@ func _show_colors() -> void:
 		old.queue_free()
 	var here := ObjectRegistry.palettes_of(_object)
 	_color_title.text = "Color: choose an object first" if not _object else \
-		"Color" if here.size() > 1 else "Color: the %s has only one" % ObjectRegistry.label(_object).to_lower()
+		"Tabletop" if ObjectRegistry.is_table(_object) else "Color" if here.size() > 1 else "Color: the %s has only one" % ObjectRegistry.label(_object).to_lower()
 	if here.size() < 2:
 		return
 	for palette in here:
@@ -137,7 +137,7 @@ func _show_colors() -> void:
 		button.custom_minimum_size = COLOR
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.icon = _square_of(ObjectRegistry.color_of(_object, palette))
-		button.text = " " + palette.capitalize()
+		button.text = " " + ObjectRegistry.palette_label(_object, palette)
 		button.pressed.connect(func() -> void:
 			_palettes[_object] = palette
 			object_chosen.emit(_object, palette)

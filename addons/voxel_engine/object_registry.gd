@@ -6,9 +6,19 @@ class_name ObjectRegistry
 ## And the held items that can be placed (placed/, its SPEC.md 7.15: a torch, a lamp), one cell
 ## each. Such a one is chosen by its name ("torch"), but there is a .glb for each way it can be
 ## there, and that is what stands in the world: "torch-wall" (placed_as).
+##
+## And the editor's table (BlockTable, its SPEC.md 7.14), which has no .glb: one cell each, and those
+## side by side are drawn as one (PlacedObjects). Its palette is the materials of its top, its frame and
+## its legs: "fiberglass/steel/steel", or one for all three: "steel".
 
 const FOLDER := "res://objects"
 const PLACED := "res://placed"
+const TABLE := "table"
+const TABLE_FILE := "res://table.json"               ## the editor's: what its usual table is made of
+## The tables to choose from in Build mode. Claude can name any materials.
+const TABLES: Array[String] = ["steel", "fiberglass/steel/steel", "black-plastic-panel/steel/steel",
+	"plastic-orange/steel/steel", "plastic-violet/steel/steel", "plastic-green/steel/steel",
+	"steel-rusted", "steel-corrugated/steel/steel", "concrete/steel/steel", "wood"]
 const WAYS := {PlacedItem.WAYS[0]: "floor", PlacedItem.WAYS[1]: "wall", PlacedItem.WAYS[2]: "ceiling"}
 ## The turns, 0 to 3, by the way the front faces.
 const FACES: Array[String] = ["north", "west", "south", "east"]
@@ -51,20 +61,24 @@ static func names() -> Array[String]:
 					_facts[file] = facts
 			if _facts.has(file):
 				_names.append(file)
+		if not TABLE in _names:
+			BlockTable.load_materials("res://materials/materials.json")
+			_facts[TABLE] = {"name": "Table", "size": {"across": 1, "deep": 1, "tall": 1}}
+			_names.append(TABLE)
 		_names.sort()
 	return _names
 
 ## What stands in the world for one that is chosen, on the "floor", the "wall" or the "ceiling":
 ## "" if it cannot be there. An object is the same everywhere.
 static func placed_as(object: String, on: String) -> String:
-	if not has(object) or _scenes.has(object):
+	if not has(object) or _scenes.has(object) or is_table(object):
 		return object
 	var id: String = "%s-%s" % [object, WAYS.find_key(on)]
 	return id if _placed.has(id) else ""
 
 ## Where one that is chosen can be: among "floor", "wall" and "ceiling". [] for an object: anywhere.
 static func places_of(object: String) -> Array:
-	return [] if not has(object) or _scenes.has(object) else WAYS.values().filter(
+	return [] if not has(object) or _scenes.has(object) or is_table(object) else WAYS.values().filter(
 		func(on: String) -> bool: return placed_as(object, on) != "")
 
 ## What was chosen for one that stands in the world, and what it is on ("" for an object).
@@ -73,6 +87,10 @@ static func chosen_as(id: String) -> String:
 
 static func is_on(id: String) -> String:
 	return WAYS[_placed[id][1]] if has(id) and _placed.has(id) else ""
+
+## The editor's table, unless there is an object of that name.
+static func is_table(object: String) -> bool:
+	return object == TABLE and has(TABLE) and not _scenes.has(TABLE)
 
 static func has(object: String) -> bool:
 	return object in names() or _placed.has(object)
@@ -164,15 +182,40 @@ static func _put_stand(engine: Node3D, gap: float) -> void:
 const NOT_HERE: Array[String] = ["oak", "walnut"]
 
 static func palettes_of(object: String) -> Array[String]:
+	if is_table(object):
+		return TABLES.filter(func(one: String) -> bool: return is_palette(object, one))
 	return ObjectPalette.names(facts(object)).filter(func(palette: String) -> bool: return not palette in NOT_HERE)
 
 ## The one it is in when none is named: its first, unless that is one this world has not.
 static func usual_palette(object: String) -> String:
+	if is_table(object):
+		var made: Variant = JSON.parse_string(FileAccess.get_file_as_string(TABLE_FILE)) if FileAccess.file_exists(TABLE_FILE) else null
+		var its: String = "/".join(BlockTable.PIECES.map(func(piece: String) -> String: return str(made.get(piece, "")))) if made is Dictionary else ""
+		return its if is_palette(object, its) and not NOT_HERE.any(func(one: String) -> bool: return one in its) else TABLES[0]
 	var first := str(facts(object).get("first_palette", ""))
 	if not first in NOT_HERE:
 		return first
 	var here := palettes_of(object)
 	return "steel" if "steel" in here else here[0] if here else first
+
+## Whether an object can be in it: for a table, one material there is, or three.
+static func is_palette(object: String, palette: String) -> bool:
+	if not is_table(object):
+		return palette in palettes_of(object)
+	var its := palette.split("/")
+	return its.size() in [1, 3] and Array(its).all(func(one: String) -> bool:
+		var id := MaterialRegistry.get_id(one)
+		return id >= 0 and not MaterialRegistry.is_missing(id))
+
+## What a table of this palette ("": the usual one) is made of, as BlockTable has it.
+static func table_materials(palette: String) -> Dictionary:
+	var its := (palette if palette else usual_palette(TABLE)).split("/")
+	return {"top": its[0], "frame": its[mini(1, its.size() - 1)], "legs": its[its.size() - 1]}
+
+## For people: "White", and of a table what its top is of.
+static func palette_label(object: String, palette: String) -> String:
+	return MaterialRegistry.label(MaterialRegistry.get_id(table_materials(palette)["top"])) if is_table(object) and is_palette(object, palette) \
+		else palette.capitalize()
 
 ## For people: "Telephone".
 static func label(object: String) -> String:
@@ -212,6 +255,8 @@ static func cells_of(at: Vector3i, object: Dictionary) -> Array[Vector3i]:
 ## A new one, to put in the scene, in this palette (or its usual one), giving light if it does. A
 ## magenta box, if there is no such object any more.
 static func make(object: String, palette := "") -> Node3D:
+	if is_table(object):
+		return BlockTable.make([Vector2i.ZERO], table_materials(palette))
 	if has(object):
 		var one: Node3D = _scenes[object if _scenes.has(object) else placed_as(object, places_of(object)[0])].instantiate()
 		if _bodies.has(object):
@@ -259,6 +304,10 @@ static func get_icon(object: String, palette := "") -> Texture2D:
 
 ## The color to show a palette by: its first role's, which is most of the thing.
 static func color_of(object: String, palette: String) -> Color:
+	if is_table(object):
+		var picture := MaterialRegistry.get_icon(MaterialRegistry.get_id(table_materials(palette)["top"])).get_image()
+		picture.resize(1, 1, Image.INTERPOLATE_LANCZOS)
+		return Color(picture.get_pixel(0, 0), 1.0)
 	var its := facts(object)
 	return Color(str(its["palettes"][palette][its["roles"][0]]["value"]))
 

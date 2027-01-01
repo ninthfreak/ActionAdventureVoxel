@@ -167,6 +167,11 @@ static func uses_of(save_data: Dictionary) -> Dictionary:
 	var objects := {}
 	var placed := {}
 	for object: Dictionary in save_data.get("objects", {}).values():
+		if ObjectRegistry.is_table(object["id"]):       # none of the editor's objects, but it is made of materials
+			for material: String in ObjectRegistry.table_materials(object.get("palette", "")).values():
+				if not material in materials.values():
+					materials[material] = material
+			continue
 		var chosen := ObjectRegistry.chosen_as(object["id"])
 		if chosen != object["id"]:
 			placed[[_as_the_editor(chosen), object["id"].trim_prefix(chosen + "-")]] = true
@@ -176,8 +181,8 @@ static func uses_of(save_data: Dictionary) -> Dictionary:
 			if engine:
 				objects[_as_the_editor(engine)] = true
 	var out := {"blocks": shapes.values(), "materials": materials.values(), "objects": objects.keys(), "placed": placed.keys()}
-	for list: Array in out.values():
-		list.sort()
+	for what: String in out:
+		out[what].sort()
 	return out
 
 

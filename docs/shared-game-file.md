@@ -86,6 +86,7 @@ Until step 6 the game still finds things by the exports' names, so it turns them
 |---|---|---|
 | Blocks: shape, material, turn | In the `.vxel`, with a list of names | None |
 | Objects: id, turn, palette, engines, open or not | In the `.vxel` | None |
+| Tables | In the `.vxel`: one object `table` for each block of it, with a palette `top/frame/legs` of materials (`fiberglass/steel/steel`), or one for all three (`steel`). Those side by side of the same materials are drawn as one, so nothing says which belong together | None |
 | Marks | In the `.vxel` | None |
 | How deep the rock goes, whether it is a driving strip | In the `.vxel` | None |
 | Name shown | The file's name | In `world.json` |

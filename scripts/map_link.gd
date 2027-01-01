@@ -124,6 +124,9 @@ func _list_blocks() -> String:
 		var size := ObjectRegistry.size_of(id, 2)
 		var places := ObjectRegistry.places_of(id)
 		var palettes := ObjectRegistry.palettes_of(id)
+		if ObjectRegistry.is_table(id):
+			return "%s (1 x 1 x 1; those side by side of one palette are one long table; palette: any material for all of it, or three: top/frame/legs, as fiberglass/steel/steel; %s if not named)" % [
+				id, ObjectRegistry.usual_palette(id)]
 		return "%s (%d x %d x %d: x, y, z, facing south%s%s)" % [id, size.x, size.y, size.z,
 			"; on: %s" % " or ".join(places) if places else "",
 			"; palette: %s, or %s if not named" % [", ".join(palettes), ObjectRegistry.usual_palette(id)] if palettes.size() > 1 else ""])
