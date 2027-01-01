@@ -5,7 +5,11 @@ to have a packaged saved file, that will include the definitions for maps, objec
 locally, apart from what's stored in the repositories, and *shared* between both related projects."
 
 **Nothing of it is built.** This is the game's half, for the editor's side to answer (the questions are at the
-end). All of it is proposed, by Claude, but for what is quoted from the owner.
+end). All of it is proposed, by Claude, but for what is quoted from the owner and what is under "Decided".
+
+## Decided (owner)
+
+- **One file for the whole game**, maps included, and not maps in files of their own beside it (2026-12-31: "One file").
 
 ## In short
 
@@ -168,6 +172,5 @@ Not measured: how long a save takes when some 9 MB of pictures are copied throug
 
 ## For the owner to decide
 
-1. One file for the whole game, or maps in files of their own beside it. Proposed: one file.
-2. Where the folder is.
-3. Whether the game and the editor become one program in time. This works either way: the parts stay apart.
+1. Where the folder is.
+2. Whether the game and the editor become one program in time. This works either way: the parts stay apart.
