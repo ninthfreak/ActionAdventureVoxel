@@ -5,7 +5,9 @@ const SAVE_PATH := "user://maps/world.vxel"
 @export var gen_params: MapGenParams
 
 ## Absolute path of the map currently open, or "" for a never-saved new map.
+## One in the shared game file has a path too (GamePackage).
 var current_path: String = ""
+var _map_name := ""                                  ## the name of one in the shared game file
 
 ## Fired whenever the open map changes (load / new / save-as) so the menu bar
 ## can update its title. Argument is a human-readable name.
@@ -14,6 +16,9 @@ signal map_changed(display_name: String)
 ## Fired when a save was requested but there is no path yet (untitled map) —
 ## the menu bar responds by opening its Save As dialog.
 signal save_as_requested
+
+## Fired when a save could not be made, with why. What was on disk is as it was.
+signal save_failed(why: String)
 
 ## Fired for each chunk whose blocks were put, changed or taken away.
 signal blocks_changed
@@ -91,6 +96,8 @@ func clear_world() -> void:
 func display_name() -> String:
 	if current_path.is_empty():
 		return "Untitled"
+	if GamePackage.holds(current_path):
+		return _map_name
 	return current_path.get_file().get_basename()
 
 # --- File operations (driven by the menu bar) ---------------------------------
@@ -115,7 +122,7 @@ func new_map(half_extent: int = 24) -> void:
 func load_map(path: String) -> Error:
 	# read the file BEFORE destroying the current world, so a corrupt or missing
 	# map leaves the open one untouched
-	if not FileAccess.file_exists(path):
+	if not VoxelSave.there_is(path):
 		return ERR_FILE_NOT_FOUND
 	var save_data := VoxelSave.read(path)
 	if save_data.is_empty():
@@ -132,6 +139,7 @@ func load_map(path: String) -> Error:
 	_take_objects(VoxelSave.last_meta["objects"])
 	_take_marks(VoxelSave.last_meta["marks"])
 	current_path = path
+	_map_name = GamePackage.name_of(path) if GamePackage.holds(path) else ""
 	map_changed.emit(display_name())
 	return OK
 
@@ -139,16 +147,20 @@ func load_map(path: String) -> Error:
 func save_current() -> bool:
 	if current_path.is_empty():
 		return false
-	_save_to(current_path)
+	_save_to(current_path, _map_name)
 	return true
 
-func save_map(path: String) -> void:
-	_save_to(path)
+## Save as another map; one in the shared game file has a name too. Whether it was saved.
+func save_map(path: String, map_name := "") -> bool:
+	if not _save_to(path, map_name):
+		return false
 	current_path = path
+	_map_name = map_name
 	map_changed.emit(display_name())
+	return true
 
-func _save_to(path: String) -> void:
-	VoxelSave.save_world(self, path, {
+func _save_to(path: String, map_name := "") -> bool:
+	var save_data := VoxelSave.data_of(self, {
 		"gen_version": MapGenerator.GEN_VERSION,
 		"params_hash": _get_params().hash_value(),
 		"marks": marks,
@@ -156,6 +168,17 @@ func _save_to(path: String) -> void:
 		"depth": Floors.LOWEST_Y,
 		"strip": strip,
 	})
+	var why := ""
+	if GamePackage.holds(path):
+		why = GamePackage.save_map(path, map_name, save_data)
+	else:
+		var err := VoxelSave.write(path, save_data)
+		if err != OK:
+			why = "%s could not be written (%s)." % [path.get_file(), error_string(err)]
+	if why:
+		push_error("map not saved: " + why)
+		save_failed.emit(why)
+	return not why
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("editor_save"):

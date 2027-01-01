@@ -4,7 +4,7 @@ One file for a game, used by both this project and VoxelCharacterMaker's editor.
 to have a packaged saved file, that will include the definitions for maps, objects, archetypes, etc that's saved
 locally, apart from what's stored in the repositories, and *shared* between both related projects."
 
-**Built so far:** steps 2 and 4 below. This is the game's half; the editor's is `docs/SHARED_FILE.md` in VoxelCharacterMaker, which
+**Built so far:** steps 1 to 4 below. The game's code for it is `addons/voxel_engine/game_package.gd`. This is the game's half; the editor's is `docs/SHARED_FILE.md` in VoxelCharacterMaker, which
 agrees to it, with changes that are taken in here (2026-12-31). All of it is proposed, by Claude, but for what is quoted from
 the owner and what is under "Decided".
 
@@ -75,7 +75,8 @@ The exports' file names have `-` throughout, and so do today's maps. As a map is
 the names of its blocks and objects, and not in those of materials. A placed item is two things:
 `kerosene-lamp-hang` is the held item `kerosene_lamp`, placed the way `hang`.
 
-Until step 6 the game still finds things by the exports' names, so it turns them back as it opens a map.
+Until step 6 the game still finds things by the exports' names, so it turns them back as it opens a map
+(`VoxelSave.as_in_the_game_file`). A map in the file says so with `"ids": "game.json"`, so it still opens when it is taken out.
 
 ## What the game needs to save
 
@@ -208,10 +209,15 @@ In `Diesel_world/`, beside the two projects. **Not in `user://`**: that is a dif
 program, and for each way of starting Godot. There are three `maps` folders of this game on the owner's computer
 already, two of them in launchers' own data.
 
-The game's File > Open and Save As begin there, and can go anywhere (built, 2026-12-31).
+The game's File > Open and Save As list the maps in the game file there, by name; "Other File" goes to any `.vxel` or
+other game file. An old map is taken in by opening it and saving it as one of the game file's. There is no way yet to rename or take
+out a map.
 
-Both programs remember the last file opened. As it is in no repository, git does not keep old copies: each
-program puts one in a `backups` folder beside it before its first save of the day, and keeps the last 10.
+The editor's file is `Diesel_world.chargame` (2026-12-31), with all the editor's stock items, and Coco's homes as its first map.
+
+As it is in no repository, git does not keep old copies. So the game puts one in a `backups` folder beside it before its
+first save of a day, and keeps the last 10 (built; owner, 2026-12-31). The editor does not do this. Proposed, not built: the game opens the last
+map there was as it starts.
 
 ## Order of work
 
@@ -219,7 +225,7 @@ program puts one in a `backups` folder beside it before its first save of the da
 |---|---|---|---|---|
 | 1 | **Done.** Agree on this page | Both | Low | High |
 | 2 | **Built.** Leave `world/` as it is when saving (rules 1 to 5) | Editor | Low to medium | High |
-| 3 | Open and save maps in the shared file; take old `.vxel` maps in | Game | Medium | High |
+| 3 | **Built.** Open and save maps in the shared file; take old `.vxel` maps in | Game | Medium | High |
 | 4 | **Built.** Blocks that are missing are kept | Game | Medium | Medium |
 | 4b | Groups, entrances and links, and going from one map to another in play | Game, after step 3 | Medium | High |
 | 5 | People and facts on each map | Game, when archetypes are settled | Medium | Medium |
@@ -237,7 +243,8 @@ File > Bring in items takes them from `examples/Vehicles.chargame` and `examples
 Checks for steps 2 and 3, in each repo: save with the other's part there, and compare it byte for byte; save when the
 other has saved since the file was opened; save with a part from a later version.
 
-A save by the editor takes 0.2 s with 60 maps (9 MB), by its own measure. The game's is not built.
+A save by the editor takes 0.2 s with 60 maps (9 MB), by its own measure; one by the game 0.2 to 0.3 s with Coco's homes, as it reads the
+new file back and compares it before it takes the old one's place. Checks: `tools/game_package_test.gd`.
 
 ## The editor's answers
 
@@ -252,4 +259,4 @@ In full in VoxelCharacterMaker's `docs/SHARED_FILE.md`. What matters here, besid
 ## For the owner to decide
 
 1. Whether the game and the editor become one program in time. This works either way: the parts stay apart.
-2. Backups, as proposed in "Where the file is": neither side has built them, as they delete old copies.
+2. Whether the editor makes daily backups too. The game does; the editor's save makes none.
