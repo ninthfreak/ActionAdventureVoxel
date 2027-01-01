@@ -46,7 +46,8 @@ The world has no letters on its signs. Its icons and their grammar are settled (
 whiteboard "Oil colony setting overview", under "Literacy and iconography" and "Icon lexicon". Read that before
 writing a message. In short: left to right, a modifier before what it changes, two icons are one word
 (Plus + House = clinic); Check + thing = in stock, Not + thing = out; numerals are known by everyone.
-A time is written only as Morning, Afternoon or Evening, never as an hour (owner, 2027-01-01).
+A time is written with any icon for a time of day (Morning, Noon, Afternoon, Evening, and Lamp for night),
+never as an hour (owner, 2027-01-01).
 `letter_a`, `letter_b`, `circle` and `cross` in `sweep_icons.json` are placeholders and no part of it.
 
 ## The engine house
