@@ -282,7 +282,9 @@ func _of_the_game_file(walkable: Walkable) -> void:
 	editor = GameFile.load_from(file)
 	editor.policy("blue").people["hair_color"] = [["red 1", 4]]
 	editor.save_to()
-	_folk.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	root.propagate_notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)      # as Godot does it: no child can be added meanwhile
+	await process_frame
+	_expect(_folk.people.all(func(who: Townsperson) -> bool: return who.is_inside_tree()), "clicked away and back, they are all in the game")
 	_expect(all_are.call("red 1"), "what the editor saved shows as the game comes to the front")
 	_expect(_folk.people.map(func(who: Townsperson) -> int: return who.number) == numbers
 		and _folk.people.map(func(who: Townsperson) -> Vector3: return who.global_position) == places, "on the same people, where they were")

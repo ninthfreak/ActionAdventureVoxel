@@ -41,7 +41,7 @@ func _on_strip() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_IN and not people.is_empty():      # back from the editor, perhaps
-		look_again()
+		look_again.call_deferred()                   # no child can be added while a notification goes round
 
 ## Read the game file, if it is another one now or something but its maps was changed in it. Everybody is then made again
 ## from it where they are: the same numbers, so what no policy changed stays as it was.
