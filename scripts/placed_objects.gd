@@ -23,6 +23,7 @@ const FADE_OVER := 15.0
 
 var _world: Node
 var _nodes := {}                                     ## cell -> [the object's name, its turn, its node, its palette, its engines]
+var _tables := {}                                    ## [its materials, its lowest cell, its cells] -> a BlockTable: those side by side are one
 var _opens := {}                                     ## cell -> what of it moves: [[its body, its box], ...]
 var _moving := {}                                    ## those whose moving pieces are not in the way just now
 var _lights: Array[Light3D] = []
@@ -44,10 +45,11 @@ func _put_up() -> void:
 			_nodes.erase(at)
 			_opens.erase(at)
 			_moving.erase(at)
+	_put_up_tables()
 	for at: Vector3i in _world.objects:
-		if _nodes.has(at):
-			continue
 		var id: String = _world.objects[at]["id"]
+		if _nodes.has(at) or ObjectRegistry.is_table(id):
+			continue
 		var turn: int = _world.objects[at]["turn"]
 		var palette: String = _world.objects[at].get("palette", "")
 		var one := ObjectRegistry.make(id, palette)
@@ -80,6 +82,33 @@ func _put_up() -> void:
 	_look_in = 0.0
 	apply_cut()
 
+## Tables of the same materials that are side by side on one floor are one table.
+func _put_up_tables() -> void:
+	var alike := {}                                     # [palette, y] -> its cells
+	for at: Vector3i in _world.objects:
+		if ObjectRegistry.is_table(_world.objects[at]["id"]):
+			var made := ObjectRegistry.table_materials(_world.objects[at].get("palette", ""))
+			alike.get_or_add([made, at.y], []).append(Vector2i(at.x, at.z))
+	var now := {}
+	for kind: Array in alike:
+		for cells: Array in BlockTable.groups(alike[kind]):
+			cells.sort()
+			now[[kind[0], Vector3i(cells[0].x, kind[1], cells[0].y), cells]] = true
+	for one: Array in _tables.keys():
+		if not now.has(one):
+			_tables[one].queue_free()
+			_tables.erase(one)
+	for one: Array in now:
+		if _tables.has(one):
+			continue
+		var from := Vector2i(one[1].x, one[1].z)
+		var table := BlockTable.make(one[2].map(func(cell: Vector2i) -> Vector2i: return cell - from), one[0])
+		table.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		table.position = one[1]
+		table.add_child(_body(ObjectRegistry.TABLE, _shape_of(table)))
+		add_child(table)
+		_tables[one] = table
+
 func _process(delta: float) -> void:
 	_look_in -= delta
 	if _look_in > 0.0 or _lights.is_empty():
@@ -104,7 +133,7 @@ func mounts_at(at: Vector3i) -> Array:
 	return ObjectRegistry.mounts_of(_nodes[at][0]).map(func(mount: Dictionary) -> Vector3:
 		return (_nodes[at][2].get_node(NodePath(mount["path"])) as Node3D).global_position)
 
-## An engine as it stands, for people to bump into; its wheels turn within that.
+## An engine or a table as it stands, for people to bump into; an engine's wheels turn within that.
 func _shape_of(engine: Node3D) -> Shape3D:
 	var shape := ConcavePolygonShape3D.new()
 	shape.set_faces(_faces_of(engine))
@@ -238,8 +267,7 @@ static func _faces_with_engines(object: Dictionary) -> PackedVector3Array:
 
 ## Those above a cut are not drawn. They stay where they are, and a lamp stays lit.
 func apply_cut() -> void:
-	for at: Vector3i in _nodes:
-		var one: Node3D = _nodes[at][2]
+	for one: Node3D in _nodes.values().map(func(its: Array) -> Node3D: return its[2]) + _tables.values():
 		var shown := not Cutaway.hides(one.position)
 		if one.get_meta("shown", true) != shown:
 			one.set_meta("shown", shown)
