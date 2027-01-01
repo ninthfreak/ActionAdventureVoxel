@@ -45,7 +45,7 @@ var marks := {}
 ## What stands in the world and is not a block (ObjectRegistry): the cell of its lowest corner
 ## (least x, y and z) -> {id: its name, turn: 0 to 3, open: true if it is, palette, engines:
 ## {mount: engine, "" for none} where they were changed, belt: the cell of the wheel it is joined to (Belts), pictures: what
-## is on a sweep board (SweepBoards)}. No two share a cell, nor a block and an
+## is on a sweep board, or loop: what it goes through by itself (SweepBoards)}. No two share a cell, nor a block and an
 ## object. Saved with the map; changed by edit().
 var objects := {}
 ## The open map's blocks that there is no shape or no material for: "slab-half in brick" -> how many
@@ -340,7 +340,7 @@ func set_engine(at: Vector3i, mount: String, engine: String) -> void:
 ## What is on sweep boards: a cell -> as SweepBoards has it. No step of the history either.
 func set_pictures(now: Dictionary) -> void:
 	for at: Vector3i in now:
-		objects[at]["pictures"] = now[at]
+		objects[at] = SweepBoards.with(objects[at], now[at])
 	objects_changed.emit()
 
 func remove_object(step_name: String, at: Vector3i) -> void:

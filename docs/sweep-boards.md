@@ -25,6 +25,11 @@ places it, joins it, and says what is on it.
   parting settle themselves, and small and large icons can be side by side.
 - A change is swept in. Opening a map, joining and parting show what is there at once.
 - Placing and breaking are steps of Undo. Changing the icons with E is not, as with engines; Claude's step is.
+- **A sign can change by itself**: a list of pictures, each with its seconds (10 to 3600, 64 at most), one after
+  another and over again (`loop` on each block, in place of `pictures`). Owner, 2027-01-01, of the sign on the
+  engine house: "Just atmosphere". Nothing in the game is behind it, and nothing should depend on it.
+  Claude's step `sign` sets it; the window shows it, and can only stop it, which is a step of Undo.
+  All go by one clock (`SweepBoards.clock`), which starts with the game and is not saved.
 - A sign saved while the carriage runs shows the finished pictures when opened.
 - An icon deleted in the editor shows blank, and is back if it is exported again.
 - The face is at the front of its block and the frame 30 cm deep, so against a wall there are 70 cm of air
@@ -32,5 +37,14 @@ places it, joins it, and says what is on it.
 
 ## Left for later
 
-- Signs that change by themselves, or by what happens in the game: `VoxelWorld.set_pictures` is the way in.
+- Signs that change by what happens in the game: `VoxelWorld.set_pictures` is the way in.
+- Making such a list by hand, in the window.
+
+## The engine house (waits for its icons)
+
+Five blocks over the doorway: north engine, south engine, fuel grade, drum, wrench. Mostly both wheels
+turn while the drum goes from full to half to empty, and is full again. Now and then one engine is stopped
+and the wrench shows, then it runs again. Never both: the homes' lamps stay lit. Its icons: `wheel`,
+`wheel_stopped`, `drum_full`, `drum_half`, `drum_empty`, `wrench`. Which fuel grade it burns, and
+what the grades' marks look like, is open.
 - The editor's painted sign (its SPEC.md 7.12), which joins the same way.

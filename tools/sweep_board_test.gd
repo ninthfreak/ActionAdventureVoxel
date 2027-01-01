@@ -41,6 +41,7 @@ func _run() -> void:
 	_check_file()
 	await _check_window()
 	await _check_claude()
+	await _check_loop()
 	await _check_build(main)
 	print("sweep boards: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
 	quit(mini(_failed, 1))
@@ -176,6 +177,58 @@ func _check_claude() -> void:
 	_expect(not wrong["ok"], "nor where there is none")
 	var read := await _link.answer_to("read_blocks", {"from": [0.0, 2.0, 0.0], "to": [1.0, 2.0, 0.0]})
 	_expect(read["text"].contains("shows small: arrow, blank, circle, blank"), "read_blocks tells what is on it")
+	_clear()
+
+func _check_loop() -> void:
+	var put := {"do": "object", "object": SweepBoards.ID, "faces": "south"}
+	SweepBoards.clock = 0.0
+	var made := await _ask([put.merged({"at": [0, 0, 0]}), put.merged({"at": [1, 0, 0]}), {"do": "sign", "at": [0, 0, 0], "size": "large",
+		"loop": [{"seconds": 20, "icons": ["arrow", "cross"]}, {"seconds": 10, "icons": ["circle", "cross"]}]},
+		{"do": "copy", "from": [0, 0, 0], "to": [1, 0, 0], "to_corner": [6, 0, 6]}])
+	_expect(made["ok"] and _signs().size() == 2 and _sign().shown == _bits(["arrow", "cross"]), "Claude gives a sign pictures to go through (%s)" % made["text"])
+	_expect(_world.objects[Vector3i(6, 0, 6)].get("loop") == _world.objects[Vector3i.ZERO]["loop"], "a copy has them too")
+	var steps: int = _world.history.get_version()
+	SweepBoards.clock = 20.5
+	await _ticks(60)
+	_expect(_sign().target == _bits(["circle", "cross"]) and _sign().is_busy(), "when it is time the next is swept in")
+	SweepBoards.clock = 30.5
+	_drawn._look_in = 0.0
+	await _ticks(3)
+	_expect(_sign()._newest() == _bits(["arrow", "cross"]), "and then from the first again")
+	_expect(steps == _world.history.get_version(), "which is no step of the history")
+	_world.edit("out", {}, {Vector3i(1, 0, 0): {}})
+	_world.edit("in", {}, {Vector3i(1, 0, 0): _board()})
+	_expect(_world.objects[Vector3i.ZERO].has("loop"), "it goes on when a block is taken out")
+	_world.history.undo()
+	_world.history.undo()
+	var was: Dictionary = _world.objects.duplicate(true)
+	_world.save_map(FILE)
+	_world.new_map(24)
+	_expect(_world.load_map(FILE) == OK and _world.objects == was, "saved and opened again")
+	DirAccess.remove_absolute(FILE)
+	_expect(SweepBoards.checked_loop([{"size": "large", "icons": ["arrow"]}]).is_empty() and SweepBoards.checked_loop([{"size": "large", "icons": ["arrow"], "seconds": 0}])[0]["seconds"] == 10.0, "a file's list is checked")
+	var read := await _link.answer_to("read_blocks", {"from": [0.0, 0.0, 0.0], "to": [0.0, 0.0, 0.0]})
+	_expect(read["text"].contains("goes through: 20 s large: arrow; 10 s large: circle"), "read_blocks tells them")
+	for wrong: Array in [[], [{"icons": ["arrow"]}], [{"seconds": 2, "icons": []}], [{"seconds": 20, "icons": ["dragon"]}], [7]]:
+		var answer := await _ask([{"do": "sign", "at": [0, 0, 0], "loop": wrong}])
+		_expect(not answer["ok"] and _world.objects == was, "not %s (%s)" % [wrong, answer["text"]])
+	var window := _interact._signs
+	window.open(_world, Vector3i.ZERO)
+	window.choose_icon("cross")
+	window.put(0, 0)
+	_expect(_world.objects == was and not window._stop.disabled and window._clear.disabled, "in its window nothing is put on it by accident")
+	SweepBoards.clock = 20.5
+	await process_frame
+	await process_frame
+	_expect(window._showing[0]["icons"] == ["circle"], "the window goes along")
+	window.stop()
+	_expect(not window.changes() and window._stop.disabled and _world.objects[Vector3i.ZERO]["pictures"] == _show("circle"), "stopped, it keeps what it shows")
+	_world.history.undo()
+	_expect(_world.objects == was and window.changes(), "and that can be undone")
+	window.stop()
+	window.put(0, 0)
+	_expect(not window.changes(), "then pictures can be put on it")
+	window.hide()
 	_clear()
 
 func _check_build(main: Node) -> void:

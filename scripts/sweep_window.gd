@@ -4,6 +4,7 @@ extends PopupPanel
 ## icon, then click where it goes; the carriage sets it at once. As the editor's own page for it works.
 
 const HELP := "Pick a picture, then click where it goes on the sign.   E or Esc closes."
+const BY_ITSELF := "This sign changes by itself. Stop that to put pictures on it.   E or Esc closes."
 const TILE := Vector2(104.0, 124.0)
 const COLUMNS := 8
 const GRID_HIGH := 270.0
@@ -16,6 +17,10 @@ var _face: Face
 var _sizes := {}                                      ## "small", "large" -> Button
 var _tiles := {}                                      ## icon -> Button
 var _grid: GridContainer
+var _help: Label
+var _stop: Button
+var _clear: Button
+var _showing: Array = []                              ## the pictures of its blocks
 var size_now := SweepIcons.SMALL
 var icon_now := SweepBoards.BLANK
 
@@ -25,6 +30,7 @@ class Face:
 	signal picked(block: int, slot: int)
 	var blocks := 1
 	var small := true
+	var pickable := true
 	var picture: Texture2D
 	var _over := Vector2i(-1, 0)                       # block, slot
 
@@ -62,7 +68,7 @@ class Face:
 		draw_texture_rect(picture, Rect2(Vector2.ZERO, size), false)
 		for block in range(1, blocks):
 			draw_line(Vector2(block * size.y, 0), Vector2(block * size.y, size.y), Color(1, 1, 1, 0.3), 1.0)
-		if _over.x >= 0:
+		if _over.x >= 0 and pickable:
 			var around := rect_of(_over).grow(-2.0)
 			draw_rect(around, Color.BLACK, false, 5.0)
 			draw_rect(around, Color.WHITE, false, 2.0)
@@ -73,7 +79,8 @@ func _ready() -> void:
 	rows.add_theme_constant_override("separation", 10)
 	add_child(rows)
 	rows.add_child(_label("Sweep board", "GroupTitle"))
-	rows.add_child(_label(HELP, "PickerHelp"))
+	_help = _label(HELP, "PickerHelp")
+	rows.add_child(_help)
 	_face = Face.new()
 	_face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_face.picked.connect(put)
@@ -93,9 +100,12 @@ func _ready() -> void:
 	var space := Control.new()
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	choices.add_child(space)
-	var clear_it := _button("Clear the sign")
-	clear_it.pressed.connect(clear)
-	choices.add_child(clear_it)
+	_stop = _button("Stop changing by itself")
+	_stop.pressed.connect(stop)
+	choices.add_child(_stop)
+	_clear = _button("Clear the sign")
+	_clear.pressed.connect(clear)
+	choices.add_child(_clear)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.custom_minimum_size = Vector2((TILE.x + 4.0) * COLUMNS + 10.0, GRID_HIGH)
@@ -157,8 +167,20 @@ func choose_size(size_name: String) -> void:
 
 ## The chosen icon goes in this slot of this block, counted from the left.
 func put(block: int, slot: int) -> void:
+	if changes():
+		return
 	var at := _cells[block]
 	_world.set_pictures({at: SweepBoards.with_icon(SweepBoards.pictures_of(_world.objects[at]), size_now, slot, icon_now)})
+
+func changes() -> bool:
+	return _cells.any(func(at: Vector3i) -> bool: return _world.objects[at].has("loop"))
+
+## It keeps what it shows now. A step of the history: a list of pictures is work to make.
+func stop() -> void:
+	var still := {}
+	for at in _cells:
+		still[at] = SweepBoards.with(_world.objects[at], SweepBoards.pictures_of(_world.objects[at]))
+	_world.edit("Stop a sign", {}, still)
 
 func clear() -> void:
 	var none := {}
@@ -174,12 +196,23 @@ func _look_again() -> void:
 		_cells = []
 		hide()
 		return
+	_help.text = BY_ITSELF if changes() else HELP
+	_stop.disabled = not changes()
+	_clear.disabled = changes()
+	_face.pickable = not changes()
 	_face.blocks = _cells.size()
-	_face.picture = SweepBoards.texture_of(SweepBoards.joined(_cells.map(func(at: Vector3i) -> PackedByteArray:
-		return SweepBoards.bits_of(SweepBoards.pictures_of(_world.objects[at])))), SweepBoards.pixels() * _cells.size())
+	_showing = _shown_now()
+	_face.picture = SweepBoards.texture_of(SweepBoards.joined(_showing.map(SweepBoards.bits_of)), SweepBoards.pixels() * _cells.size())
 	var side := minf(BLOCK_MOST, floorf(SIGN_WIDE / _cells.size()))
 	_face.custom_minimum_size = Vector2(side * _cells.size(), side)
 	_face.queue_redraw()
+
+func _shown_now() -> Array:
+	return _cells.map(func(at: Vector3i) -> Dictionary: return SweepBoards.pictures_of(_world.objects[at]))
+
+func _process(_delta: float) -> void:
+	if visible and _cells and _showing != _shown_now():  # it changed by itself
+		_look_again()
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("interact") and not event.is_echo():

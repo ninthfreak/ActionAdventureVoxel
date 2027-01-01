@@ -224,6 +224,8 @@ func _do_copy(step: Dictionary) -> void:
 			object["engines"] = also[at]["engines"]
 		if also[at].has("pictures"):
 			object["pictures"] = also[at]["pictures"]
+		if also[at].has("loop"):
+			object["loop"] = also[at]["loop"]
 		var far := at + ObjectRegistry.size_of(also[at]["id"], also[at]["turn"]) - Vector3i.ONE
 		now_at[at] = _placed(at - box.position).min(_placed(far - box.position))
 		_stand(now_at[at], object)
@@ -412,13 +414,6 @@ func _do_belt(step: Dictionary) -> void:
 ## What is on the sweep board that the one in `at` is part of, all of it.
 func _do_sign(step: Dictionary) -> void:
 	var at := _spot(step.get("at"), "at")
-	var size := str(step.get("size", SweepIcons.SMALL))
-	var icons := _list_of(step, "icons")
-	if not error and not size in [SweepIcons.SMALL, SweepIcons.LARGE]:
-		error = "has a size that is not small or large"
-	for icon: Variant in icons:
-		if not error and icon != SweepBoards.BLANK and not icon in SweepBoards.icons():
-			error = "has no icon %s: use %s, or \"\" for none" % [icon, ", ".join(SweepBoards.icons())]
 	if error:
 		return
 	var all := {}                                       # the objects as the steps so far leave them
@@ -426,22 +421,60 @@ func _do_sign(step: Dictionary) -> void:
 		for each: Vector3i in list:
 			if ObjectRegistry.is_board(list[each]["id"]) and _object_in(each):
 				all[each] = _object_in(each)[1]
-	var cells := SweepBoards.sign_at(all, at)
-	if cells.is_empty():
+	var sign_cells := SweepBoards.sign_at(all, at)
+	if sign_cells.is_empty():
 		error = "needs a sweep-board in %s" % at
 		return
-	var slots := SweepIcons.slots(size, cells.size())
-	if icons.size() > slots:
-		error = "has %d icons, and that sign, %d blocks long, holds %d" % [icons.size(), cells.size(), slots]
+	if not step.has("loop"):
+		var shown := _pictures_in(step, sign_cells.size())
+		if not error:
+			for i in sign_cells.size():
+				_set_object(sign_cells[i], SweepBoards.with(all[sign_cells[i]], shown[i]))
+			signs += 1
 		return
-	icons = icons.duplicate()
+	var loop := _list_of(step, "loop")
+	if not error and (loop.is_empty() or loop.size() > SweepBoards.LOOP_MOST):
+		error = "needs 1 to %d in its loop" % SweepBoards.LOOP_MOST
+	var loops := sign_cells.map(func(_at: Vector3i) -> Array: return [])
+	for each: Variant in loop:
+		if error:
+			return
+		if not each is Dictionary:
+			error = "has something in its loop that is not {icons, seconds}"
+			return
+		var seconds: Variant = each.get("seconds")
+		if not (seconds is float or seconds is int) or seconds < SweepBoards.SECONDS_LEAST or seconds > SweepBoards.SECONDS_MOST:
+			error = "needs seconds from %d to %d for each in its loop" % [SweepBoards.SECONDS_LEAST, SweepBoards.SECONDS_MOST]
+			return
+		var shown := _pictures_in({"size": step.get("size", SweepIcons.SMALL)}.merged(each, true), sign_cells.size())
+		for i in shown.size():
+			loops[i].append(shown[i].merged({"seconds": float(seconds)}))
+	if error:
+		return
+	for i in sign_cells.size():
+		_set_object(sign_cells[i], SweepBoards.with_loop(all[sign_cells[i]], loops[i]))
+	signs += 1
+
+## Icons for a whole sign, as each of its blocks has them (SweepBoards). [] if there is something wrong.
+func _pictures_in(step: Dictionary, blocks: int) -> Array:
+	var size := str(step.get("size", SweepIcons.SMALL))
+	var icons := _list_of(step, "icons").duplicate()
+	if not error and not size in [SweepIcons.SMALL, SweepIcons.LARGE]:
+		error = "has a size that is not small or large"
+	for icon: Variant in icons:
+		if not error and not (icon is String and (icon == SweepBoards.BLANK or icon in SweepBoards.icons())):
+			error = "has no icon %s: use %s, or \"\" for none" % [icon, ", ".join(SweepBoards.icons())]
+	var slots := SweepIcons.slots(size, blocks)
+	if not error and icons.size() > slots:
+		error = "has %d icons, and that sign, %d blocks long, holds %d" % [icons.size(), blocks, slots]
+	if error:
+		return []
 	while icons.size() < slots:
 		icons.append(SweepBoards.BLANK)
-	var row := cells.size() * 2
-	for i in cells.size():
-		var its := [icons[i]] if size == SweepIcons.LARGE else [icons[i * 2], icons[i * 2 + 1], icons[row + i * 2], icons[row + i * 2 + 1]]
-		_set_object(cells[i], SweepBoards.with(all[cells[i]], {"size": size, "icons": its}))
-	signs += 1
+	var row := blocks * 2
+	return range(blocks).map(func(i: int) -> Dictionary:
+		return {"size": size, "icons": [icons[i]] if size == SweepIcons.LARGE else
+			[icons[i * 2], icons[i * 2 + 1], icons[row + i * 2], icons[row + i * 2 + 1]]})
 
 ## [where the object in this cell is, the object] as the steps so far leave it, or [].
 func _object_in(cell: Vector3i) -> Array:

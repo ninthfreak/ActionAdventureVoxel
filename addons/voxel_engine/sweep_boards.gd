@@ -7,14 +7,21 @@ class_name SweepBoards
 ## {"size": "small", "icons": four of them, top left, top right, bottom left, bottom right} or
 ## {"size": "large", "icons": [one]}. So blocks join and part without anything to settle, and small and
 ## large can be side by side on one sign.
+##
+## Or it changes by itself: ["loop"] is a list of such, each with its "seconds" too, one after another and
+## over again. All of them go by one clock, so the blocks of a sign change together, joined when they may be.
 
 const ID := "sweep-board"
 const SETTINGS_FILE := "res://sweep_board.json"      ## both from the editor's export
 const ICONS_FILE := "res://sweep_icons.json"
 const DEEP := 0.3                                    ## how far the frame goes back from the front of its block
 const BLANK := ""
+const SECONDS_LEAST := 10.0                          ## a long sign takes that to be swept
+const SECONDS_MOST := 3600.0
+const LOOP_MOST := 64
 
 static var _settings := {}
+static var clock := 0.0                              ## of the signs that change by themselves, in seconds (PlacedObjects runs it)
 
 static func load_up() -> void:
 	var made: Variant = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS_FILE)) if FileAccess.file_exists(SETTINGS_FILE) else null
@@ -33,7 +40,15 @@ static func icons() -> Array:
 static func slots_in(size: String) -> int:
 	return SweepIcons.slots(size, 1)
 
+## Now.
 static func pictures_of(object: Dictionary) -> Dictionary:
+	if object.has("loop"):
+		var loop: Array = object["loop"]
+		var into := fmod(clock, loop.reduce(func(sum: float, each: Dictionary) -> float: return sum + each["seconds"], 0.0))
+		for each: Dictionary in loop:
+			into -= each["seconds"]
+			if into < 0.0:
+				return {"size": each["size"], "icons": each["icons"]}
 	return object.get("pictures", {"size": SweepIcons.SMALL, "icons": [BLANK, BLANK, BLANK, BLANK]})
 
 ## As it is kept, from a file; {} if it is not in order. An icon there is no more stays, and shows blank.
@@ -44,6 +59,19 @@ static func checked(found: Variant) -> Dictionary:
 	if its.size() != slots_in(found["size"]) or not its.all(func(one: Variant) -> bool: return one is String):
 		return {}
 	return {"size": found["size"], "icons": its.duplicate()}
+
+## A loop as it is kept, from a file; [] if it is not in order.
+static func checked_loop(found: Variant) -> Array:
+	var out := []
+	if not found is Array or found.size() > LOOP_MOST:
+		return []
+	for each: Variant in found:
+		var its := checked(each)
+		if its.is_empty() or not (each.get("seconds") is float or each.get("seconds") is int) or not is_finite(each["seconds"]):
+			return []
+		its["seconds"] = clampf(each["seconds"], SECONDS_LEAST, SECONDS_MOST)
+		out.append(its)
+	return out
 
 ## The same with one icon put in a slot. In the other size, the rest of the block is blank.
 static func with_icon(pictures: Dictionary, size: String, slot: int, icon: String) -> Dictionary:
@@ -58,7 +86,14 @@ static func with_icon(pictures: Dictionary, size: String, slot: int, icon: Strin
 
 static func with(object: Dictionary, pictures: Dictionary) -> Dictionary:
 	var out := object.duplicate()
+	out.erase("loop")
 	out["pictures"] = pictures
+	return out
+
+static func with_loop(object: Dictionary, loop: Array) -> Dictionary:
+	var out := object.duplicate()
+	out.erase("pictures")
+	out["loop"] = loop
 	return out
 
 # --- Which blocks are one sign --------------------------------------------------

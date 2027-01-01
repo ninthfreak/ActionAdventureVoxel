@@ -147,6 +147,9 @@ func _list_blocks() -> String:
 		", ".join(MapEdit._materials()), ", ".join(range(MaterialRegistry.known()).filter(
 			func(id: int) -> bool: return not MaterialRegistry.collides(id)).map(MaterialRegistry.get_name_of))]
 
+static func _shown(pictures: Dictionary) -> String:
+	return "%s: %s" % [pictures["size"], ", ".join(pictures["icons"].map(func(icon: String) -> String: return icon if icon else "blank"))]
+
 func _read_blocks(args: Dictionary) -> Dictionary:
 	var from := MapEdit.read_spot(args.get("from"))
 	var to := MapEdit.read_spot(args.get("to"))
@@ -192,8 +195,9 @@ func _read_blocks(args: Dictionary) -> Dictionary:
 				ObjectRegistry.FACES[object["turn"]] + (", open" if object.get("open") else "") +
 				(", palette %s" % object["palette"] if object.has("palette") else "") +
 				(", belt to the one at %s" % _text(object["belt"]) if object.has("belt") else "") +
-				(", shows %s: %s" % [object["pictures"]["size"], ", ".join(object["pictures"]["icons"].map(
-					func(icon: String) -> String: return icon if icon else "blank"))] if object.has("pictures") else "")])
+				(", shows %s" % _shown(object["pictures"]) if object.has("pictures") else "") +
+				(", goes through: %s" % "; ".join(object["loop"].map(func(each: Dictionary) -> String:
+					return "%d s %s" % [each["seconds"], _shown(each)])) if object.has("loop") else "")])
 	return _good("Each row is a z (the number before it), north at the top; its letters are x %d to %d.\n%s\n\n%s" % [
 		box.position.x, last.x, "\n".join(legend), "\n".join(layers)])
 

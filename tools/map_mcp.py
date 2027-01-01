@@ -113,7 +113,9 @@ way a ramp or stairs-4 goes up ("rot", 0 to 23, for any other turning; read_bloc
 {"do": "sign", "at": [x,y,z], "size": "small", "icons": ["arrow", "", "cross"]}  sets what a sweep board shows, all of
     the sign that the "sweep-board" object there is part of. small: two rows, two to a block, listed along
     the whole top row from the left as one reads it, then the bottom row; large: one to a block. "" is
-    blank. list_blocks names the icons. The carriage sweeps the change in.
+    blank. list_blocks names the icons. The carriage sweeps the change in. With "loop" in place of icons
+    it changes by itself: [{"seconds": 60, "icons": [...]}, ...], one after another and over again, each
+    10 to 3600 seconds, 64 at most. That is only for the look of it: nothing in the game is behind it.
 {"do": "trees", "at": [[x,z], ...], "kind": "oak"}  oak or birch, on the ground there.
 """
 

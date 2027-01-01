@@ -26,6 +26,7 @@ var _nodes := {}                                     ## cell -> [the object's na
 var _tables := {}                                    ## [its materials, its lowest cell, its cells] -> a BlockTable: those side by side are one
 var _belts := {}                                     ## [a wheel's cell, its id, its turn, the other's...] -> the belt's node
 var _boards := {}                                    ## [a sweep board's turn, its cells] -> its SweepSign
+var _showing := {}                                   ## the same -> the pictures of its cells
 var _opens := {}                                     ## cell -> what of it moves: [[its body, its box], ...]
 var _moving := {}                                    ## those whose moving pieces are not in the way just now
 var _lights: Array[Light3D] = []
@@ -127,10 +128,14 @@ func _put_up_boards() -> void:
 			shown[[key[0], key[1][i]]] = SweepBoards.part_of(_boards[key].shown, i, key[1].size())
 		_boards[key].queue_free()
 		_boards.erase(key)
+		_showing.erase(key)
 	for key: Array in now:
 		var cells: Array = key[1]
-		var wanted := cells.map(func(at: Vector3i) -> PackedByteArray:
-			return SweepBoards.bits_of(SweepBoards.pictures_of(_world.objects[at])))
+		var pictures := cells.map(func(at: Vector3i) -> Dictionary: return SweepBoards.pictures_of(_world.objects[at]))
+		if _showing.get(key) == pictures:
+			continue
+		_showing[key] = pictures
+		var wanted := pictures.map(SweepBoards.bits_of)
 		var goal := SweepBoards.joined(wanted)
 		if not _boards.has(key):
 			var from := range(cells.size()).map(func(i: int) -> PackedByteArray: return shown.get([key[0], cells[i]], wanted[i]))
@@ -175,10 +180,15 @@ func _put_up_belts() -> void:
 			_belts[key] = belt
 
 func _process(delta: float) -> void:
+	SweepBoards.clock += delta
 	_look_in -= delta
-	if _look_in > 0.0 or _lights.is_empty():
+	if _look_in > 0.0:
 		return
 	_look_in = LOOK_EVERY
+	if _boards.keys().any(func(key: Array) -> bool: return key[1].any(func(at: Vector3i) -> bool: return _world.objects[at].has("loop"))):
+		_put_up_boards()
+	if _lights.is_empty():
+		return
 	var player: Node3D = get_node_or_null(player_path)
 	if player == null:
 		return
