@@ -10,6 +10,7 @@ end). All of it is proposed, by Claude, but for what is quoted from the owner an
 ## Decided (owner)
 
 - **One file for the whole game**, maps included, and not maps in files of their own beside it (2026-12-31: "One file").
+- **It is in `/home/sass/Documents/game_dev/Diesel_world/`**, beside the two projects and in neither repository (2026-12-31).
 
 ## In short
 
@@ -133,7 +134,7 @@ and how many. The editor warns before it deletes what a map uses, and may still 
 
 ## Where the file is
 
-In a plain folder the owner picks, such as one in Documents. **Not in `user://`**: that is a different folder for each
+In `Diesel_world/`, beside the two projects. **Not in `user://`**: that is a different folder for each
 program, and for each way of starting Godot. There are three `maps` folders of this game on the owner's computer
 already, two of them in launchers' own data.
 
@@ -172,5 +173,4 @@ Not measured: how long a save takes when some 9 MB of pictures are copied throug
 
 ## For the owner to decide
 
-1. Where the folder is.
-2. Whether the game and the editor become one program in time. This works either way: the parts stay apart.
+1. Whether the game and the editor become one program in time. This works either way: the parts stay apart.
