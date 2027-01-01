@@ -29,6 +29,7 @@ func _ready() -> void:
 	_editor.block_selected.connect(_on_block_selected)
 	_editor.tool_changed.connect(_on_tool_changed)
 	_editor.fits_changed.connect(_update_block_label)
+	_editor.looked_changed.connect(_update_block_label)
 	_build_ui()
 	_panel.visible = false
 
@@ -59,7 +60,7 @@ func _build_ui() -> void:
 	vbox.add_child(_block_label)
 
 	var help := Label.new()
-	help.text = "Tab: blocks, objects (hold: copy)  R: rotate (hold: orient)  LMB: apply  Ctrl+Z: undo  L: camera"
+	help.text = "Tab: blocks, objects (hold: copy)  R: rotate (hold: orient)  LMB: apply  RMB: put away  Ctrl+Z: undo  L: camera"
 	help.theme_type_variation = "BuildHelp"
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(help)
@@ -97,6 +98,9 @@ func _on_tool_changed(_tool: int) -> void:
 func _update_block_label() -> void:
 	if _editor.belt_said():
 		_block_label.text = _editor.belt_said()
+		_block_label.theme_type_variation = "BlockName"
+	elif _editor.tool == 2:  # Tool.LOOK
+		_block_label.text = _editor.looked_text() if _editor.looked_text() else "Look: click a block to see where it is"
 		_block_label.theme_type_variation = "BlockName"
 	elif _editor.tool == 1:  # Tool.DELETE
 		_block_label.text = "DELETE MODE"

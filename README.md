@@ -41,8 +41,10 @@ Switch with the keys, or in the **Mode** menu.
 
 | | |
 |---|---|
+| See which block that is, and where (the Look tool, which the mode starts with) | Left click |
+| Choose a block or an object to place, or the Delete tool | Tab |
 | Place or remove a block | Left click |
-| Choose a block or an object, or the Delete tool | Tab |
+| Put that away, back to the Look tool | Right click |
 | Copy the block or object you look at | Hold Tab |
 | Turn the block | R |
 | Choose which way is up | Hold R, then the arrow keys |
