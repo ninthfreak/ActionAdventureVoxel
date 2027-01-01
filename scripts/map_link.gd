@@ -135,6 +135,9 @@ func _list_blocks() -> String:
 		if ObjectRegistry.is_table(id):
 			return "%s (1 x 1 x 1; those side by side of one palette are one long table; palette: any material for all of it, or three: top/frame/legs, as fiberglass/steel/steel; %s if not named)" % [
 				id, ObjectRegistry.usual_palette(id)]
+		if ObjectRegistry.is_board(id):
+			return "%s (1 x 1 x 1; those side by side that face the same way are one sign, %d blocks at most; for the step sign. Icons: %s)" % [
+				id, int(SweepBoards.setting("max_merge")), ", ".join(SweepBoards.icons())]
 		return "%s (%d x %d x %d: x, y, z, facing south%s%s%s)" % [id, size.x, size.y, size.z,
 			"; a belt wheel, its axle along x" if Belts.is_wheel(id) else "",
 			"; on: %s" % " or ".join(places) if places else "",
@@ -188,7 +191,9 @@ func _read_blocks(args: Dictionary) -> Dictionary:
 				(" on the %s" % ObjectRegistry.is_on(object["id"]) if ObjectRegistry.is_on(object["id"]) else ""), _text(its[0]), _text(its[-1]),
 				ObjectRegistry.FACES[object["turn"]] + (", open" if object.get("open") else "") +
 				(", palette %s" % object["palette"] if object.has("palette") else "") +
-				(", belt to the one at %s" % _text(object["belt"]) if object.has("belt") else "")])
+				(", belt to the one at %s" % _text(object["belt"]) if object.has("belt") else "") +
+				(", shows %s: %s" % [object["pictures"]["size"], ", ".join(object["pictures"]["icons"].map(
+					func(icon: String) -> String: return icon if icon else "blank"))] if object.has("pictures") else "")])
 	return _good("Each row is a z (the number before it), north at the top; its letters are x %d to %d.\n%s\n\n%s" % [
 		box.position.x, last.x, "\n".join(legend), "\n".join(layers)])
 
@@ -299,6 +304,7 @@ func _edit_map(args: Dictionary) -> Dictionary:
 	var objects := edit.objects
 	var joined := edit.joined
 	var belts := edit.belts
+	var signs := edit.signs
 	var error := edit.error
 	edit.free()
 	if not done:
@@ -316,12 +322,14 @@ func _edit_map(args: Dictionary) -> Dictionary:
 	var step_name: String = str(args.get("name", "")).left(40)
 	_world.edit(MINE + (step_name if step_name else "Edit"), cells, objects.merged(joined))
 	var gone := before.keys().filter(func(at: Vector3i) -> bool: return not _world.objects.has(at)).size()
-	if changed == 0 and objects.is_empty() and belts == 0 and gone == 0:
+	if changed == 0 and objects.is_empty() and belts == 0 and signs == 0 and gone == 0:
 		return _good("Nothing to change: the map was like that already.")
 	var freed := _free_player()
 	var what := "Changed %d blocks, between %s and %s." % [changed, _text(low), _text(high)] if changed else "Changed no blocks."
 	if objects:
 		what += " Put %d objects." % objects.size()
+	if signs:
+		what += " Set %d signs." % signs
 	if belts:
 		what += " Put on or took off %d belts." % belts
 	if gone:

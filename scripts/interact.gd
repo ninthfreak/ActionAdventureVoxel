@@ -1,7 +1,7 @@
 class_name Interact
 extends CanvasLayer
 ## What the player can do with the thing beside them, by the key E: open and close what opens
-## (Openable: a door, a valve), change its engine, and get into a car. A note over the thing says which.
+## (Openable: a door, a valve), change its engine, change what is on a sweep board, and get into a car. A note over the thing says which.
 
 const REACH := 1.7                                    ## from the player's middle to its middle, level
 const OVER := 0.35                                    ## the note is this far above it
@@ -12,6 +12,9 @@ const OVER := 0.35                                    ## the note is this far ab
 
 ## From the player's middle to where an engine's shaft is.
 const ENGINE_REACH := 2.2
+## To a sweep board: level, and how far over the feet its block may be.
+const BOARD_REACH := 2.5
+const BOARD_OVER := 3.1
 
 var _player: CharacterBody3D
 var _objects: PlacedObjects
@@ -19,6 +22,7 @@ var _modes: Node
 var _note: PanelContainer
 var _text: Label
 var _engines: EngineWindow
+var _signs: SweepWindow
 
 func _ready() -> void:
 	_player = get_node(player_path)
@@ -35,6 +39,9 @@ func _ready() -> void:
 	_engines = EngineWindow.new()
 	_engines.popup_hide.connect(_on_window_closed)
 	add_child(_engines)
+	_signs = SweepWindow.new()
+	_signs.popup_hide.connect(_on_window_closed)
+	add_child(_signs)
 
 func _on_window_closed() -> void:
 	_modes.set_frozen(false)
@@ -69,7 +76,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		var at: Variant = target()
 		if at != null:
-			if _objects.with_engines().has(at):
+			if _is_board(at):
+				_modes.set_frozen(true)
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				_signs.open(_objects._world, at)
+			elif _objects.with_engines().has(at):
 				_open_engines(at)
 			else:
 				_objects.toggle(at)
@@ -85,6 +96,9 @@ func _process(_delta: float) -> void:
 	if car:
 		_text.text = "%s\nE   Drive      Q   Engine" % ObjectRegistry.label(car.object["id"])
 		above = car.global_position + Vector3.UP * (car.tall + OVER)
+	elif _is_board(at):
+		_text.text = "E   Change the sign"
+		above = Vector3(at) + Vector3.UP * (1.0 + OVER)
 	elif _objects.with_engines().has(at):
 		_text.text = "E   Engine"
 		above = _nearest_mount(at) + Vector3.UP * (0.6 + OVER)
@@ -142,7 +156,22 @@ func target() -> Variant:
 		if far < least:
 			least = far
 			best = at
+	for at: Vector3i in _objects.boards_near(feet):
+		var to := Vector3(at) - feet
+		if to.y < -1.2 or to.y > BOARD_OVER:
+			continue
+		to.y = 0.0
+		var facing := ahead.dot(to.normalized())
+		if to.length() > BOARD_REACH or _player.first_person and to.length() > 0.6 and facing < 0.5:
+			continue
+		var far := to.length() * (1.5 - 0.5 * facing)
+		if far < least:
+			least = far
+			best = at
 	return best
+
+func _is_board(at: Vector3i) -> bool:
+	return ObjectRegistry.is_board(_objects._world.objects[at]["id"])
 
 func _nearest_mount(at: Vector3i) -> Vector3:
 	var from := _player.global_position

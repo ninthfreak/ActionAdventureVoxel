@@ -10,7 +10,7 @@ class_name VoxelSave
 ##   mats           Vector3i -> its materials (ChunkData.mats)
 ##   rots           Vector3i -> how each block is turned (ChunkData.rots)
 ##   marks          number -> {at, name, by} (voxel_world.gd); none in a map from before 2026-12-30
-##   objects        cell -> {id, turn, open if it is, palette and engines if not its usual, belt if it has one} (voxel_world.gd); none in a map from before 2026-12-30
+##   objects        cell -> {id, turn, open if it is, palette and engines if not its usual, belt and pictures (SweepBoards) if it has them} (voxel_world.gd); none in a map from before 2026-12-30
 ##   depth          how far down its rock goes; none in a map from before 2026-12-30, which had a thin crust
 ##   strip          true for a driving strip (StripMaker): there is land that is not blocks
 ##   ids            "game.json" for a map in the shared game file (GamePackage), whose blocks, objects and engines
@@ -172,6 +172,8 @@ static func uses_of(save_data: Dictionary) -> Dictionary:
 				if not material in materials.values():
 					materials[material] = material
 			continue
+		if ObjectRegistry.is_board(object["id"]):       # nor is that
+			continue
 		var chosen := ObjectRegistry.chosen_as(object["id"])
 		if chosen != object["id"]:
 			placed[[_as_the_editor(chosen), object["id"].trim_prefix(chosen + "-")]] = true
@@ -326,6 +328,8 @@ static func _objects_in(found: Variant) -> Dictionary:
 					out[at]["engines"] = engines
 			if object.get("belt") is Vector3i:
 				out[at]["belt"] = object["belt"]
+			if object.has("pictures") and SweepBoards.checked(object["pictures"]):
+				out[at]["pictures"] = SweepBoards.checked(object["pictures"])
 	Belts.tidy(out)
 	return out
 

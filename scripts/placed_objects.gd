@@ -25,6 +25,7 @@ var _world: Node
 var _nodes := {}                                     ## cell -> [the object's name, its turn, its node, its palette, its engines]
 var _tables := {}                                    ## [its materials, its lowest cell, its cells] -> a BlockTable: those side by side are one
 var _belts := {}                                     ## [a wheel's cell, its id, its turn, the other's...] -> the belt's node
+var _boards := {}                                    ## [a sweep board's turn, its cells] -> its SweepSign
 var _opens := {}                                     ## cell -> what of it moves: [[its body, its box], ...]
 var _moving := {}                                    ## those whose moving pieces are not in the way just now
 var _lights: Array[Light3D] = []
@@ -48,9 +49,10 @@ func _put_up() -> void:
 			_moving.erase(at)
 	_put_up_tables()
 	_put_up_belts()
+	_put_up_boards()
 	for at: Vector3i in _world.objects:
 		var id: String = _world.objects[at]["id"]
-		if _nodes.has(at) or ObjectRegistry.is_table(id):
+		if _nodes.has(at) or ObjectRegistry.is_table(id) or ObjectRegistry.is_board(id):
 			continue
 		var turn: int = _world.objects[at]["turn"]
 		var palette: String = _world.objects[at].get("palette", "")
@@ -110,6 +112,47 @@ func _put_up_tables() -> void:
 		table.add_child(_body(ObjectRegistry.TABLE, _shape_of(table)))
 		add_child(table)
 		_tables[one] = table
+
+## Sweep boards side by side are one sign. A block that was there goes on from what it showed, in a longer
+## sign or a shorter one; a new one shows its pictures at once; and a change is swept in.
+func _put_up_boards() -> void:
+	var now := {}
+	for sign_there: Array in SweepBoards.signs_in(_world.objects):
+		now[sign_there] = true
+	var shown := {}                                     # [turn, cell] -> its pixels
+	for key: Array in _boards.keys():
+		if now.has(key):
+			continue
+		for i in key[1].size():
+			shown[[key[0], key[1][i]]] = SweepBoards.part_of(_boards[key].shown, i, key[1].size())
+		_boards[key].queue_free()
+		_boards.erase(key)
+	for key: Array in now:
+		var cells: Array = key[1]
+		var wanted := cells.map(func(at: Vector3i) -> PackedByteArray:
+			return SweepBoards.bits_of(SweepBoards.pictures_of(_world.objects[at])))
+		var goal := SweepBoards.joined(wanted)
+		if not _boards.has(key):
+			var from := range(cells.size()).map(func(i: int) -> PackedByteArray: return shown.get([key[0], cells[i]], wanted[i]))
+			var made := SweepBoards.make(cells.size(), SweepBoards.joined(from))
+			made.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+			made.transform = ObjectRegistry.transform_of(SweepBoards.ID, cells[0], key[0])
+			var box := BoxShape3D.new()
+			box.size = Vector3(cells.size(), 1.0, SweepBoards.DEEP)
+			var body := _body(SweepBoards.ID, box)
+			body.position = Vector3(0.5 - cells.size() * 0.5, 0.5, (SweepBoards.DEEP - 1.0) * 0.5)
+			made.add_child(body)
+			add_child(made)
+			_boards[key] = made
+		var sign_now: SweepSign = _boards[key]
+		if (sign_now.pending if sign_now.pending else sign_now.target) != goal:
+			sign_now.set_content(goal)
+
+## A cell of each sign, the one nearest to a place.
+func boards_near(to: Vector3) -> Array:
+	return _boards.keys().map(func(key: Array) -> Vector3i:
+		return key[1].reduce(func(a: Vector3i, b: Vector3i) -> Vector3i:
+			return a if to.distance_squared_to(a) < to.distance_squared_to(b) else b))
 
 ## Nobody bumps into a belt, and a click goes through it: what it is on is what there is to point at.
 func _put_up_belts() -> void:
@@ -295,5 +338,7 @@ func apply_cut() -> void:
 			one.set_meta("shown", shown)
 			for found: Array in ObjectRegistry.meshes(one):
 				found[0].visible = shown
+	for board: SweepSign in _boards.values():
+		board.visible = not Cutaway.hides(board.position)
 	for belt: MeshInstance3D in _belts.values():
 		belt.visible = not Cutaway.hides(belt.position)

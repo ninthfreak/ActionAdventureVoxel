@@ -492,6 +492,9 @@ func _object_place(result: Dictionary) -> Array:
 	var turn := object_turn
 	if out.y == 0:
 		turn = {Vector3i.FORWARD: 0, Vector3i.LEFT: 1, Vector3i.BACK: 2, Vector3i.RIGHT: 3}[out]
+	var beside: Variant = _world.object_at(_get_remove_position(result))
+	if beside != null and ObjectRegistry.is_board(selected_object) and ObjectRegistry.is_board(_world.objects[beside]["id"]):
+		turn = _world.objects[beside]["turn"]          # to go on with that sign
 	var size := ObjectRegistry.size_of(selected_object, turn)
 	for axis: int in [0, 2]:
 		if out[axis] == 0:

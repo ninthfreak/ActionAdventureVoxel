@@ -16,8 +16,9 @@ const SIDES: Array[String] = ["east", "north", "west", "south"]   # the turns 0 
 
 var cells := {}                                       ## where -> Vector3i(shape, material, rot)
 var objects := {}                                     ## the new ones: as VoxelWorld.objects
-var joined := {}                                      ## those there already that get a belt, or lose it: the same
+var joined := {}                                      ## those there already that get a belt or pictures, or lose them: the same
 var belts := 0                                        ## how many belts were put on or taken off
+var signs := 0                                        ## how many signs got other pictures
 var error := ""                                       ## what was wrong, if something was
 var _world: Node
 var _turn := 0                                        # what is put is turned so, about (0, 0),
@@ -73,7 +74,8 @@ func _step(step: Dictionary) -> void:
 		"trees": _do_trees(step)
 		"object": _do_object(step)
 		"belt": _do_belt(step)
-		_: error = "is no kind of step: use box, cells, wall, cylinder, replace, copy, ground, hill, house, trees, tunnel, cave, object or belt"
+		"sign": _do_sign(step)
+		_: error = "is no kind of step: use box, cells, wall, cylinder, replace, copy, ground, hill, house, trees, tunnel, cave, object, belt or sign"
 
 # --- What the generator asks of a world ---------------------------------------
 
@@ -220,6 +222,8 @@ func _do_copy(step: Dictionary) -> void:
 			object["palette"] = also[at]["palette"]
 		if also[at].has("engines"):
 			object["engines"] = also[at]["engines"]
+		if also[at].has("pictures"):
+			object["pictures"] = also[at]["pictures"]
 		var far := at + ObjectRegistry.size_of(also[at]["id"], also[at]["turn"]) - Vector3i.ONE
 		now_at[at] = _placed(at - box.position).min(_placed(far - box.position))
 		_stand(now_at[at], object)
@@ -404,6 +408,40 @@ func _do_belt(step: Dictionary) -> void:
 		_set_object(wheels[0], Belts.with(one, wheels[1]))
 		_set_object(wheels[1], Belts.with(other, wheels[0]))
 	belts += 1
+
+## What is on the sweep board that the one in `at` is part of, all of it.
+func _do_sign(step: Dictionary) -> void:
+	var at := _spot(step.get("at"), "at")
+	var size := str(step.get("size", SweepIcons.SMALL))
+	var icons := _list_of(step, "icons")
+	if not error and not size in [SweepIcons.SMALL, SweepIcons.LARGE]:
+		error = "has a size that is not small or large"
+	for icon: Variant in icons:
+		if not error and icon != SweepBoards.BLANK and not icon in SweepBoards.icons():
+			error = "has no icon %s: use %s, or \"\" for none" % [icon, ", ".join(SweepBoards.icons())]
+	if error:
+		return
+	var all := {}                                       # the objects as the steps so far leave them
+	for list: Dictionary in [_world.objects, objects]:
+		for each: Vector3i in list:
+			if ObjectRegistry.is_board(list[each]["id"]) and _object_in(each):
+				all[each] = _object_in(each)[1]
+	var cells := SweepBoards.sign_at(all, at)
+	if cells.is_empty():
+		error = "needs a sweep-board in %s" % at
+		return
+	var slots := SweepIcons.slots(size, cells.size())
+	if icons.size() > slots:
+		error = "has %d icons, and that sign, %d blocks long, holds %d" % [icons.size(), cells.size(), slots]
+		return
+	icons = icons.duplicate()
+	while icons.size() < slots:
+		icons.append(SweepBoards.BLANK)
+	var row := cells.size() * 2
+	for i in cells.size():
+		var its := [icons[i]] if size == SweepIcons.LARGE else [icons[i * 2], icons[i * 2 + 1], icons[row + i * 2], icons[row + i * 2 + 1]]
+		_set_object(cells[i], SweepBoards.with(all[cells[i]], {"size": size, "icons": its}))
+	signs += 1
 
 ## [where the object in this cell is, the object] as the steps so far leave it, or [].
 func _object_in(cell: Vector3i) -> Array:

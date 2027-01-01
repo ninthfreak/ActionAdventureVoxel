@@ -32,6 +32,7 @@ Switch with the keys, or in the **Mode** menu.
 | Draw what is at the left hip (or on the back), or put it back (the flashlight, to start) | F | Top button (Y) |
 | Inventory: open or close | I | |
 | Open or close a door | E | Left button (X) |
+| Change the pictures on a sweep board | E | Left button (X) |
 | Turn the camera (Explore) | | Right stick |
 | Camera Tuner: angle, zoom, sun | L | |
 | Movement sliders: speed, turning, jump | M | |

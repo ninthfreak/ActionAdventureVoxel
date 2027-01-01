@@ -7,6 +7,9 @@ class_name ObjectRegistry
 ## each. Such a one is chosen by its name ("torch"), but there is a .glb for each way it can be
 ## there, and that is what stands in the world: "torch-wall" (placed_as).
 ##
+## And the editor's sweep board (SweepBoards), which has no .glb either: one cell each, and those side by side
+## are one sign.
+##
 ## And the editor's table (BlockTable, its SPEC.md 7.14), which has no .glb: one cell each, and those
 ## side by side are drawn as one (PlacedObjects). Its palette is the materials of its top, its frame and
 ## its legs: "fiberglass/steel/steel", or one for all three: "steel".
@@ -65,20 +68,24 @@ static func names() -> Array[String]:
 			BlockTable.load_materials("res://materials/materials.json")
 			_facts[TABLE] = {"name": "Table", "size": {"across": 1, "deep": 1, "tall": 1}}
 			_names.append(TABLE)
+		if not SweepBoards.ID in _names:
+			SweepBoards.load_up()
+			_facts[SweepBoards.ID] = {"name": "Sweep board", "size": {"across": 1, "deep": 1, "tall": 1}}
+			_names.append(SweepBoards.ID)
 		_names.sort()
 	return _names
 
 ## What stands in the world for one that is chosen, on the "floor", the "wall" or the "ceiling":
 ## "" if it cannot be there. An object is the same everywhere.
 static func placed_as(object: String, on: String) -> String:
-	if not has(object) or _scenes.has(object) or is_table(object):
+	if not has(object) or _scenes.has(object) or is_table(object) or is_board(object):
 		return object
 	var id: String = "%s-%s" % [object, WAYS.find_key(on)]
 	return id if _placed.has(id) else ""
 
 ## Where one that is chosen can be: among "floor", "wall" and "ceiling". [] for an object: anywhere.
 static func places_of(object: String) -> Array:
-	return [] if not has(object) or _scenes.has(object) or is_table(object) else WAYS.values().filter(
+	return [] if not has(object) or _scenes.has(object) or is_table(object) or is_board(object) else WAYS.values().filter(
 		func(on: String) -> bool: return placed_as(object, on) != "")
 
 ## What was chosen for one that stands in the world, and what it is on ("" for an object).
@@ -91,6 +98,10 @@ static func is_on(id: String) -> String:
 ## The editor's table, unless there is an object of that name.
 static func is_table(object: String) -> bool:
 	return object == TABLE and has(TABLE) and not _scenes.has(TABLE)
+
+## The editor's sweep board, unless there is an object of that name.
+static func is_board(object: String) -> bool:
+	return object == SweepBoards.ID and has(object) and not _scenes.has(object)
 
 static func has(object: String) -> bool:
 	return object in names() or _placed.has(object)
@@ -257,6 +268,8 @@ static func cells_of(at: Vector3i, object: Dictionary) -> Array[Vector3i]:
 static func make(object: String, palette := "") -> Node3D:
 	if is_table(object):
 		return BlockTable.make([Vector2i.ZERO], table_materials(palette))
+	if is_board(object):
+		return SweepBoards.make(1, PackedByteArray(), false)
 	if has(object):
 		var one: Node3D = _scenes[object if _scenes.has(object) else placed_as(object, places_of(object)[0])].instantiate()
 		if _bodies.has(object):
@@ -297,7 +310,8 @@ const ICON := 128
 static func get_icon(object: String, palette := "") -> Texture2D:
 	var key := [object, palette if palette else usual_palette(object)]
 	if not _icons.has(key):
-		var one := make(object, palette)
+		var one := make(object, palette) if not is_board(object) else \
+			SweepBoards.make(1, SweepIcons.bitmap("arrow", SweepBoards.pixels()), false)
 		fit_engines(one, {"id": object})
 		_icons[key] = picture_of(one)
 	return _icons[key]
