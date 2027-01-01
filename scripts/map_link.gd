@@ -87,7 +87,10 @@ func _drop(peer: StreamPeerTCP) -> void:
 
 func answer_to(tool: String, args: Dictionary) -> Dictionary:
 	if tool in PeopleLink.TOOLS:
-		return _people.answer_to(tool, args)
+		var answer := _people.answer_to(tool, args)
+		if tool == "save_people" and answer["ok"]:
+			get_tree().call_group("of_the_game_file", "look_again")
+		return answer
 	match tool:
 		"map_info": return _good(_map_info())
 		"list_blocks": return _good(_list_blocks())

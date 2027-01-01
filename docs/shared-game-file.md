@@ -82,7 +82,11 @@ section of this name in its `docs/SHARED_FILE.md`); the game uses its copy of th
 - The daily backup is made before these are saved too.
 - **The editor has to have saved the file once** since its version 69. Before that there is no `people.json`, and the game
   can read the policies but not change them.
-- The people walking about in the game are not of this file yet: they are the built-in villagers (step 5 below).
+- **The people walking about are of this file** on any of its maps (owner, 2027-01-01; `scripts/townsfolk.gd`): 12 of its
+  archetype `villager`. They are made again, the same people where they stand, when Claude has saved and when the game comes to the
+  front after the editor has. On another map, or with no `villager` in the file, they are the built-in ones.
+- Not yet: other archetypes, how many, and facts on each map (step 5 below). The player's character, and the clips everybody
+  moves by, are still the built-in ones.
 
 Checks: `tools/people_test.gd`, with the editor saving the same file in between.
 

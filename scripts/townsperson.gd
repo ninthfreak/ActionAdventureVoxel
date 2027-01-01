@@ -25,6 +25,8 @@ const HEIGHT := 1.5
 ## Gives the next place to go: (from: Vector3) -> Vector3, or Vector3.INF for none now.
 var next_place: Callable
 var player: Node3D
+## Which of their kind: the same number is the same person.
+var number := 0
 
 var _character: GameCharacter
 var _agent: NavigationAgent3D
@@ -39,9 +41,10 @@ var _idle := "idle"
 var _task := -1
 var _chest := PhysicsShapeQueryParameters3D.new()
 
-static func make(game_file: GameFile, kind: String, number: int) -> Townsperson:
+static func make(game_file: GameFile, kind: String, of_number: int) -> Townsperson:
 	var who := Townsperson.new()
-	who.name = "%s%d" % [kind.capitalize(), number]
+	who.name = "%s%d" % [kind.capitalize(), of_number]
+	who.number = of_number
 	who.sync_to_physics = false
 	who.collision_layer = 1 << (LAYER - 1)
 	who.collision_mask = 0
@@ -77,7 +80,7 @@ static func make(game_file: GameFile, kind: String, number: int) -> Townsperson:
 	who._character.visible = false                   # until it is ready
 	who.add_child(who._character)
 	who._character.built.connect(who._on_built, CONNECT_ONE_SHOT)
-	who._character.setup_rolled_later(game_file, kind, number)
+	who._character.setup_rolled_later(game_file, kind, of_number)
 	var known := Animations.all_names()
 	who._idle = Array(IDLES.filter(func(id: String) -> bool: return id in known) + [Animations.IDLE])[0]
 	return who

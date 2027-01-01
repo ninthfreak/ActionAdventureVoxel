@@ -33,6 +33,7 @@ func _run() -> void:
 	await _meet_player()
 	await _round_a_hole(main.get_node("Walkable"))
 	await _world_changes(main.get_node("Walkable"))
+	await _of_the_game_file(main.get_node("Walkable"))
 	print("townsfolk: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
 	quit(mini(_failed, 1))
 
@@ -250,3 +251,57 @@ func _world_changes(walkable: Walkable) -> void:
 	var wrong := _folk.people.filter(func(each: Townsperson) -> bool:
 		return _in_wall(each.global_position) or absf(_ground_at(each.global_position) - each.global_position.y) > 0.3)
 	_expect(wrong.is_empty() and _folk.people.size() == _folk.count, "in another town, all on the ground (%d not)" % wrong.size())
+
+## On a map of a shared game file they are as that file says, and change when it does.
+func _of_the_game_file(walkable: Walkable) -> void:
+	var file := ProjectSettings.globalize_path("user://townsfolk_test.chargame")
+	var editor := GameFile.create_default()
+	editor.add_policy(CharacterPolicy.from_json("blue", {"name": "Blue hair", "people": {"hair_color": [["blue 1", 4]]}}))
+	editor.archetype("villager")["links"].push_front({"policy": "blue"})
+	_expect(editor.save_to(file) == "", "(a game file)")
+	var hair := func() -> Array:
+		return _folk.people.map(func(who: Townsperson) -> String: return who._character.definition.hair_color)
+	var all_are := func(color: String) -> bool: return hair.call().all(func(one: String) -> bool: return one == color)
+	_expect(not all_are.call("blue 1"), "on a map of no game file they are the built-in ones")
+	var moves: Dictionary = Animations.clip("walking")
+	_expect(_world.save_map(GamePackage.path_of(file, "town"), "Town"), "(a map in it)")
+	_expect(_world.load_map(GamePackage.path_of(file, "town")) == OK, "(and that opened)")
+	await walkable.ready_to_walk
+	await process_frame
+	_expect(all_are.call("blue 1") and _folk.people.size() == _folk.count, "on a map in a game file they are of that file")
+	_expect(Animations.clip("walking").hash() == moves.hash(), "and the clips are as they were, for the player")
+	await _wait_for_all()
+	_expect(_folk.people.all(_is_here), "they are all there to see")
+
+	var were := _folk.people.duplicate()
+	_world.save_current()
+	_folk.look_again()
+	_expect(_folk.people == were, "a saved map leaves them be")
+	var numbers := were.map(func(who: Townsperson) -> int: return who.number)
+	var places := were.map(func(who: Townsperson) -> Vector3: return who.global_position)
+	editor = GameFile.load_from(file)
+	editor.policy("blue").people["hair_color"] = [["red 1", 4]]
+	editor.save_to()
+	_folk.notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	_expect(all_are.call("red 1"), "what the editor saved shows as the game comes to the front")
+	_expect(_folk.people.map(func(who: Townsperson) -> int: return who.number) == numbers
+		and _folk.people.map(func(who: Townsperson) -> Vector3: return who.global_position) == places, "on the same people, where they were")
+
+	var link: MapLink = _folk.get_parent().get_node("MapLink")
+	await link.answer_to("set_policy", {"id": "blue", "values": {"people": {"hair_color": [["green 1", 4]]}}})
+	var saved: Dictionary = await link.answer_to("save_people", {})
+	_expect(saved["ok"] and all_are.call("green 1"), "and so does what Claude saved")
+	await _wait_for_all()
+	_expect(_folk.people.all(_is_here) and _folk.get_children().size() == _folk.count, "nobody is left over")
+	editor = GameFile.load_from(file)
+	editor.remove_archetype("villager")
+	editor.save_to()
+	_folk.look_again()
+	_expect(not all_are.call("green 1") and _folk.people.size() == _folk.count, "without their kind in it they are the built-in ones")
+	_world.regenerate(7)
+	DirAccess.remove_absolute(file)
+
+func _wait_for_all() -> void:
+	var from := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - from < 20000 and not _folk.people.all(_is_here):
+		await process_frame
