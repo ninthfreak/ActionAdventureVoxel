@@ -11,6 +11,8 @@ end). All of it is proposed, by Claude, but for what is quoted from the owner an
 
 - **One file for the whole game**, maps included, and not maps in files of their own beside it (2026-12-31: "One file").
 - **It is in `/home/sass/Documents/game_dev/Diesel_world/`**, beside the two projects and in neither repository (2026-12-31).
+- **Many maps of very different sizes, joined by portals**, as in Oblivion or Fallout 3 (2026-12-31). A city's districts
+  may be maps of their own, with a short load between them: "Short loads are fine".
 
 ## In short
 
@@ -67,7 +69,8 @@ there the last save wins, as now.
 | Name shown | The file's name | In `world.json` |
 | **Facts**: what is true of this place | Not there | New, such as `{"city": "coco"}` |
 | **People**: who is about, how many, where | Set in the scene, the same on every map: 12 of "villager", within 32 m of the middle | New |
-| **Start**: where the player stands, and faces | Not there | New |
+| **Entrances**: where one arrives, and faces | Not there | New, in the `.vxel`. See "How maps fit together" |
+| **Part of**: the city or district it is in | Not there | New, in `world.json` |
 
 **Facts and people go with the editor's new archetypes.** Those are asked for with facts
 (`setup_rolled(game file, archetype, number, facts)`). So a map says once that it is Coco, and its people are
@@ -85,16 +88,55 @@ One entry of `people`:
 
 Or `character` in place of `archetype`, for one saved character.
 
+### How maps fit together
+
+The owner asked for the collection, the portals and a way to group districts; how it is done here is proposed.
+
+**Groups.** Each map says what it is `part_of`: a group, or another map. That makes a tree: an engine house in Coco's
+homes, in Coco.
+
+- A group is a name and facts, with no map of its own. Coco is one.
+- Facts pass down the tree, and the nearest wins: an embassy's map in Coco can have its own city's color.
+- The grouping is never read from an id or a name. So a map can be renamed or moved to another group, and
+  nothing that points to it breaks.
+- Groups and maps share one set of ids. A map cannot be part of itself, by any way round.
+
+**Entrances and links.** An entrance is a named spot in a map and the way one faces there, such as `north-gate`. It is
+kept in the map, so it goes where the map goes. A link joins two entrances, and is kept in `world.json`, so both
+ends can be checked without reading a map.
+
+- A link works both ways, unless it has `"one_way": true`.
+- A link points to the entrance's id, not its position: a gate can be moved.
+- A link whose map or entrance is gone is kept and told of, as blocks are, and its door does not open.
+- Door, gate, train or tunnel: one kind of link. What it looks like is the object standing there.
+- One arrives beside the door, not in it, or one would go straight back.
+
+**Where a district is in its city.** `at` is the place of the map's own 0, 0, 0 in what it is part of, in meters. It is
+not needed to play. It keeps gates and landmarks in line, makes a city map possible, and leaves the way open to
+join districts with no load later.
+
+**The open land** is on the same list, but 40 to 50 km cannot be one `.vxel` that is read whole. How it is kept is not
+designed (`docs/world-scale.md`).
+
 ### `world/world.json`
 
 ```json
 {
 	"format": "world",
 	"version": 1,
-	"start": {"map": "coco-homes", "character": "traveler"},
+	"start": {"map": "coco-homes", "entrance": "north-gate", "character": "traveler"},
+	"groups": {
+		"coco": {"name": "Coco", "facts": {"city": "coco"}}
+	},
+	"links": [
+		{"from": ["coco-homes", "engine-house"], "to": ["coco-homes-engine", "door"]}
+	],
 	"maps": {
+		"coco-homes-engine": {"name": "Engine house", "part_of": "coco-homes"},
 		"coco-homes": {
-			"name": "Coco: homes",
+			"name": "Homes",
+			"part_of": "coco",
+			"at": [0, 0, 0],
 			"uses": {
 				"shapes": ["cube", "stairs-4"],
 				"materials": ["bitumen", "concrete"],
@@ -155,7 +197,8 @@ program puts one in a `backups` folder beside it before its first save of the da
 | 2 | Leave `world/` as it is when saving (rules 1 to 5) | Editor | Low to medium | High |
 | 3 | Open and save maps in the shared file; take old `.vxel` maps in | Game | Medium | High |
 | 4 | **Built.** Blocks that are missing are kept | Game | Medium | Medium |
-| 5 | People, facts and a start on each map | Game, when archetypes are settled | Medium | Medium |
+| 4b | Groups, entrances and links, and going from one map to another in play | Game, after step 3 | Medium | High |
+| 5 | People and facts on each map | Game, when archetypes are settled | Medium | Medium |
 | 6 | Blocks, materials and objects read from the file as the game runs, with no export | Game, perhaps with code of the editor's | Medium to high | Low to medium |
 
 **Step 2 comes before step 3**, or the editor's next save takes the maps out again.

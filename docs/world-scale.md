@@ -20,7 +20,9 @@ on foot.
 - **Cities on the open map are not their true size**, nor near it, but "still need to be huge on the map,
   and somewhat representative of their size". They stand for 250,000 to 1.5 million people.
 - **Cars park at the gate.** Cities are on foot inside.
-- **A city is one connected place**, not districts one rides between.
+- **A city is one connected place**, not districts one rides between. Its districts may be maps of their own, with
+  a short load at the gates between them (2026-12-31: "Short loads are fine"). One still walks from one to the next.
+  How maps are grouped and joined: `docs/shared-game-file.md`, "How maps fit together".
 - **5 to 10 minutes' drive between neighboring cities.** An engine too small for the car makes it longer.
 - **Without a car one is out in the wild.** That may be tedious; it is for the game's design to give ways
   out of it, and things to do.
