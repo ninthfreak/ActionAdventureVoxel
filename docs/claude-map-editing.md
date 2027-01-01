@@ -24,6 +24,7 @@ Claude Desktop  --stdin/stdout, MCP-->  tools/map_mcp.py  --port 47810-->  the r
 - **Look:** `map_info`, `list_blocks`, `picture`, `read_heights`, `read_blocks`
 - **Change:** `edit_map`, `undo_edit`
 - **Point:** `list_marks`, `put_mark`, `remove_mark`, `show_place`
+- **Move the player:** `move_player` stands the character in a cell, facing something. Refused in a wall or in midair.
 
 ## Choices made
 
@@ -77,6 +78,8 @@ caverns can be dug anywhere, by hand or by Claude. Minecraft's goes about as far
 - 300,000 blocks changed in one edit. 280,000 took 3 seconds on the cloud container, and the
   game stands still meanwhile.
 - A picture with `hide_above` cuts the game's own view too, for one frame.
+- God mode opens with no tool picked, so a click there changes nothing until one is (the terrain brush raised
+  mounds by accident). Clicking the picked tool again puts it away.
 - The Marks list is in God mode only; K works in every mode.
 - Only one running game can be reached: a second one finds the port taken, and says so in the
   output.

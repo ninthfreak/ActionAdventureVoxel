@@ -81,6 +81,7 @@ After that:
 
 - Your marks are blue. Claude's are yellow and say "Claude".
 - God mode's **Marks** tool lists them: name one, fly to it, or take it away.
+- Say "take me to mark 4" and Claude stands your character there.
 - Ctrl+Z takes back what Claude did. Claude cannot save: Ctrl+S is yours.
 - It can stand objects there too: "Put a telephone on the table at mark 4".
 - The ground is solid stone down to y -128. Say "dig a mine entrance at mark 1", then "take it deeper and end in a T".

@@ -28,6 +28,7 @@ read_blocks: from anywhere else the ground is in the way.
 
 Marks are how you and the person point at places. They press K on a block to mark it; "at
 mark 2" means what list_marks says. To check a place, use put_mark (and show_place) and ask.
+To let them see something up close, move_player stands their character there.
 If they name a place you cannot find for sure, ask them to mark it. A mark is the block itself:
 to build on top of it, start one higher.
 
@@ -152,6 +153,10 @@ TOOLS = [
      schema(["number"], number=say("integer", "The mark's number"))),
     ("show_place", "Move the person's view in the game to a place. It switches the game to God mode.",
      schema(["at"], at=spot("The place"))),
+    ("move_player", "Stand the person's character somewhere, when they ask for it or to let them look at something up "
+     "close. In God mode the game goes to Explore. Refused where nobody can stand.",
+     schema(["at"], at=spot("The air cell the feet go in, on top of a floor"),
+            look_at=spot("What to face. Left out: the way it faces now"))),
     ("list_people", "The archetypes, policies and facts of the open map's game file; or what a policy can set.",
      schema(about=say("string", "people: what there is. values: each aspect of a person and what it can be. items: clothes, "
                       "held items and outfits, with their palettes", enum=["people", "values", "items"], default="people"))),

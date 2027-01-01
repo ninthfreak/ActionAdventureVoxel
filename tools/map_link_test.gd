@@ -35,6 +35,8 @@ func _run() -> void:
 	await _check_undo()
 	await _check_marks()
 	await _check_player()
+	await _check_move()
+	await _check_no_tool()
 	await _check_missing()
 	print("map link: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
 	quit(mini(_failed, 1))
@@ -194,6 +196,55 @@ func _check_asphalt() -> void:
 	_expect("asphalt" in listed, "and it is listed")
 
 ## The game opens a map with blocks it has not got, draws them, says so and saves them.
+func _check_move() -> void:
+	await _edit([{"do": "ground", "from": [-24, 4], "to": [-8, 20], "y": -1, "material": "stone"},
+		{"do": "box", "from": [-20, 0, 8], "to": [-20, 2, 8], "material": "stone"},
+		{"do": "cells", "at": [[-18, 0, 8]], "material": "stone", "shape": "slab-half"},
+		{"do": "cells", "at": [[-16, 0, 8]], "material": "stone", "shape": "stairs-4", "rises": "north"},
+		{"do": "cells", "at": [[-14, 1, 8]], "material": "stone"}])
+	_link._modes.set_mode(2)
+	var feet := func() -> Vector3: return _player.global_position + Vector3.UP * _player._feet_height()
+	var got: Dictionary = await _ask("move_player", {"at": [-12, 0, 12], "look_at": [-12, 0, 8]})
+	_expect(got["ok"] and "Explore" in got["text"] and _player.control_enabled, "moved out of God mode, into Explore")
+	for i in 30:
+		await physics_frame
+	_expect(feet.call().distance_to(Vector3(-12, 0, 12)) < 0.1, "the player stands there, and stays (%.2v)" % feet.call())
+	_expect((-_player.global_basis.z).dot(Vector3.FORWARD) > 0.99 and _player._fps_pitch < 0.0, "and looks at it, down and north")
+	got = await _ask("move_player", {"at": [-18, 0, 8]})
+	_expect(got["ok"] and absf(feet.call().y - 0.5) < 0.12 and (-_player.global_basis.z).dot(Vector3.FORWARD) > 0.99, "on a slab, still facing that way")
+	_expect((await _ask("move_player", {"at": [-16, 0, 8]}))["ok"], "on stairs")
+	_player.stand_at(Vector3(-12, 0, 12), Vector3(-12, 0, 8))
+	var was := _player.global_position
+	for wrong: Array in [[[-20, 1, 8], "in a wall"], [[-12, 5, 12], "in midair"], [[-14, 0, 8], "under a low block"], [[1], "nowhere"]]:
+		got = await _ask("move_player", {"at": wrong[0]})
+		_expect(not got["ok"] and _player.global_position.distance_to(was) < 0.1, "not %s" % wrong[1])
+	await _edit([{"do": "box", "from": [-22, 3, 16], "to": [-20, 3, 18], "material": "stone"}])
+	_expect((await _ask("move_player", {"at": [-21, 4, 17]}))["ok"], "on what was built just before")
+
+## A click in God mode changes nothing until a tool is picked.
+func _check_no_tool() -> void:
+	await _ask("show_place", {"at": [-12, 0, 12]})
+	var god: Node = _link._modes._god
+	for i in 3:
+		await physics_frame
+	var steps: int = _world.history.get_version()
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	god._unhandled_input(click)
+	_expect(god._tool_idx == god.NONE and _world.history.get_version() == steps, "in God mode a click does nothing at first")
+	god._tool_buttons[0].pressed.emit()
+	var stone := Vector3(-12, 0, 12)
+	god._tools[god._tool_idx].on_primary({"position": stone, "normal": Vector3.UP})
+	_expect(god._tool_buttons[0].button_pressed and _world.history.get_version() != steps, "with the brush picked it does")
+	_world.history.undo()
+	god._tool_buttons[0].pressed.emit()
+	_expect(god._tool_idx == god.NONE and not god._tool_buttons[0].button_pressed, "picked again, it is put away")
+	god._tool_buttons[0].pressed.emit()
+	_link._modes.set_mode(0)
+	_link._modes.set_mode(2)
+	_expect(god._tool_idx == god.NONE, "and put away on leaving")
+
 func _check_missing() -> void:
 	_world.new_map(24)
 	_world.edit("A wall", {Vector3i(3, 0, 3): Vector3i(ShapeRegistry.get_id("cube"), MaterialRegistry.get_id("brick"), 0),

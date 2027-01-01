@@ -103,6 +103,7 @@ func answer_to(tool: String, args: Dictionary) -> Dictionary:
 		"put_mark": return _put_mark(args)
 		"remove_mark": return _remove_mark(args)
 		"show_place": return _show_place(args)
+		"move_player": return await _move_player(args)
 	return _bad("The game has no tool called %s. It may be older than the bridge." % tool)
 
 static func _good(text: String) -> Dictionary:
@@ -385,6 +386,53 @@ func _show_place(args: Dictionary) -> Dictionary:
 		_modes.set_mode(_modes.Mode.GOD)
 	_god_camera.look_at_spot(Vector3(at))
 	return _good("The game's view now looks at %s, in God mode." % _text(at))
+
+## The person's character, stood in a cell. What was just built is solid only from the next tick on.
+func _move_player(args: Dictionary) -> Dictionary:
+	var at := MapEdit.read_spot(args.get("at"))
+	if at == MapEdit.NOWHERE:
+		return _bad("at has to be [x, y, z] on the map: the cell the feet go in.")
+	var toward := MapEdit.NOWHERE
+	if args.get("look_at") != null:
+		toward = MapEdit.read_spot(args["look_at"])
+		if toward == MapEdit.NOWHERE:
+			return _bad("look_at has to be [x, y, z] on the map.")
+	if _world.strip:
+		return _bad("The driving strip is open, not a map of blocks.")
+	for i in 2:
+		await get_tree().physics_frame
+	var feet := _standing_in(at)
+	if feet == Vector3.INF:
+		return _bad("Nobody can stand in %s: it takes a floor at its bottom, and room for 1.7 m. Nothing was moved." % _text(at))
+	if _player.car:
+		_player.car.let_out()
+	if _modes.mode == _modes.Mode.GOD:
+		_modes.set_mode(_modes.Mode.EXPLORE)
+	_player.stand_at(feet, Vector3(toward) + Vector3.UP * 0.5 if toward != MapEdit.NOWHERE
+		else feet - _player.global_basis.z * 5.0 + _player._eyes - Vector3.UP * _player._feet_height())
+	return _good("The player stands in %s now%s, in %s mode." % [_text(at),
+		", facing %s" % _text(toward) if toward != MapEdit.NOWHERE else "", ["Explore", "Build", "God"][_modes.mode]])
+
+## Where the player's feet would be in this cell, or Vector3.INF if it cannot stand there.
+func _standing_in(at: Vector3i) -> Vector3:
+	var space := _player.get_world_3d().direct_space_state
+	var mask: int = _player.collision_mask & ~(1 << (Townsperson.LAYER - 1))      # people step aside
+	var down := PhysicsRayQueryParameters3D.create(Vector3(at) + Vector3.UP * 0.95, Vector3(at) + Vector3.DOWN * 0.1, mask, [_player.get_rid()])
+	down.hit_from_inside = true
+	var floor_hit := space.intersect_ray(down)
+	if floor_hit.is_empty() or floor_hit["normal"].y < 0.5:      # in midair, or in something
+		return Vector3.INF
+	var body: CollisionShape3D = _player.get_node("Collision")
+	var room := PhysicsShapeQueryParameters3D.new()
+	room.shape = body.shape
+	room.collision_mask = mask
+	room.exclude = [_player.get_rid()]
+	for up: float in [0.05, 0.25, 0.5]:                          # higher on stairs
+		var feet: Vector3 = floor_hit["position"] + Vector3.UP * up
+		room.transform = Transform3D(Basis.IDENTITY, feet - Vector3.UP * _player._feet_height() + body.position)
+		if space.intersect_shape(room, 1).is_empty():
+			return feet
+	return Vector3.INF
 
 static func _text(at: Vector3i) -> String:
 	return "[%d, %d, %d]" % [at.x, at.y, at.z]
