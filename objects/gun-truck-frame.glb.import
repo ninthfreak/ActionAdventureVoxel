@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cf84x2s314fmi"
-path="res://.godot/imported/inline-six.glb-2e75a15eb2d0c12353071a6ac175766c.scn"
+uid="uid://cl0pf1fuurmer"
+path="res://.godot/imported/gun-truck-frame.glb-ec8e13d2890d833b71e78d2e620a34a2.scn"
 
 [deps]
 
-source_file="res://objects/inline-six.glb"
-dest_files=["res://.godot/imported/inline-six.glb-2e75a15eb2d0c12353071a6ac175766c.scn"]
+source_file="res://objects/gun-truck-frame.glb"
+dest_files=["res://.godot/imported/gun-truck-frame.glb-ec8e13d2890d833b71e78d2e620a34a2.scn"]
 
 [params]
 

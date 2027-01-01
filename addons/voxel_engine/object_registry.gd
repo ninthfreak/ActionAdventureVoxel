@@ -13,6 +13,7 @@ const WAYS := {PlacedItem.WAYS[0]: "floor", PlacedItem.WAYS[1]: "wall", PlacedIt
 ## The turns, 0 to 3, by the way the front faces.
 const FACES: Array[String] = ["north", "west", "south", "east"]
 
+static var _bodies := {}                             ## a vehicle's name -> its body's PackedScene; its frame is in _scenes
 static var _scenes := {}                             ## name -> PackedScene
 static var _facts := {}                              ## name -> what its .json says
 static var _names: Array[String] = []
@@ -21,13 +22,17 @@ static var _icons := {}                              ## name -> Texture2D
 
 static func names() -> Array[String]:
 	if _names.is_empty():
-		for file in ShapeRegistry._files(FOLDER, ".glb"):
-			var scene := load("%s/%s.glb" % [FOLDER, file]) as PackedScene
+		for file in ShapeRegistry._files(FOLDER, ".json"):
 			var facts: Variant = JSON.parse_string(FileAccess.get_file_as_string("%s/%s.json" % [FOLDER, file]))
-			if not scene or not (facts is Dictionary and facts.get("size") is Dictionary):
+			var vehicle: bool = facts is Dictionary and facts.has("vehicle")
+			var scene := load("%s/%s%s.glb" % [FOLDER, file, "-frame" if vehicle else ""]) as PackedScene
+			var body := load("%s/%s-body.glb" % [FOLDER, file]) as PackedScene if vehicle else null
+			if not scene or vehicle and not body or not (facts is Dictionary and facts.get("size") is Dictionary):
 				push_error("object %s: its .glb or its .json cannot be read, left out" % file)
 				continue
 			_scenes[file] = scene
+			if vehicle:
+				_bodies[file] = body
 			_facts[file] = facts
 			_names.append(file)
 		for file in ShapeRegistry._files(PLACED, ".json"):
@@ -75,6 +80,25 @@ static func has(object: String) -> bool:
 ## What its .json says, {} for one there is no more: for Running and ObjectPalette.
 static func facts(object: String) -> Dictionary:
 	return _facts[object] if has(object) else {}
+
+## The vehicles there are, light to heavy: each a frame with a body on it (VoxelCharacterMaker's SPEC.md 7.17).
+static func vehicles() -> Array[String]:
+	var out := names().filter(is_vehicle)
+	out.sort_custom(func(a: String, b: String) -> bool: return facts(a)["vehicle"]["kg"] < facts(b)["vehicle"]["kg"])
+	return out
+
+static func is_vehicle(object: String) -> bool:
+	return facts(object).has("vehicle")
+
+## A vehicle's two halves, for RoadVehicle: [its frame, its body].
+static func halves_of(object: String) -> Array[Node3D]:
+	names()
+	return [_scenes[object].instantiate(), _bodies[object].instantiate()]
+
+## What is bolted on a vehicle, or its body: each its own object.
+static func bolt_on(one: Node3D, object: String) -> void:
+	BoltedOn.put_on(one, facts(object), func(thing: String) -> Variant:
+		return [make(thing), facts(thing)] if has(thing) else null)
 
 ## The engines there are, small to huge and weak to strong.
 static func engines() -> Array[String]:
@@ -190,6 +214,9 @@ static func cells_of(at: Vector3i, object: Dictionary) -> Array[Vector3i]:
 static func make(object: String, palette := "") -> Node3D:
 	if has(object):
 		var one: Node3D = _scenes[object if _scenes.has(object) else placed_as(object, places_of(object)[0])].instantiate()
+		if _bodies.has(object):
+			one.find_child("Body").add_child(_bodies[object].instantiate())
+			bolt_on(one, object)
 		var light: Variant = _facts[object].get("light")
 		if light is Dictionary and not light.is_empty():
 			ItemLight.light_up(one, light)

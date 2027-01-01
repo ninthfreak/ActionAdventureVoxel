@@ -71,6 +71,10 @@ func _middle(of: Control) -> Vector2:
 	return Vector2(_window.position) + of.get_global_rect().get_center()
 
 func _drag(from: Control, to: Control) -> void:
+	for one in [from, to]:
+		if one.get_parent() is GridContainer:         # as the wheel would, to a row further down
+			(one.get_parent().get_parent() as ScrollContainer).ensure_control_visible(one)
+	await _ticks(2)
 	var a := _middle(from)
 	var b := _middle(to)
 	await _mouse(a)
@@ -120,8 +124,8 @@ func _check_window() -> void:
 	_expect(_window._tiles.size() == ObjectRegistry.engines().size() and _window._tiles.size() >= 8, "every engine is there: %d" % _window._tiles.size())
 
 func _check_drags() -> void:
-	_expect(_tile("v12").disabled and "too big" in _tile("v12").text, "the large V12 is dimmed, and says it is too big")
-	await _drag(_tile("v12"), _box())
+	_expect(_tile("muscle-v12").disabled and "too big" in _tile("muscle-v12").text, "the large V12 is dimmed, and says it is too big")
+	await _drag(_tile("muscle-v12"), _box())
 	_expect(_window._engine_at(_window._boxes["Engine"][0]) == "single-cylinder", "and cannot be dragged there")
 	await _drag(_tile("v8"), _box())
 	_expect(EngineMount.engines_in(_jack()).size() == 1 and "V8" in _says() and await _goes() == [true, true], "a V8 dragged there takes the place, and pumps")

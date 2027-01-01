@@ -169,6 +169,10 @@ extends RefCounted
 ##  55  Those are mounts, each with a "size" and what the engine drives ("clip", "turns"), and "place" is where the end of the
 ##      engine's shaft is. In an older file it was the middle of its floor: moved to its shaft, the mount as big as the engine.
 ##  56  A mount has "needs_kw", the power it takes to move what is there (0: any). Nothing to change in an older file.
+##  57  An object may be a "vehicle" (its values and its outline's "points"; VehicleShape), with the "engines" in it (one: {"engine",
+##      "palette"}): the rest of it is made from those. Nothing to change in an older file.
+##  58  A vehicle may have things "bolted" on ([{"object": its id, "palette", "on", "at", "facing"}]; BoltedThings.clean), and a "hitch".
+##      Nothing to change in an older file.
 ##
 ## The game's name is its file's name ("Action Adventure.chargame" is Action Adventure): one way to name it.
 
@@ -176,7 +180,7 @@ extends RefCounted
 const FORMAT := "chargame"
 ## Before version 31 the file was its JSON alone, under this format name, from when the characters were voxels.
 const OLD_FORMAT := "voxel_wardrobe"
-const VERSION := 56                 ## 56: what a mount needs in power; 55: engine mounts; 54: engines in objects; 53: engines; 52: the chair and windows' skins; 51: hose ends, clips that run by themselves; 50: objects' muzzles, hands at spots; 49: muzzle and exhaust points; 48: items aimed in one hand; 47: lights, placed items; 46: the table's materials; 45: which end goes over the shoulder; 44: haunted portraits' eyes; 43: portraits in three shapes; 42: portraits; 41: crudely painted sign icons; 40: static sign (39: sweep icons; 38: sweep board; 37: object clips; 36: spots; 35: moving pieces; ...)
+const VERSION := 58                 ## 58: things bolted on vehicles; 57: vehicles; 56: what a mount needs in power; 55: engine mounts; 54: engines in objects; 53: engines; 52: the chair and windows' skins; 51: hose ends, clips that run by themselves; 50: objects' muzzles, hands at spots; 49: muzzle and exhaust points; 48: items aimed in one hand; 47: lights, placed items; 46: the table's materials; 45: which end goes over the shoulder; 44: haunted portraits' eyes; 43: portraits in three shapes; 42: portraits; 41: crudely painted sign icons; 40: static sign (39: sweep icons; 38: sweep board; 37: object clips; 36: spots; 35: moving pieces; ...)
 const EXTENSION := "chargame"
 ## The file within a .chargame that holds the game file's JSON; and the folder that holds its clips.
 const GAME_JSON := "game.json"
@@ -795,11 +799,11 @@ func remove_item(item_id: String) -> void:
 	mark_dirty()
 
 
-## The objects an engine is in, by name.
-func objects_with(engine_id: String) -> Array[String]:
+## The objects and vehicles an engine is in, and the vehicles an object is bolted on, by name.
+func objects_with(id_in_it: String) -> Array[String]:
 	var out: Array[String] = []
-	for id in item_ids_made_on(GarmentItem.OBJECT):
-		if item(id).engines.any(func(e: Dictionary) -> bool: return String(e["engine"]) == engine_id):
+	for id in item_ids_made_on(GarmentItem.OBJECT) + item_ids_made_on(GarmentItem.VEHICLE):
+		if item(id).links().any(func(link: Array) -> bool: return String(link[0][link[1]]) == id_in_it):
 			out.append(id)
 	return out
 
@@ -811,6 +815,10 @@ func _empty_places() -> void:
 			var engine := item(String(place["engine"]))
 			if engine == null or not engine.is_engine():
 				place["engine"] = ""
+				place["palette"] = ""
+		for place: Dictionary in it.bolted:
+			if item(String(place["object"])) == null or item(String(place["object"])).made_on() != GarmentItem.OBJECT:
+				place["object"] = ""
 				place["palette"] = ""
 
 
@@ -837,7 +845,7 @@ func item_ids_by_draw_order(p_slot: String = GarmentItem.CLOTHES) -> Array[Strin
 ## Ids of the items one tab of the editor makes (GarmentItem.made_on: HELD for the Items tab, held items and hats
 ## made of parts; CLOTHES for the Clothes tab, clothing of regions), in the same order.
 func item_ids_made_on(p_maker: String) -> Array[String]:
-	var pool: Array[String] = item_ids_by_draw_order(GarmentItem.OBJECT if p_maker == GarmentItem.ENGINE else p_maker)
+	var pool: Array[String] = item_ids_by_draw_order(GarmentItem.OBJECT if p_maker in [GarmentItem.ENGINE, GarmentItem.VEHICLE] else p_maker)
 	if p_maker in [GarmentItem.HELD, GarmentItem.CLOTHES]:
 		pool = item_ids_by_draw_order(GarmentItem.HELD)
 		pool.append_array(item_ids_by_draw_order(GarmentItem.CLOTHES))
@@ -954,9 +962,9 @@ func rename_palette(item_id: String, old_name: String, new_name: String) -> bool
 	for archetype_id in archetypes.keys():
 		(archetypes[archetype_id] as Archetype).rename_palette(item_id, old_name, new_name)
 	for object_id in objects_with(item_id):
-		for place: Dictionary in item(object_id).engines:
-			if String(place["engine"]) == item_id and String(place["palette"]) == old_name:
-				place["palette"] = new_name
+		for link: Array in item(object_id).links():
+			if String(link[0][link[1]]) == item_id and String(link[0]["palette"]) == old_name:
+				link[0]["palette"] = new_name
 	mark_dirty()
 	return true
 

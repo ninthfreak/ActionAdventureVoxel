@@ -77,6 +77,8 @@ const BLOCK := "block"
 const OBJECT := "object"
 ## The objects the Engines tab makes (made_on): engines, each made from a few values (GarmentItem.engine; EngineShape).
 const ENGINE := "engine"
+## Those made as vehicles: a frame, wheels and a body, from a few values and an outline (GarmentItem.vehicle; VehicleShape).
+const VEHICLE := "vehicle"
 const HELD_CATEGORIES: Array[String] = ["weapon", "shield", "tool", "consumable", "other"]
 const DEFAULT_PALETTE := "default"
 const DEFAULT_ROLE := "cloth"
@@ -169,6 +171,17 @@ var engine: Dictionary = {}
 ## The mounts for engines in an object that is none itself (a truck's): each {"size", "engine": the id of the one it comes with,
 ## "palette", "on", "place", "facing", "clip", "turns"} (EngineShape.clean_place). Linked: the engine is an item of the same game file.
 var engines: Array = []
+## A vehicle's values (VehicleShape), from which an object that is one has all the rest made but the engine in its mount; {} for any other.
+var vehicle: Dictionary = {}
+## What is bolted on a vehicle: each {"object": its id, "palette", "on", "at", "facing"} (BoltedThings.clean). Linked, as an engine is.
+var bolted: Array = []
+## Where on a vehicle something can stand (BoltedThings.surface): made with the rest of it, never written to a file.
+var surfaces: Array = []
+
+
+## The items this one has in it or on it by their ids, not copied: each [the Dictionary that says so, its key for the id].
+func links() -> Array:
+	return engines.map(func(e: Dictionary) -> Array: return [e, "engine"]) + bolted.map(func(b: Dictionary) -> Array: return [b, "object"])
 
 
 static func create(p_id: String, p_name: String, p_category: String = "other") -> GarmentItem:
@@ -282,6 +295,7 @@ static func slot_label(p_slot: String) -> String:
 		BLOCK: return "Blocks"
 		OBJECT: return "Objects"
 		ENGINE: return "Engines"
+		VEHICLE: return "Vehicles"
 		CLOTHES: return "Clothes"
 	return p_slot.capitalize()
 
@@ -309,16 +323,23 @@ func is_parts_hat() -> bool:
 
 
 ## Which tab makes it, as the editor's item lists sort them: HELD for the Items tab (held items, and hats made of
-## parts), CLOTHES for the Clothes tab (clothing of regions), ENGINE for the Engines tab, else its slot.
+## parts), CLOTHES for the Clothes tab (clothing of regions), ENGINE and VEHICLE for those made from values, else its slot.
 func made_on() -> String:
 	if is_engine():
 		return ENGINE
+	if is_vehicle():
+		return VEHICLE
 	return HELD if is_parts_hat() else slot
 
 
 ## An object made from an engine's values (EngineShape).
 func is_engine() -> bool:
 	return slot == OBJECT and not engine.is_empty()
+
+
+## An object made from a vehicle's values (VehicleShape).
+func is_vehicle() -> bool:
+	return slot == OBJECT and not vehicle.is_empty()
 
 
 ## True when the item has any special shape.
@@ -600,6 +621,11 @@ func to_json() -> Dictionary:
 		out["specials"] = list
 	if is_engine():                                      # the rest of it is made from these (EngineShape)
 		out["engine"] = engine.duplicate()
+	elif is_vehicle():                                   # and of a vehicle (VehicleShape), but for the engine in it
+		out["vehicle"] = vehicle.duplicate(true)
+		out["engines"] = engines.map(func(e: Dictionary) -> Dictionary: return {"engine": String(e["engine"]), "palette": String(e["palette"])})
+		if not bolted.is_empty():
+			out["bolted"] = bolted.map(BoltedThings.clean)
 	elif slot == HELD or slot == OBJECT or slot == BLOCK or is_parts_hat():   # (the game file writes a block by BlockShape)
 		var list: Array = []
 		for part in parts:
@@ -608,7 +634,7 @@ func to_json() -> Dictionary:
 				clean["piece"] = String(part["piece"])
 			list.append(clean)
 		out["parts"] = list
-	if slot == OBJECT and not is_engine():
+	if slot == OBJECT and not is_engine() and not is_vehicle():
 		out["size"] = ObjectShape.clean_size(blocks_size)
 		var list2: Array = []
 		for piece in pieces:
@@ -731,6 +757,14 @@ static func from_json(p_id: String, data: Dictionary, p_slot: String = CLOTHES) 
 		item.finishes = LightSettings.clean_finishes(data.get("finishes"), item.roles)
 		EngineShape.build(item)
 		item.light = LightSettings.clean(data.get("light"))
+		return item
+	if p_slot == OBJECT and data.get("vehicle") is Dictionary:                       # version 57
+		item.vehicle = VehicleShape.clean(data["vehicle"])
+		var linked: Variant = data.get("engines")
+		if linked is Array and not (linked as Array).is_empty() and linked[0] is Dictionary:
+			item.engines = [EngineShape.clean_place(linked[0])]
+		item.bolted = BoltedThings.clean_all(data.get("bolted"))                     # version 58
+		VehicleShape.build(item)
 		return item
 	if p_slot == OBJECT:
 		item.blocks_size = ObjectShape.clean_size(data.get("size", [1, 1, 1]))

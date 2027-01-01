@@ -162,6 +162,8 @@ static func turn(rotation: Array) -> PackedFloat64Array:
 
 ## A part's polygons in the item's space (its turn and place applied; not mirrored): Array of flat point lists.
 static func part_polygons(part: Dictionary) -> Array:
+	if part["kind"] == "faces":                             # a vehicle's surfaces, as the rule made them (VehicleShape): never kept or edited
+		return part["faces"]
 	var size: Array = part["size"]
 	var sx := float(size[0])
 	var sy := float(size[1])

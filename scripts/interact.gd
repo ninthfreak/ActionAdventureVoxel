@@ -33,7 +33,6 @@ func _ready() -> void:
 	_note.add_child(_text)
 	add_child(_note)
 	_engines = EngineWindow.new()
-	_engines.world = _objects._world
 	_engines.popup_hide.connect(_on_window_closed)
 	add_child(_engines)
 
@@ -43,11 +42,25 @@ func _on_window_closed() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _open_engines(at: Vector3i) -> void:
+	var world: Node = _objects._world
+	var id: String = world.objects[at]["id"]
+	_open_window(world.objects[at], func(mount: String, engine: String) -> void: world.set_engine(at, mount, engine),
+		func() -> bool: return world.objects.get(at, {}).get("id") == id)
+
+func _open_engines_of(car: Car) -> void:
+	_open_window(car.object, car.set_engine, func() -> bool: return is_instance_valid(car) and car.is_inside_tree())
+
+func _open_window(object: Dictionary, put: Callable, is_there: Callable) -> void:
 	_modes.set_frozen(true)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_engines.open(at)
+	_engines.open(object, put, is_there)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("engine") and not event.is_echo():
+		var its: Car = _player.car if _player.car and _player.control_enabled and _player.car.is_still() else _car()
+		if its:
+			_open_engines_of(its)
+			get_viewport().set_input_as_handled()
 	if event.is_action_pressed("interact") and not event.is_echo():
 		var car := _car()
 		if car:
@@ -70,8 +83,8 @@ func _process(_delta: float) -> void:
 		return
 	var above: Vector3
 	if car:
-		_text.text = "E   Drive"
-		above = car.global_position + Vector3.UP * (Car.TALL + OVER)
+		_text.text = "%s\nE   Drive      Q   Engine" % ObjectRegistry.label(car.object["id"])
+		above = car.global_position + Vector3.UP * (car.tall + OVER)
 	elif _objects.with_engines().has(at):
 		_text.text = "E   Engine"
 		above = _nearest_mount(at) + Vector3.UP * (0.6 + OVER)
@@ -89,9 +102,10 @@ func _process(_delta: float) -> void:
 ## The car that E gets into, or null. In the Explore mode only: the camera behind it is one of that.
 func _car() -> Car:
 	if _player.control_enabled and _modes.mode == _modes.Mode.EXPLORE and not _player.needs_hands():
-		for car: Car in get_tree().get_nodes_in_group("cars"):
-			if car.is_beside(_player.global_position):
-				return car
+		var beside := get_tree().get_nodes_in_group("cars").filter(func(car: Car) -> bool: return car.is_beside(_player.global_position))
+		if beside:
+			return beside.reduce(func(a: Car, b: Car) -> Car:
+				return a if a.away(_player.global_position) < b.away(_player.global_position) else b)
 	return null
 
 ## The cell of what E works on now, or null: the nearest, more so in front of the player.

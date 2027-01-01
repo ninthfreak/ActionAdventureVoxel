@@ -171,13 +171,16 @@ static func _marks_in(found: Variant) -> Dictionary:
 			out[id] = mark
 	return out
 
+## The editor's first car, gone since 2026-12-31. Of the new ones the kei takes up no more room.
+const RENAMED := {"car": "kei"}
+
 ## One of a name there is no more stays in the map, and is drawn as a magenta box.
 static func _objects_in(found: Variant) -> Dictionary:
 	var out := {}
 	for at: Variant in found if found is Dictionary else {}:
 		var object: Variant = found[at]
 		if at is Vector3i and object is Dictionary and object.get("id") is String and object.get("turn") is int:
-			out[at] = {"id": object["id"], "turn": posmod(object["turn"], 4)}
+			out[at] = {"id": RENAMED.get(object["id"], object["id"]), "turn": posmod(object["turn"], 4)}
 			if object.get("open") == true:
 				out[at]["open"] = true
 			if object.get("palette") is String:

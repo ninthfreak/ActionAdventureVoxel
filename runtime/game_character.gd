@@ -139,6 +139,7 @@ var waiting: bool:
 var _job: FigureBuilder.Job = null
 var _somebody_else := false                          # _job is another person than the one shown
 var _seat: Node3D = null                             # the spot it was sat on, and where that put it
+var _seat_says: Dictionary = {}                      # and what the object's .json says of it
 var _seat_at := Transform3D.IDENTITY
 var _held_later := false                             # `held` is to be sent
 var _telling: Array[StringName] = []                 # signals being sent (_tell)
@@ -423,18 +424,23 @@ func let_go(crossfade: float = 0.25) -> void:
 
 
 ## Sit on a seat of an object (a spot's node in its .glb): put under it, facing its way, in the Sitting pose, with
-## its seat (ObjectShape.seat_point) on the spot. The game takes it off by putting it somewhere else.
-func sit_on(spot: Node3D) -> void:
+## its seat (ObjectShape.seat_point) on the spot. The game takes it off by putting it somewhere else. facts: what the
+## object's .json says of the spot, for a seat with a floor under it, as a vehicle's (ObjectShape.sitting; Cockpit says it).
+func sit_on(spot: Node3D, facts: Dictionary = {}) -> void:
 	_put_under(spot)
 	set_pose(Poses.SITTING)
 	_seat = spot
+	_seat_says = facts
 	_be_seated()
 
 
 ## Its seat on the spot. Again for each figure it is built as while it sits there (_show): another body sits otherwise.
 func _be_seated() -> void:
-	transform = Transform3D(Basis.IDENTITY, -ObjectShape.seat_point(rig.body_figure() if rig != null else null))
+	var f := rig.body_figure() if rig != null else null
+	transform = Transform3D(Basis.IDENTITY, -ObjectShape.seat_point(f))
 	_seat_at = transform
+	if f != null and animation.is_empty() and (_seat_says.has("floor") or _seat_says.has("lean")):
+		rig.apply_pose_values(ObjectShape.sitting(f, float(_seat_says.get("floor", 0.0)) / FigureAxes.UNIT, float(_seat_says.get("lean", 0.0))))
 
 
 ## Stand at a spot of an object: put under it, facing its way, its feet on it, at rest.

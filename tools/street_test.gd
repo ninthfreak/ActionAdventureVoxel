@@ -86,15 +86,26 @@ func _check_standing(across: int) -> void:
 			taken[cell] = true
 	_expect(_world.objects.size() > 100 and bad.is_empty(), "%d m across: %d objects, each with its own room %s" % [across, _world.objects.size(), bad])
 
+## Godot's path by the middles of the ways it goes through: the shortest one grazes corners, and the player snags.
+func _path(map: RID, from: Vector3, to: Vector3) -> PackedVector3Array:
+	var asked := NavigationPathQueryParameters3D.new()
+	asked.map = map
+	asked.start_position = from
+	asked.target_position = to
+	asked.path_postprocessing = NavigationPathQueryParameters3D.PATH_POSTPROCESSING_EDGECENTERED
+	var found := NavigationPathQueryResult3D.new()
+	NavigationServer3D.query_path(asked, found)
+	return found.path
+
 ## The player goes along Godot's own path there, steered as with a stick.
 func _check_way(place: String, to: Vector3) -> void:
 	_player.start_at_middle()
 	for i in 5:
 		await physics_frame
 	var map := _player.get_world_3d().navigation_map
-	var path := NavigationServer3D.map_get_path(map, Vector3.ZERO, to, true)
+	var path := _path(map, Vector3.ZERO, to)
 	if place == "the bridge":
-		path = NavigationServer3D.map_get_path(map, Vector3.ZERO, FOOT, true) + NavigationServer3D.map_get_path(map, FOOT, to, true)
+		path = _path(map, Vector3.ZERO, FOOT) + _path(map, FOOT, to)
 	if path.is_empty() or path[-1].distance_to(to) > 0.7:
 		_expect(false, "a way to %s (it ends at %s)" % [place, path[-1] if path else "nothing"])
 		return

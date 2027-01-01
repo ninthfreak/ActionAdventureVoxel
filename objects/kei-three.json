@@ -1,10 +1,10 @@
 {
 	"generator": "VoxelCharacterMaker objects",
-	"id": "inline_six",
-	"name": "Inline six",
+	"id": "kei_three",
+	"name": "Kei three",
 	"size": {
 		"across": 1,
-		"deep": 2,
+		"deep": 1,
 		"tall": 1
 	},
 	"roles": [
@@ -16,7 +16,7 @@
 		"rubber",
 		"slots",
 		"lead",
-		"spec cap"
+		"standard cap"
 	],
 	"first_palette": "default",
 	"palettes": {
@@ -53,9 +53,9 @@
 				"color": "brown 5",
 				"value": "#fbb954"
 			},
-			"spec cap": {
-				"color": "purple 2",
-				"value": "#6b3e75"
+			"standard cap": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
 			}
 		}
 	},
@@ -65,9 +65,9 @@
 			"on": "",
 			"path": "Crank",
 			"pivot": [
-				-0.01,
-				0.245,
-				-0.013846
+				-0.0065,
+				0.15925,
+				-0.009
 			],
 			"motion": "spin",
 			"axis": [
@@ -81,9 +81,9 @@
 			"on": "",
 			"path": "Fan",
 			"pivot": [
-				-0.01,
-				0.44,
-				-0.013846
+				-0.0065,
+				0.286,
+				-0.009
 			],
 			"motion": "spin",
 			"axis": [
@@ -97,9 +97,9 @@
 			"on": "",
 			"path": "Magneto",
 			"pivot": [
-				0.11,
-				0.34,
-				-0.013846
+				0.0715,
+				0.221,
+				-0.009
 			],
 			"motion": "spin",
 			"axis": [
@@ -130,9 +130,9 @@
 			"on": "",
 			"path": "Exhaust",
 			"place": [
-				-0.14,
-				0.14,
-				0.496154
+				-0.091,
+				0.091,
+				0.1977
 			],
 			"way": [
 				0.0,
@@ -145,9 +145,9 @@
 			"on": "",
 			"path": "Shaft",
 			"place": [
-				-0.01,
-				0.245,
-				0.523154
+				-0.0065,
+				0.15925,
+				0.21525
 			],
 			"way": [
 				0.0,
@@ -159,11 +159,11 @@
 	"meets": 0.0,
 	"turns_at": 30.0,
 	"engine": {
-		"size": "medium",
-		"cylinders": 6,
-		"power_kw": 395.8,
-		"rpm": 6300.0,
-		"idle_rpm": 750.0,
-		"shaft_up": 0.23
+		"size": "small",
+		"cylinders": 3,
+		"power_kw": 61.3,
+		"rpm": 8750.0,
+		"idle_rpm": 1150.0,
+		"shaft_up": 0.1495
 	}
 }

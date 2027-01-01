@@ -1,0 +1,169 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "pony_six",
+	"name": "Pony six",
+	"size": {
+		"across": 1,
+		"deep": 2,
+		"tall": 1
+	},
+	"roles": [
+		"iron",
+		"paint",
+		"steel",
+		"bright",
+		"exhaust",
+		"rubber",
+		"slots",
+		"lead",
+		"spec cap"
+	],
+	"first_palette": "default",
+	"palettes": {
+		"default": {
+			"iron": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"paint": {
+				"color": "brown 3",
+				"value": "#cd683d"
+			},
+			"steel": {
+				"color": "sage 2",
+				"value": "#374e4a"
+			},
+			"bright": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			},
+			"exhaust": {
+				"color": "warm gray 3",
+				"value": "#625565"
+			},
+			"rubber": {
+				"color": "sage 1",
+				"value": "#313638"
+			},
+			"slots": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
+			"lead": {
+				"color": "brown 5",
+				"value": "#fbb954"
+			},
+			"spec cap": {
+				"color": "purple 2",
+				"value": "#6b3e75"
+			}
+		}
+	},
+	"pieces": [
+		{
+			"name": "Crank",
+			"on": "",
+			"path": "Crank",
+			"pivot": [
+				-0.01,
+				0.245,
+				-0.013846
+			],
+			"motion": "spin",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			]
+		},
+		{
+			"name": "Fan",
+			"on": "",
+			"path": "Fan",
+			"pivot": [
+				-0.01,
+				0.44,
+				-0.013846
+			],
+			"motion": "spin",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			]
+		},
+		{
+			"name": "Magneto",
+			"on": "",
+			"path": "Magneto",
+			"pivot": [
+				0.11,
+				0.34,
+				-0.013846
+			],
+			"motion": "spin",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			]
+		}
+	],
+	"spots": [],
+	"clips": [
+		{
+			"name": "Running",
+			"length": 1.2,
+			"loop": true,
+			"runs": false,
+			"pieces": [
+				"Crank",
+				"Fan",
+				"Magneto"
+			],
+			"turns": 2
+		}
+	],
+	"outlets": [
+		{
+			"kind": "exhaust",
+			"on": "",
+			"path": "Exhaust",
+			"place": [
+				-0.14,
+				0.14,
+				0.496154
+			],
+			"way": [
+				0.0,
+				0.0,
+				1.0
+			]
+		},
+		{
+			"kind": "shaft",
+			"on": "",
+			"path": "Shaft",
+			"place": [
+				-0.01,
+				0.245,
+				0.523154
+			],
+			"way": [
+				0.0,
+				0.0,
+				1.0
+			]
+		}
+	],
+	"meets": 0.0,
+	"turns_at": 30.0,
+	"engine": {
+		"size": "medium",
+		"cylinders": 6,
+		"power_kw": 395.8,
+		"rpm": 6300.0,
+		"idle_rpm": 750.0,
+		"shaft_up": 0.23
+	}
+}
