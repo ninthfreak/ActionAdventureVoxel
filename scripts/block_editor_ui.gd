@@ -65,7 +65,7 @@ func _build_ui() -> void:
 	vbox.add_child(help)
 
 	var mark_help := Label.new()
-	mark_help.text = "K: mark this block for Claude (K again removes it)"
+	mark_help.text = "B: belt between two wheels  K: mark this block for Claude (K again removes it)"
 	mark_help.theme_type_variation = "BlockName"
 	mark_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(mark_help)
@@ -95,7 +95,10 @@ func _on_tool_changed(_tool: int) -> void:
 	_update_block_label()
 
 func _update_block_label() -> void:
-	if _editor.tool == 1:  # Tool.DELETE
+	if _editor.belt_said():
+		_block_label.text = _editor.belt_said()
+		_block_label.theme_type_variation = "BlockName"
+	elif _editor.tool == 1:  # Tool.DELETE
 		_block_label.text = "DELETE MODE"
 		_block_label.theme_type_variation = "DeleteName"
 	else:

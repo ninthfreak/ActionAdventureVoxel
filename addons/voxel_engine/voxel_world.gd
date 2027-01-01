@@ -44,7 +44,7 @@ var marks := {}
 
 ## What stands in the world and is not a block (ObjectRegistry): the cell of its lowest corner
 ## (least x, y and z) -> {id: its name, turn: 0 to 3, open: true if it is, palette, engines:
-## {mount: engine, "" for none} where they were changed}. No two share a cell, nor a block and an
+## {mount: engine, "" for none} where they were changed, belt: the cell of the wheel it is joined to (Belts)}. No two share a cell, nor a block and an
 ## object. Saved with the map; changed by edit().
 var objects := {}
 ## The open map's blocks that there is no shape or no material for: "slab-half in brick" -> how many
@@ -339,6 +339,21 @@ func set_engine(at: Vector3i, mount: String, engine: String) -> void:
 func remove_object(step_name: String, at: Vector3i) -> void:
 	edit(step_name, {}, {at: {}})
 
+## Why there can be no belt between the wheels at these two places of `objects`, or "".
+func belt_trouble(a: Vector3i, b: Vector3i) -> String:
+	return Belts.trouble(a, objects[a], b, objects[b], func(cell: Vector3i) -> Vector3i:
+		var block := get_block(cell.x, cell.y, cell.z)
+		return Vector3i(block.x, block.y, get_rot(cell.x, cell.y, cell.z)), func(cell: Vector3i) -> Array:
+		var at: Variant = object_at(cell)
+		return [] if at == null else [at, objects[at]])
+
+## Join two wheels. Whether they can be is asked before (belt_trouble).
+func add_belt(step_name: String, a: Vector3i, b: Vector3i) -> void:
+	edit(step_name, {}, {a: Belts.with(objects[a], b), b: Belts.with(objects[b], a)})
+
+func remove_belt(step_name: String, at: Vector3i) -> void:
+	edit(step_name, {}, {at: Belts.without(objects[at])})
+
 # --- Edits that Undo takes back -----------------------------------------------
 
 ## Change blocks as one step of the history. `cells`: where -> what, a
@@ -354,6 +369,7 @@ func edit(step_name: String, cells: Dictionary, new_objects: Dictionary = {}) ->
 		objects_after.erase(at)
 		if new_objects[at]:
 			objects_after[at] = new_objects[at]
+	Belts.tidy(objects_after)
 	var before := {}
 	var after := {}
 	for at: Vector3i in cells:

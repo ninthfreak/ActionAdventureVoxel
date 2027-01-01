@@ -45,6 +45,8 @@ Switch with the keys, or in the **Mode** menu.
 | Copy the block or object you look at | Hold Tab |
 | Turn the block | R |
 | Choose which way is up | Hold R, then the arrow keys |
+| Put a belt between two belt wheels | Point at one and press B, then click another with an outline |
+| Take a belt off | Point at one of its wheels and press B |
 | Start or stop flying | Double-tap Space (gamepad: A) |
 | Up / down, while flying | Hold Space / C (gamepad: A / B) |
 | Faster, while flying | Hold Shift |

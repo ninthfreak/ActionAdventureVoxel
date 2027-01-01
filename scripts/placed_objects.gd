@@ -24,6 +24,7 @@ const FADE_OVER := 15.0
 var _world: Node
 var _nodes := {}                                     ## cell -> [the object's name, its turn, its node, its palette, its engines]
 var _tables := {}                                    ## [its materials, its lowest cell, its cells] -> a BlockTable: those side by side are one
+var _belts := {}                                     ## [a wheel's cell, its id, its turn, the other's...] -> the belt's node
 var _opens := {}                                     ## cell -> what of it moves: [[its body, its box], ...]
 var _moving := {}                                    ## those whose moving pieces are not in the way just now
 var _lights: Array[Light3D] = []
@@ -46,6 +47,7 @@ func _put_up() -> void:
 			_opens.erase(at)
 			_moving.erase(at)
 	_put_up_tables()
+	_put_up_belts()
 	for at: Vector3i in _world.objects:
 		var id: String = _world.objects[at]["id"]
 		if _nodes.has(at) or ObjectRegistry.is_table(id):
@@ -108,6 +110,26 @@ func _put_up_tables() -> void:
 		table.add_child(_body(ObjectRegistry.TABLE, _shape_of(table)))
 		add_child(table)
 		_tables[one] = table
+
+## Nobody bumps into a belt, and a click goes through it: what it is on is what there is to point at.
+func _put_up_belts() -> void:
+	var now := {}
+	for at: Vector3i in _world.objects:
+		var other: Variant = _world.objects[at].get("belt")
+		if other != null and at < other:                # once for the two
+			var one: Dictionary = _world.objects[at]
+			var its: Dictionary = _world.objects[other]
+			now[[at, one["id"], one["turn"], other, its["id"], its["turn"]]] = [at, one, other, its]
+	for key: Array in _belts.keys():
+		if not now.has(key):
+			_belts[key].queue_free()
+			_belts.erase(key)
+	for key: Array in now:
+		if not _belts.has(key):
+			var belt: MeshInstance3D = Belts.make.callv(now[key])
+			belt.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+			add_child(belt)
+			_belts[key] = belt
 
 func _process(delta: float) -> void:
 	_look_in -= delta
@@ -273,3 +295,5 @@ func apply_cut() -> void:
 			one.set_meta("shown", shown)
 			for found: Array in ObjectRegistry.meshes(one):
 				found[0].visible = shown
+	for belt: MeshInstance3D in _belts.values():
+		belt.visible = not Cutaway.hides(belt.position)

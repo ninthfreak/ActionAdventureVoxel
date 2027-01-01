@@ -135,7 +135,8 @@ func _list_blocks() -> String:
 		if ObjectRegistry.is_table(id):
 			return "%s (1 x 1 x 1; those side by side of one palette are one long table; palette: any material for all of it, or three: top/frame/legs, as fiberglass/steel/steel; %s if not named)" % [
 				id, ObjectRegistry.usual_palette(id)]
-		return "%s (%d x %d x %d: x, y, z, facing south%s%s)" % [id, size.x, size.y, size.z,
+		return "%s (%d x %d x %d: x, y, z, facing south%s%s%s)" % [id, size.x, size.y, size.z,
+			"; a belt wheel, its axle along x" if Belts.is_wheel(id) else "",
 			"; on: %s" % " or ".join(places) if places else "",
 			"; palette: %s, or %s if not named" % [", ".join(palettes), ObjectRegistry.usual_palette(id)] if palettes.size() > 1 else ""])
 	return "Shapes: %s\nObjects, for the step object: %s\nMaterials: %s (water, and what else can be walked through: %s)" % [", ".join(MapEdit._shapes()),
@@ -186,7 +187,8 @@ func _read_blocks(args: Dictionary) -> Dictionary:
 			legend.append("object %s, in %s to %s (shown as air), faces %s" % [ObjectRegistry.chosen_as(object["id"]) +
 				(" on the %s" % ObjectRegistry.is_on(object["id"]) if ObjectRegistry.is_on(object["id"]) else ""), _text(its[0]), _text(its[-1]),
 				ObjectRegistry.FACES[object["turn"]] + (", open" if object.get("open") else "") +
-				(", palette %s" % object["palette"] if object.has("palette") else "")])
+				(", palette %s" % object["palette"] if object.has("palette") else "") +
+				(", belt to the one at %s" % _text(object["belt"]) if object.has("belt") else "")])
 	return _good("Each row is a z (the number before it), north at the top; its letters are x %d to %d.\n%s\n\n%s" % [
 		box.position.x, last.x, "\n".join(legend), "\n".join(layers)])
 
@@ -295,6 +297,8 @@ func _edit_map(args: Dictionary) -> Dictionary:
 	var done := edit.run(args["steps"])
 	var cells := edit.cells
 	var objects := edit.objects
+	var joined := edit.joined
+	var belts := edit.belts
 	var error := edit.error
 	edit.free()
 	if not done:
@@ -310,14 +314,16 @@ func _edit_map(args: Dictionary) -> Dictionary:
 			high = high.max(at)
 	var before: Dictionary = _world.objects
 	var step_name: String = str(args.get("name", "")).left(40)
-	_world.edit(MINE + (step_name if step_name else "Edit"), cells, objects)
+	_world.edit(MINE + (step_name if step_name else "Edit"), cells, objects.merged(joined))
 	var gone := before.keys().filter(func(at: Vector3i) -> bool: return not _world.objects.has(at)).size()
-	if changed == 0 and objects.is_empty() and gone == 0:
+	if changed == 0 and objects.is_empty() and belts == 0 and gone == 0:
 		return _good("Nothing to change: the map was like that already.")
 	var freed := _free_player()
 	var what := "Changed %d blocks, between %s and %s." % [changed, _text(low), _text(high)] if changed else "Changed no blocks."
 	if objects:
 		what += " Put %d objects." % objects.size()
+	if belts:
+		what += " Put on or took off %d belts." % belts
 	if gone:
 		what += " %d objects that stood there are gone." % gone
 	return _good("%s It is one step for undo_edit, and for Ctrl+Z in the game. Not saved: that is up to the person (Ctrl+S).%s" % [

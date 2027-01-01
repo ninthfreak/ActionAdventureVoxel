@@ -22,7 +22,7 @@ Claude Desktop  --stdin/stdout, MCP-->  tools/map_mcp.py  --port 47810-->  the r
 ## What Claude can do
 
 - **Look:** `map_info`, `list_blocks`, `picture`, `read_heights`, `read_blocks`
-- **Change:** `edit_map`, `undo_edit`
+- **Change:** `edit_map`, `undo_edit`. A step `belt` joins two belt wheels (`docs/belts.md`)
 - **Point:** `list_marks`, `put_mark`, `remove_mark`, `show_place`
 - **Move the player:** `move_player` stands the character in a cell, facing something. Refused in a wall or in midair.
 

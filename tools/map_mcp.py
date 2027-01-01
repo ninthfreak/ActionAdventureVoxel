@@ -105,6 +105,11 @@ way a ramp or stairs-4 goes up ("rot", 0 to 23, for any other turning; read_bloc
     faces away from it, and at is the air cell in front of the wall: head height is 1 above the
     floor's air. "palette": one of its colors, as list_blocks says them. A "table" is one block of table: put several side by side, of one palette, and they are one long table. A torch lights some 5 meters, a kerosene lamp 3. Whatever is put in an object's cells later, air too, takes it away: to remove
     one, "cells" with "material": "air" on one of them.
+{"do": "belt", "between": [[x,y,z], [x,y,z]]}  a rubber belt between two belt wheels (list_blocks says which
+    objects have one), only for looks. Their axles point the same way and they are in line, so a wheel
+    that faces south or north joins one farther north, south, up or down, at any slant; at most 8
+    blocks from middle to middle, nothing between, and one belt to a wheel. {"do": "belt", "remove":
+    [x,y,z]} takes off the belt of the wheel there.
 {"do": "trees", "at": [[x,z], ...], "kind": "oak"}  oak or birch, on the ground there.
 """
 

@@ -16,6 +16,8 @@ const SIDES: Array[String] = ["east", "north", "west", "south"]   # the turns 0 
 
 var cells := {}                                       ## where -> Vector3i(shape, material, rot)
 var objects := {}                                     ## the new ones: as VoxelWorld.objects
+var joined := {}                                      ## those there already that get a belt, or lose it: the same
+var belts := 0                                        ## how many belts were put on or taken off
 var error := ""                                       ## what was wrong, if something was
 var _world: Node
 var _turn := 0                                        # what is put is turned so, about (0, 0),
@@ -44,6 +46,9 @@ func run(steps: Array) -> bool:
 	for at: Vector3i in objects.keys():
 		if not _is_whole(at):                            # a later step built over it
 			objects.erase(at)
+	for at: Vector3i in joined.keys():
+		if not _stays(at):
+			joined.erase(at)
 	for at: Vector3i in cells:
 		if cells[at] == TAKEN:
 			cells[at] = Vector3i.ZERO
@@ -67,7 +72,8 @@ func _step(step: Dictionary) -> void:
 		"cave": _do_cave(step)
 		"trees": _do_trees(step)
 		"object": _do_object(step)
-		_: error = "is no kind of step: use box, cells, wall, cylinder, replace, copy, ground, hill, house, trees, tunnel, cave or object"
+		"belt": _do_belt(step)
+		_: error = "is no kind of step: use box, cells, wall, cylinder, replace, copy, ground, hill, house, trees, tunnel, cave, object or belt"
 
 # --- What the generator asks of a world ---------------------------------------
 
@@ -202,11 +208,12 @@ func _do_copy(step: Dictionary) -> void:
 		for at: Vector3i in list:
 			if ObjectRegistry.cells_of(at, list[at]).all(func(cell: Vector3i) -> bool:
 					return box.has(cell) and (cells.get(cell) == TAKEN if list == objects else not cells.has(cell))):
-				also[at] = list[at]
+				also[at] = joined.get(at, list[at])
 	_place_at(box.size, to, turns)
 	for at: Vector3i in taken:
 		var put: Vector3i = taken[at]
 		set_block_no_rebuild(at.x, at.y, at.z, Vector2i(put.x, put.y), put.z)
+	var now_at := {}
 	for at: Vector3i in also:
 		var object := {"id": also[at]["id"], "turn": (also[at]["turn"] + turns) % 4}
 		if also[at].has("palette"):
@@ -214,7 +221,12 @@ func _do_copy(step: Dictionary) -> void:
 		if also[at].has("engines"):
 			object["engines"] = also[at]["engines"]
 		var far := at + ObjectRegistry.size_of(also[at]["id"], also[at]["turn"]) - Vector3i.ONE
-		_stand(_placed(at - box.position).min(_placed(far - box.position)), object)
+		now_at[at] = _placed(at - box.position).min(_placed(far - box.position))
+		_stand(now_at[at], object)
+	for at: Vector3i in now_at:                         # a belt is copied with both its wheels
+		var other: Variant = also[at].get("belt")
+		if not error and now_at.has(other):
+			objects[now_at[at]] = Belts.with(objects[now_at[at]], now_at[other])
 	_place_at(Vector3i.ONE, Vector3i.ZERO, 0)
 
 ## From here on, what is put at (0, 0, 0) and up is turned, with its lowest corner at `to`.
@@ -357,13 +369,67 @@ func _do_object(step: Dictionary) -> void:
 		object["palette"] = palette
 	_stand(at - Vector3i((size.x - 1) / 2, 0, (size.z - 1) / 2), object)
 
+## A belt between two wheels, or none any more on one.
+func _do_belt(step: Dictionary) -> void:
+	var ends: Array = [step.get("remove")] if step.has("remove") else _list_of(step, "between")
+	if not error and not step.has("remove") and ends.size() != 2:
+		error = "needs between as two wheels' cells, or remove as one"
+	var wheels: Array[Vector3i] = []
+	for one: Variant in ends:
+		var cell := _spot(one, "remove" if step.has("remove") else "between")
+		if error:
+			return
+		var found := _object_in(cell)
+		if found.is_empty() or not Belts.is_wheel(found[1]["id"]):
+			error = "needs a belt wheel in %s (%s)" % [cell, ", ".join(Belts.WHEELS.keys())]
+			return
+		wheels.append(found[0])
+	if error:
+		return
+	if step.has("remove"):
+		var other: Variant = _object_in(wheels[0])[1].get("belt")
+		if other == null:
+			error = "has no belt to remove there"
+			return
+		for at: Vector3i in [wheels[0], other]:
+			if _object_in(at):
+				_set_object(at, Belts.without(_object_in(at)[1]))
+	else:
+		var one: Dictionary = _object_in(wheels[0])[1]
+		var other: Dictionary = _object_in(wheels[1])[1]
+		var why := Belts.trouble(wheels[0], one, wheels[1], other, _at, _object_in)
+		if why:
+			error = "cannot join %s and %s: %s" % [wheels[0], wheels[1], why]
+			return
+		_set_object(wheels[0], Belts.with(one, wheels[1]))
+		_set_object(wheels[1], Belts.with(other, wheels[0]))
+	belts += 1
+
+## [where the object in this cell is, the object] as the steps so far leave it, or [].
+func _object_in(cell: Vector3i) -> Array:
+	if cells.get(cell) == TAKEN:
+		for at: Vector3i in objects:
+			if _is_whole(at) and cell in ObjectRegistry.cells_of(at, objects[at]):
+				return [at, objects[at]]
+		return []
+	var there: Variant = _world.object_at(cell)
+	return [there, joined.get(there, _world.objects[there])] if there != null and _stays(there) else []
+
+func _set_object(at: Vector3i, object: Dictionary) -> void:
+	if objects.has(at):
+		objects[at] = object
+	else:
+		joined[at] = object
+
+## Whether no step so far put anything where this object of the world is.
+func _stays(at: Vector3i) -> bool:
+	return ObjectRegistry.cells_of(at, _world.objects[at]).all(func(each: Vector3i) -> bool: return not cells.has(each))
+
 func _stand(at: Vector3i, object: Dictionary) -> void:
 	var its := ObjectRegistry.cells_of(at, object)
 	for cell in its:
 		var there: Variant = _world.object_at(cell)
-		var stays: bool = there != null and ObjectRegistry.cells_of(there, _world.objects[there]).all(
-			func(each: Vector3i) -> bool: return not cells.has(each))
-		if stays or cells.get(cell) == TAKEN or _at(cell).x != ShapeRegistry.AIR or cell.y < LOWEST:
+		if there != null and _stays(there) or cells.get(cell) == TAKEN or _at(cell).x != ShapeRegistry.AIR or cell.y < LOWEST:
 			error = "has no room for the %s, which is %d x %d x %d (x, y, z) there: %s is taken" % [object["id"],
 				ObjectRegistry.size_of(object["id"], object["turn"]).x, ObjectRegistry.size_of(object["id"], object["turn"]).y,
 				ObjectRegistry.size_of(object["id"], object["turn"]).z, cell]
