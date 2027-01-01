@@ -4,8 +4,9 @@ One file for a game, used by both this project and VoxelCharacterMaker's editor.
 to have a packaged saved file, that will include the definitions for maps, objects, archetypes, etc that's saved
 locally, apart from what's stored in the repositories, and *shared* between both related projects."
 
-**Nothing of it is built** but step 4 below. This is the game's half, for the editor's side to answer (the questions are at the
-end). All of it is proposed, by Claude, but for what is quoted from the owner and what is under "Decided".
+**Built so far:** steps 2 and 4 below. This is the game's half; the editor's is `docs/SHARED_FILE.md` in VoxelCharacterMaker, which
+agrees to it, with changes that are taken in here (2026-12-31). All of it is proposed, by Claude, but for what is quoted from
+the owner and what is under "Decided".
 
 ## Decided (owner)
 
@@ -51,10 +52,30 @@ Each may read all of it. The format of `world/` is described here, that of the r
 5. **A save cut short leaves the last one whole.** Write beside it, then swap. Each program uses its own name for
    the file beside it. If the file changed between reading and swapping, begin the save again.
 6. **Names are ids.** A map points at things by id, never by the name shown. An id is not changed once used.
+   Ids are spelled as in `game.json`: see "How ids are spelled".
 7. **What is missing is kept and shown**, never dropped. See "When something is missing".
+
+8. **Copy every entry that is not under `world/`**, and not a list of known folders: the editor will add more.
+9. **No empty file under `world/`.** Godot's `ZIPReader` gives nothing for a damaged entry, so an empty one looks damaged. So too
+   the other way: when an entry of the editor's reads as empty, the game does not save.
+10. **The editor makes the file.** One with only `world/` in it has no `game.json`, and the editor cannot open it.
+11. **The game does not save through its copy of `GameFile.save_to`**: that writes the editor's part as the copy understands it.
 
 Rules 1 and 2 are for two programs with the same file open. They do not help with two copies of the *same* program:
 there the last save wins, as now.
+
+## How ids are spelled
+
+| Kind | Spelling | Example |
+|---|---|---|
+| Blocks, objects, held items, archetypes, policies, characters | `_` | `slab_half` |
+| Materials | `-` | `black-plastic-panel` |
+
+The exports' file names have `-` throughout, and so do today's maps. As a map is taken into the shared file, `-` becomes `_` in
+the names of its blocks and objects, and not in those of materials. A placed item is two things:
+`kerosene-lamp-hang` is the held item `kerosene_lamp`, placed the way `hang`.
+
+Until step 6 the game still finds things by the exports' names, so it turns them back as it opens a map.
 
 ## What the game needs to save
 
@@ -96,7 +117,8 @@ The owner asked for the collection, the portals and a way to group districts; ho
 homes, in Coco.
 
 - A group is a name and facts, with no map of its own. Coco is one.
-- Facts pass down the tree, and the nearest wins: an embassy's map in Coco can have its own city's color.
+- Facts pass down the tree, and the nearest wins: an embassy's map in Coco can have its own city's color. When a nearer fact
+  settles a farther one of another kind (a city is in a region), the farther one is dropped, or the two could contradict.
 - The grouping is never read from an id or a name. So a map can be renamed or moved to another group, and
   nothing that points to it breaks.
 - Groups and maps share one set of ids. A map cannot be part of itself, by any way round.
@@ -138,11 +160,13 @@ designed (`docs/world-scale.md`).
 			"part_of": "coco",
 			"at": [0, 0, 0],
 			"uses": {
-				"shapes": ["cube", "stairs-4"],
+				"blocks": ["cube", "stairs_4"],
 				"materials": ["bitumen", "concrete"],
-				"objects": ["door", "kerosene-lamp-hang"],
+				"objects": ["door"],
+				"placed": [["kerosene_lamp", "hang"]],
 				"archetypes": ["office_worker"],
-				"characters": []
+				"characters": [],
+				"facts": {"city": ["coco"]}
 			}
 		}
 	}
@@ -172,9 +196,9 @@ Proposed: the editor warns before it deletes what a map uses, and may still dele
 
 | Trap | Where | What to do |
 |---|---|---|
-| The editor's save writes only the parts it knows, so **`world/` would be lost** | `GameFile.save_to` | The editor's step, before any map goes in |
-| The game reads game files up to version 58; the editor writes 61 | `GameFile.VERSION` | Copy the character system in again. Until then the game can save maps, but not read the rest |
-| Ids are spelled two ways: `slab_half` in the editor, `slab-half` in its exports and so in maps | `BlockGlb.file_name` | Choose one for the file. Two ids that differ only in this would be one file |
+| The editor's save wrote only the parts it knew, so **`world/` would have been lost** | `GameFile.save_to` | **Done**, in the editor |
+| The game reads game files up to version 58; the editor writes 63 | `GameFile.VERSION` | Copy the character system in again. Until then the game can save maps, but not read the rest |
+| Ids are spelled two ways: `slab_half` in the editor, `slab-half` in its exports and so in maps | `BlockGlb.file_name` | As the editor has them: see "How ids are spelled" |
 | The map `world` is **made anew and saved over** at the start of the game when the generator has changed | `VoxelWorld._ready` | The game opens the last map, and never writes over one by itself |
 | Opening a door or changing an engine in play changes the map, and is saved with it | `VoxelWorld.objects` | Once there is player progress, it belongs there |
 
@@ -193,33 +217,39 @@ program puts one in a `backups` folder beside it before its first save of the da
 
 | Step | What | Who | Difficulty | Confidence |
 |---|---|---|---|---|
-| 1 | Agree on this page | Both | Low | High |
-| 2 | Leave `world/` as it is when saving (rules 1 to 5) | Editor | Low to medium | High |
+| 1 | **Done.** Agree on this page | Both | Low | High |
+| 2 | **Built.** Leave `world/` as it is when saving (rules 1 to 5) | Editor | Low to medium | High |
 | 3 | Open and save maps in the shared file; take old `.vxel` maps in | Game | Medium | High |
 | 4 | **Built.** Blocks that are missing are kept | Game | Medium | Medium |
 | 4b | Groups, entrances and links, and going from one map to another in play | Game, after step 3 | Medium | High |
 | 5 | People and facts on each map | Game, when archetypes are settled | Medium | Medium |
 | 6 | Blocks, materials and objects read from the file as the game runs, with no export | Game, perhaps with code of the editor's | Medium to high | Low to medium |
 
-**Step 2 comes before step 3**, or the editor's next save takes the maps out again.
+**Step 2 came before step 3**, or the editor's next save would have taken the maps out again. It was tried from this side too, with
+Coco's homes in a file written by another program, saved again after the editor had opened it: the newest maps came through byte for byte.
 
 Until step 6 the exported folders (`shapes/`, `materials/`, `objects/`, `placed/`) stay as they are, and a new block
 still has to be exported to be seen in the game.
 
+**Before step 6, the vehicles and engines must be in the file.** A new game in the editor has none of them, only the exports here do.
+File > Bring in items takes them from `examples/Vehicles.chargame` and `examples/Engines.chargame` of VoxelCharacterMaker.
+
 Checks for steps 2 and 3, in each repo: save with the other's part there, and compare it byte for byte; save when the
 other has saved since the file was opened; save with a part from a later version.
 
-Not measured: how long a save takes when some 9 MB of pictures are copied through.
+A save by the editor takes 0.2 s with 60 maps (9 MB), by its own measure. The game's is not built.
 
-## Questions for the editor's side
+## The editor's answers
 
-1. Can `GameFile.save_to` keep `world/` by rule 2, read from disk as it saves?
-2. Is anything else of the editor's to be in the file that is not there today?
-3. Which spelling of ids is right, and does an id ever change after it is made?
-4. "Casts" in `game.json` are the new archetypes. Is that the name to build on, or will it change?
-5. Can the game ask which facts and values there are, to offer them when a map is set up?
-6. What would step 6 need: can the exporters' code build a mesh in memory, without writing a `.glb`?
+In full in VoxelCharacterMaker's `docs/SHARED_FILE.md`. What matters here, beside the rules above:
+
+- "Casts" are gone: since version 62 they are `archetypes`, with `policies` and `facts` beside them. Those names stay.
+- The facts there are: `GameFile.facts`, read from the file each time, as the owner adds to them.
+  `PersonRoll.values_of` lists a kind's values, `PersonRoll.wrong_facts` says what is wrong with a set.
+- Most of step 6 works in memory now. What is left: what `runtime/` loads by file must take it from memory too.
+- There is a moment, about 20 ms, in which a save by the game could still be lost to one by the editor. Left as it is.
 
 ## For the owner to decide
 
 1. Whether the game and the editor become one program in time. This works either way: the parts stay apart.
+2. Backups, as proposed in "Where the file is": neither side has built them, as they delete old copies.
