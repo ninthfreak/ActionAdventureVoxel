@@ -1,0 +1,332 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "radial_3",
+	"name": "Field radial",
+	"size": {
+		"across": 1,
+		"deep": 1,
+		"tall": 2
+	},
+	"roles": [
+		"plastic",
+		"iron",
+		"steel",
+		"slots",
+		"spec cap"
+	],
+	"first_palette": "default",
+	"palettes": {
+		"default": {
+			"plastic": {
+				"color": "sage 1",
+				"value": "#313638"
+			},
+			"iron": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"steel": {
+				"color": "sage 2",
+				"value": "#374e4a"
+			},
+			"slots": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
+			"spec cap": {
+				"color": "purple 2",
+				"value": "#6b3e75"
+			}
+		}
+	},
+	"pieces": [
+		{
+			"name": "Turn",
+			"on": "",
+			"path": "Turn",
+			"pivot": [
+				0.0,
+				0.0,
+				0.0
+			],
+			"motion": "hinge",
+			"axis": [
+				0.0,
+				1.0,
+				0.0
+			],
+			"low": -60.0,
+			"high": 60.0,
+			"units": "degrees"
+		},
+		{
+			"name": "Height",
+			"on": "Turn",
+			"path": "Turn/Height",
+			"pivot": [
+				0.0,
+				0.0,
+				0.0
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				1.0,
+				0.0
+			],
+			"low": -0.258333,
+			"high": 0.0,
+			"units": "meters"
+		},
+		{
+			"name": "Tilt",
+			"on": "Height",
+			"path": "Turn/Height/Tilt",
+			"pivot": [
+				0.0,
+				1.0965,
+				0.0
+			],
+			"motion": "hinge",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			],
+			"low": -40.0,
+			"high": 10.0,
+			"units": "degrees"
+		},
+		{
+			"name": "Crank",
+			"on": "Tilt",
+			"path": "Turn/Height/Tilt/Crank",
+			"pivot": [
+				0.0,
+				1.0965,
+				-0.329792
+			],
+			"motion": "spin",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			]
+		},
+		{
+			"name": "Barrel 1",
+			"on": "Tilt",
+			"path": "Turn/Height/Tilt/Barrel 1",
+			"pivot": [
+				0.0,
+				0.856208,
+				-0.450625
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"low": 0.0,
+			"high": 0.027708,
+			"units": "meters"
+		},
+		{
+			"name": "Barrel 2",
+			"on": "Tilt",
+			"path": "Turn/Height/Tilt/Barrel 2",
+			"pivot": [
+				-0.208125,
+				1.216667,
+				-0.375
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"low": 0.0,
+			"high": 0.027708,
+			"units": "meters"
+		},
+		{
+			"name": "Barrel 3",
+			"on": "Tilt",
+			"path": "Turn/Height/Tilt/Barrel 3",
+			"pivot": [
+				0.208125,
+				1.216667,
+				-0.375
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"low": 0.0,
+			"high": 0.027708,
+			"units": "meters"
+		}
+	],
+	"spots": [
+		{
+			"name": "Gunner",
+			"kind": "stand",
+			"on": "Turn",
+			"path": "Turn/Gunner",
+			"place": [
+				0.0,
+				0.0,
+				0.691667
+			],
+			"facing": 0.0,
+			"hands": {
+				"on": "Tilt",
+				"R": {
+					"place": [
+						0.104167,
+						1.0715,
+						0.333333
+					],
+					"thumb": [
+						0.0,
+						1.0,
+						0.0
+					]
+				},
+				"L": {
+					"place": [
+						-0.104167,
+						1.0715,
+						0.333333
+					],
+					"thumb": [
+						0.0,
+						1.0,
+						0.0
+					]
+				}
+			}
+		}
+	],
+	"clips": [
+		{
+			"name": "Fire",
+			"length": 0.6,
+			"loop": true,
+			"runs": false,
+			"pieces": [
+				"Crank",
+				"Barrel 1",
+				"Barrel 2",
+				"Barrel 3"
+			]
+		},
+		{
+			"name": "Idle",
+			"length": 0.9,
+			"loop": true,
+			"runs": false,
+			"pieces": [
+				"Crank"
+			]
+		}
+	],
+	"outlets": [
+		{
+			"kind": "muzzle",
+			"on": "Barrel 1",
+			"path": "Turn/Height/Tilt/Barrel 1/Muzzle",
+			"place": [
+				0.0,
+				0.858458,
+				-1.175
+			],
+			"way": [
+				0.0,
+				0.002381,
+				-0.999997
+			]
+		},
+		{
+			"kind": "muzzle",
+			"on": "Barrel 2",
+			"path": "Turn/Height/Tilt/Barrel 2/Muzzle 2",
+			"place": [
+				-0.206167,
+				1.215542,
+				-1.175
+			],
+			"way": [
+				0.002062,
+				-0.00119,
+				-0.999997
+			]
+		},
+		{
+			"kind": "muzzle",
+			"on": "Barrel 3",
+			"path": "Turn/Height/Tilt/Barrel 3/Muzzle 3",
+			"place": [
+				0.206167,
+				1.215542,
+				-1.175
+			],
+			"way": [
+				-0.002062,
+				-0.00119,
+				-0.999997
+			]
+		},
+		{
+			"kind": "exhaust",
+			"on": "Tilt",
+			"path": "Turn/Height/Tilt/Exhaust",
+			"place": [
+				0.0,
+				0.870917,
+				-0.141667
+			],
+			"way": [
+				0.0,
+				0.0,
+				1.0
+			]
+		},
+		{
+			"kind": "exhaust",
+			"on": "Tilt",
+			"path": "Turn/Height/Tilt/Exhaust 2",
+			"place": [
+				-0.195375,
+				1.209292,
+				-0.141667
+			],
+			"way": [
+				0.0,
+				0.0,
+				1.0
+			]
+		},
+		{
+			"kind": "exhaust",
+			"on": "Tilt",
+			"path": "Turn/Height/Tilt/Exhaust 3",
+			"place": [
+				0.195375,
+				1.209292,
+				-0.141667
+			],
+			"way": [
+				0.0,
+				0.0,
+				1.0
+			]
+		}
+	],
+	"meets": 100.0,
+	"turns_at": 45.0
+}

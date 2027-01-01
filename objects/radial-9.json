@@ -1,0 +1,512 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "radial_9",
+	"name": "Roof radial",
+	"size": {
+		"across": 2,
+		"deep": 2,
+		"tall": 2
+	},
+	"roles": [
+		"plastic",
+		"iron",
+		"steel",
+		"slots",
+		"spec cap"
+	],
+	"first_palette": "default",
+	"palettes": {
+		"default": {
+			"plastic": {
+				"color": "sage 1",
+				"value": "#313638"
+			},
+			"iron": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"steel": {
+				"color": "sage 2",
+				"value": "#374e4a"
+			},
+			"slots": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
+			"spec cap": {
+				"color": "purple 2",
+				"value": "#6b3e75"
+			}
+		}
+	},
+	"pieces": [
+		{
+			"name": "Turn",
+			"on": "",
+			"path": "Turn",
+			"pivot": [
+				0.0,
+				0.0,
+				0.0
+			],
+			"motion": "hinge",
+			"axis": [
+				0.0,
+				1.0,
+				0.0
+			],
+			"low": -170.0,
+			"high": 170.0,
+			"units": "degrees"
+		},
+		{
+			"name": "Tilt",
+			"on": "Turn",
+			"path": "Turn/Tilt",
+			"pivot": [
+				0.0,
+				1.0,
+				0.0
+			],
+			"motion": "hinge",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			],
+			"low": -45.0,
+			"high": 10.0,
+			"units": "degrees"
+		},
+		{
+			"name": "Crank",
+			"on": "Tilt",
+			"path": "Turn/Tilt/Crank",
+			"pivot": [
+				0.0,
+				1.0,
+				-0.6
+			],
+			"motion": "spin",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			]
+		},
+		{
+			"name": "Barrel 1",
+			"on": "Tilt",
+			"path": "Turn/Tilt/Barrel 1",
+			"pivot": [
+				0.0,
+				0.423125,
+				-0.799167
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"low": 0.0,
+			"high": 0.049583,
+			"units": "meters"
+		},
+		{
+			"name": "Barrel 2",
+			"on": "Tilt",
+			"path": "Turn/Tilt/Barrel 2",
+			"pivot": [
+				-0.370792,
+				0.558083,
+				-0.608333
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"low": 0.0,
+			"high": 0.049583,
+			"units": "meters"
+		},
+		{
+			"name": "Barrel 3",
+			"on": "Tilt",
+			"path": "Turn/Tilt/Barrel 3",
+			"pivot": [
+				-0.568125,
+				0.899833,
+				-0.608333
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"low": 0.0,
+			"high": 0.049583,
+			"units": "meters"
+		},
+		{
+			"name": "Barrel 4",
+			"on": "Tilt",
+			"path": "Turn/Tilt/Barrel 4",
+			"pivot": [
+				-0.499583,
+				1.288458,
+				-0.608333
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"low": 0.0,
+			"high": 0.049583,
+			"units": "meters"
+		},
+		{
+			"name": "Barrel 5",
+			"on": "Tilt",
+			"path": "Turn/Tilt/Barrel 5",
+			"pivot": [
+				-0.197292,
+				1.542083,
+				-0.608333
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"low": 0.0,
+			"high": 0.049583,
+			"units": "meters"
+		},
+		{
+			"name": "Barrel 6",
+			"on": "Tilt",
+			"path": "Turn/Tilt/Barrel 6",
+			"pivot": [
+				0.197292,
+				1.542083,
+				-0.608333
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"low": 0.0,
+			"high": 0.049583,
+			"units": "meters"
+		},
+		{
+			"name": "Barrel 7",
+			"on": "Tilt",
+			"path": "Turn/Tilt/Barrel 7",
+			"pivot": [
+				0.499583,
+				1.288458,
+				-0.608333
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"low": 0.0,
+			"high": 0.049583,
+			"units": "meters"
+		},
+		{
+			"name": "Barrel 8",
+			"on": "Tilt",
+			"path": "Turn/Tilt/Barrel 8",
+			"pivot": [
+				0.568125,
+				0.899833,
+				-0.608333
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"low": 0.0,
+			"high": 0.049583,
+			"units": "meters"
+		},
+		{
+			"name": "Barrel 9",
+			"on": "Tilt",
+			"path": "Turn/Tilt/Barrel 9",
+			"pivot": [
+				0.370792,
+				0.558083,
+				-0.608333
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"low": 0.0,
+			"high": 0.049583,
+			"units": "meters"
+		},
+		{
+			"name": "Gunner seat",
+			"on": "Turn",
+			"path": "Turn/Gunner seat",
+			"pivot": [
+				0.0,
+				0.675417,
+				0.816667
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				1.0,
+				0.0
+			],
+			"low": 0.0,
+			"high": 0.1125,
+			"units": "meters"
+		}
+	],
+	"spots": [
+		{
+			"name": "Gunner",
+			"kind": "seat",
+			"on": "Gunner seat",
+			"path": "Turn/Gunner seat/Gunner",
+			"place": [
+				0.0,
+				0.675417,
+				0.816667
+			],
+			"facing": 0.0,
+			"hands": {
+				"on": "Turn",
+				"R": {
+					"place": [
+						0.125,
+						1.07125,
+						0.533333
+					],
+					"thumb": [
+						0.0,
+						1.0,
+						0.0
+					]
+				},
+				"L": {
+					"place": [
+						-0.125,
+						1.07125,
+						0.533333
+					],
+					"thumb": [
+						0.0,
+						1.0,
+						0.0
+					]
+				}
+			}
+		}
+	],
+	"clips": [
+		{
+			"name": "Fire",
+			"length": 1.8,
+			"loop": true,
+			"runs": false,
+			"pieces": [
+				"Crank",
+				"Barrel 1",
+				"Barrel 2",
+				"Barrel 3",
+				"Barrel 4",
+				"Barrel 5",
+				"Barrel 6",
+				"Barrel 7",
+				"Barrel 8",
+				"Barrel 9"
+			]
+		},
+		{
+			"name": "Idle",
+			"length": 2.7,
+			"loop": true,
+			"runs": false,
+			"pieces": [
+				"Crank"
+			]
+		}
+	],
+	"outlets": [
+		{
+			"kind": "muzzle",
+			"on": "Barrel 1",
+			"path": "Turn/Tilt/Barrel 1/Muzzle",
+			"place": [
+				0.0,
+				0.4325,
+				-2.008333
+			],
+			"way": [
+				0.0,
+				0.005675,
+				-0.999984
+			]
+		},
+		{
+			"kind": "muzzle",
+			"on": "Barrel 2",
+			"path": "Turn/Tilt/Barrel 2/Muzzle 2",
+			"place": [
+				-0.364792,
+				0.56525,
+				-2.008333
+			],
+			"way": [
+				0.003648,
+				0.004347,
+				-0.999984
+			]
+		},
+		{
+			"kind": "muzzle",
+			"on": "Barrel 3",
+			"path": "Turn/Tilt/Barrel 3/Muzzle 3",
+			"place": [
+				-0.558875,
+				0.901458,
+				-2.008333
+			],
+			"way": [
+				0.005589,
+				0.000985,
+				-0.999984
+			]
+		},
+		{
+			"kind": "muzzle",
+			"on": "Barrel 4",
+			"path": "Turn/Tilt/Barrel 4/Muzzle 4",
+			"place": [
+				-0.491458,
+				1.28375,
+				-2.008333
+			],
+			"way": [
+				0.004915,
+				-0.002837,
+				-0.999984
+			]
+		},
+		{
+			"kind": "muzzle",
+			"on": "Barrel 5",
+			"path": "Turn/Tilt/Barrel 5/Muzzle 5",
+			"place": [
+				-0.194083,
+				1.533292,
+				-2.008333
+			],
+			"way": [
+				0.001941,
+				-0.005333,
+				-0.999984
+			]
+		},
+		{
+			"kind": "muzzle",
+			"on": "Barrel 6",
+			"path": "Turn/Tilt/Barrel 6/Muzzle 6",
+			"place": [
+				0.194083,
+				1.533292,
+				-2.008333
+			],
+			"way": [
+				-0.001941,
+				-0.005333,
+				-0.999984
+			]
+		},
+		{
+			"kind": "muzzle",
+			"on": "Barrel 7",
+			"path": "Turn/Tilt/Barrel 7/Muzzle 7",
+			"place": [
+				0.491458,
+				1.28375,
+				-2.008333
+			],
+			"way": [
+				-0.004915,
+				-0.002837,
+				-0.999984
+			]
+		},
+		{
+			"kind": "muzzle",
+			"on": "Barrel 8",
+			"path": "Turn/Tilt/Barrel 8/Muzzle 8",
+			"place": [
+				0.558875,
+				0.901458,
+				-2.008333
+			],
+			"way": [
+				-0.005589,
+				0.000985,
+				-0.999984
+			]
+		},
+		{
+			"kind": "muzzle",
+			"on": "Barrel 9",
+			"path": "Turn/Tilt/Barrel 9/Muzzle 9",
+			"place": [
+				0.364792,
+				0.56525,
+				-2.008333
+			],
+			"way": [
+				-0.003648,
+				0.004347,
+				-0.999984
+			]
+		},
+		{
+			"kind": "exhaust",
+			"on": "Tilt",
+			"path": "Turn/Tilt/Exhaust",
+			"place": [
+				-0.199167,
+				1.547208,
+				-0.227083
+			],
+			"way": [
+				0.0,
+				1.0,
+				0.0
+			]
+		}
+	],
+	"meets": 100.0,
+	"turns_at": 20.0
+}

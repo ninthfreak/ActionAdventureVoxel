@@ -1,0 +1,111 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "air_pod",
+	"name": "Charging pod",
+	"size": {
+		"across": 2,
+		"deep": 1,
+		"tall": 1
+	},
+	"roles": [
+		"plastic",
+		"iron",
+		"steel",
+		"slots",
+		"dial",
+		"turbine"
+	],
+	"first_palette": "default",
+	"palettes": {
+		"default": {
+			"plastic": {
+				"color": "sage 1",
+				"value": "#313638"
+			},
+			"iron": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"steel": {
+				"color": "sage 2",
+				"value": "#374e4a"
+			},
+			"slots": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
+			"dial": {
+				"color": "white",
+				"value": "#ffffff"
+			},
+			"turbine": {
+				"color": "warm gray 5",
+				"value": "#ab947a"
+			}
+		}
+	},
+	"pieces": [
+		{
+			"name": "Shaft",
+			"on": "",
+			"path": "Shaft",
+			"pivot": [
+				0.316667,
+				0.291667,
+				0.0
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		}
+	],
+	"spots": [],
+	"clips": [
+		{
+			"name": "Run",
+			"length": 0.4,
+			"loop": true,
+			"runs": false,
+			"pieces": [
+				"Shaft"
+			]
+		}
+	],
+	"outlets": [
+		{
+			"kind": "exhaust",
+			"on": "",
+			"path": "Exhaust",
+			"place": [
+				0.641667,
+				0.825,
+				0.066667
+			],
+			"way": [
+				0.0,
+				1.0,
+				0.0
+			]
+		},
+		{
+			"kind": "hose",
+			"on": "",
+			"path": "Hose",
+			"place": [
+				-0.708333,
+				0.316667,
+				0.208333
+			],
+			"way": [
+				0.0,
+				0.0,
+				-1.0
+			]
+		}
+	],
+	"meets": 0.0,
+	"turns_at": 30.0
+}
