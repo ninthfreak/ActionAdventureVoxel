@@ -88,15 +88,46 @@ func _check_other_names() -> void:
 	var file := {"version": 3, "shape_palette": ["air", "ramp", "cube", "no-such-shape"],
 		"mat_palette": ["wood", "brick", "no-such-material"],
 		"chunks": {CK: data.shapes}, "mats": {CK: data.mats}, "rots": {CK: data.rots}}
-	print("  (two warnings about blocks left out belong here)")
+	print("  (two warnings about blocks that are missing belong here)")
 	var to := Shelf.new()
 	VoxelSave.put_in(to, file)
 	var got: ChunkData = to.chunks[CK]
 	_expect(got.get_block(0, 0, 0) == Blocks.of("ramp", "wood") and got.get_block(1, 0, 0) == Blocks.of("cube", "brick")
 		and got.get_rot(1, 0, 0) == 5, "blocks keep their names when the ids have changed")
-	_expect(got.get_block(2, 0, 0) == Blocks.AIR and got.get_block(3, 0, 0) == Blocks.AIR,
-		"a shape or a material there is no more is air")
-	to.free()
+	_expect(Blocks.is_missing(got.get_block(2, 0, 0)) and Blocks.is_missing(got.get_block(3, 0, 0))
+		and not Blocks.is_missing(got.get_block(0, 0, 0)) and got.get_block(4, 0, 0) == Blocks.AIR,
+		"a shape or a material there is no more is kept, as a stand-in")
+	_expect(VoxelSave.last_missing == {"no-such-shape in wood": 1, "ramp in no-such-material": 1}, "and it is said which")
+	_expect(Blocks.is_solid(got.get_block(2, 0, 0)) and Blocks.is_solid(got.get_block(3, 0, 0))
+		and ShapeRegistry.get_collision(got.get_block(2, 0, 0).x) is BoxShape3D, "they are solid")
+	_expect(ShapeRegistry.known() == ShapeRegistry.count() - 1 and MaterialRegistry.known() == MaterialRegistry.count() - 1
+		and not "no-such-material" in MapEdit._materials(), "and not offered to build with")
+
+	var path := FOLDER + "/missing.vxel"
+	VoxelSave.save_world(to, path)
+	var saved := VoxelSave.read(path)
+	var names: Array = range(4).map(func(x: int) -> String: return "%s in %s" % [
+		saved["shape_palette"][saved["chunks"][CK][x]], saved["mat_palette"][saved["mats"][CK][x]]])
+	_expect(names == ["ramp in wood", "cube in brick", "no-such-shape in wood", "ramp in no-such-material"]
+		and saved["rots"][CK][2] == 5, "saved again, each has its own name and turn still")
+	var again := Shelf.new()
+	VoxelSave.load_world(again, path)
+	_expect(_same(again.chunks[CK], got) and VoxelSave.last_missing.size() == 2, "and comes back the same")
+
+	# a map without them, saved while there are stand-ins, lists their names but has none of them
+	var whole := Shelf.new()
+	whole.chunks[CK] = ChunkData.new()
+	whole.chunks[CK].set_block(0, 0, 0, Blocks.of("cube", "brick"))
+	VoxelSave.save_world(whole, path)
+	VoxelSave.load_world(whole, path)
+	_expect(VoxelSave.last_missing.is_empty(), "another map is not said to miss them")
+
+	var many := file.duplicate()
+	many["mat_palette"] = range(MaterialRegistry.MOST).map(func(i: int) -> String: return "none-%d" % i)
+	print("  (an error about room belongs here)")
+	_expect(VoxelSave.has_room(file) and not VoxelSave.has_room(many), "one with more missing than there is room for is refused")
+	for shelf: Node in [to, again, whole]:
+		shelf.free()
 
 func _check_v2() -> void:
 	var want := {"grass.cube": ["cube", "grass"], "brick-grey.slab-half": ["slab-half", "brick-gray"],

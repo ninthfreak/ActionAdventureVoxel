@@ -4,7 +4,7 @@ One file for a game, used by both this project and VoxelCharacterMaker's editor.
 to have a packaged saved file, that will include the definitions for maps, objects, archetypes, etc that's saved
 locally, apart from what's stored in the repositories, and *shared* between both related projects."
 
-**Nothing of it is built.** This is the game's half, for the editor's side to answer (the questions are at the
+**Nothing of it is built** but step 4 below. This is the game's half, for the editor's side to answer (the questions are at the
 end). All of it is proposed, by Claude, but for what is quoted from the owner and what is under "Decided".
 
 ## Decided (owner)
@@ -112,14 +112,19 @@ deleted, without having to read a map.
 
 ## When something is missing
 
-Found in the code, 2026-12-31:
+**Built, 2026-12-31:** a block whose shape or material is gone stays in the map under its own name, turn and all
+(`ShapeRegistry.stand_in`, `MaterialRegistry.stand_in`). Before, it turned into air, and the next save made that permanent.
 
-- **A block whose shape or material is gone turns into air** as the map is opened, with only a warning in the output
-  (`VoxelSave.put_in`). **The next save makes that permanent.**
-- An object that is gone stays in the map, and is drawn as a magenta box. That is the better way.
+- It is solid, and drawn in black and magenta checkers; one without its shape is a cube.
+- File > Open says which are missing and how many. So does Claude's `map_info`.
+- Exported again, it is itself again the next time the game starts. Or `replace` can change it, by its old name.
+- It is not among the blocks to build with.
+- A map that misses more than there is room for (127 materials in all) is not opened, so that nothing is lost.
+- A map with missing blocks takes longer to open: 2.4 s for Coco's homes, 0.3 s without.
 
-Proposed: blocks do as objects do. They stay, are drawn in a plain stand-in, and the game says which are missing
-and how many. The editor warns before it deletes what a map uses, and may still delete it.
+An object that is gone stays in the map too, as before, and is drawn as a magenta box.
+
+Proposed: the editor warns before it deletes what a map uses, and may still delete it.
 
 ## Traps found
 
@@ -130,7 +135,6 @@ and how many. The editor warns before it deletes what a map uses, and may still 
 | Ids are spelled two ways: `slab_half` in the editor, `slab-half` in its exports and so in maps | `BlockGlb.file_name` | Choose one for the file. Two ids that differ only in this would be one file |
 | The map `world` is **made anew and saved over** at the start of the game when the generator has changed | `VoxelWorld._ready` | The game opens the last map, and never writes over one by itself |
 | Opening a door or changing an engine in play changes the map, and is saved with it | `VoxelWorld.objects` | Once there is player progress, it belongs there |
-| The edit tool takes the first material by name, "asphalt", for air: its number is 0 | `MapEdit._block_of` | A bug of its own, to fix apart from this |
 
 ## Where the file is
 
@@ -148,7 +152,7 @@ program puts one in a `backups` folder beside it before its first save of the da
 | 1 | Agree on this page | Both | Low | High |
 | 2 | Leave `world/` as it is when saving (rules 1 to 5) | Editor | Low to medium | High |
 | 3 | Open and save maps in the shared file; take old `.vxel` maps in | Game | Medium | High |
-| 4 | Blocks that are missing are kept | Game | Medium | Medium |
+| 4 | **Built.** Blocks that are missing are kept | Game | Medium | Medium |
 | 5 | People, facts and a start on each map | Game, when archetypes are settled | Medium | Medium |
 | 6 | Blocks, materials and objects read from the file as the game runs, with no export | Game, perhaps with code of the editor's | Medium to high | Low to medium |
 
