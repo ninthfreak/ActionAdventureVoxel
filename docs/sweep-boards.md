@@ -48,16 +48,18 @@ writing a message. In short: left to right, a modifier before what it changes, t
 (Plus + House = clinic); Check + thing = in stock, Not + thing = out; numerals are known by everyone.
 `letter_a`, `letter_b`, `circle` and `cross` in `sweep_icons.json` are placeholders and no part of it.
 
-## The engine house (waits for its icons)
+## The engine house
 
 Two rows of four blocks in the west wall, a row for each engine. Owner, 2027-01-01: the icon for engine, its
-numeral, then one or two icons for its state. Three messages, 20 seconds each, and one engine always runs:
+numeral, then one or two icons for its state. Three messages, 20 seconds each, the
+third not of the engines, for variety:
 
-| Engine 1 | Engine 2 |
+| Top row | Bottom row |
 |---|---|
 | Engine, 1, Check (running) | Engine, 2, Clock, 6 (on at six) |
 | Engine, 1, Check | Engine, 2, Wrench, Hourglass (in repair, soon) |
-| Engine, 1, Need, Fuel | Engine, 2, Check |
+| Danger, Gears, Not, Hand (moving parts: hands off) | Must, Ear muffs, Must, Hard hat (wear both) |
 
 The icons' ids, as the editor makes them from the files' names: `engine`, `n1`, `n2`, `n6`, `check`, `clock`,
-`wrench`, `hourglass`, `need`, `jerrycan`.
+`wrench`, `hourglass`, `danger`, `gears`, `not`, `hand`, `must`,
+`earmuffs`, `hardhat`.
