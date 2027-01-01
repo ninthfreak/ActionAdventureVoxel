@@ -37,6 +37,7 @@ func _build_ui() -> void:
 	_panel.anchor_left = 0.5
 	_panel.anchor_right = 0.5
 	_panel.anchor_top = 0.0
+	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH   # stays in the middle, however wide
 	_panel.offset_left = -120.0
 	_panel.offset_right = 120.0
 	_panel.offset_top = 44.0                          # below the menu bar
@@ -58,10 +59,16 @@ func _build_ui() -> void:
 	vbox.add_child(_block_label)
 
 	var help := Label.new()
-	help.text = "Tab: blocks, objects (hold: copy)  R: rotate (hold: orient)  LMB: apply  K: mark  Ctrl+Z: undo  L: camera"
+	help.text = "Tab: blocks, objects (hold: copy)  R: rotate (hold: orient)  LMB: apply  Ctrl+Z: undo  L: camera"
 	help.theme_type_variation = "BuildHelp"
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vbox.add_child(help)
+
+	var mark_help := Label.new()
+	mark_help.text = "K: mark this block for Claude (K again removes it)"
+	mark_help.theme_type_variation = "BlockName"
+	mark_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vbox.add_child(mark_help)
 
 	add_child(_panel)
 
@@ -71,24 +78,21 @@ func _build_ui() -> void:
 	_crosshair.visible = false
 	add_child(_crosshair)
 
-func _update_crosshair() -> void:
-	# reticle for the delete tool in first-person aim, where there's no
-	# ghost block to show what's targeted
-	_crosshair.visible = _editor.active and _editor.tool == 1 and _editor.aim_from_center
+## The crosshair is there while the middle of the view aims: not while the mouse is free
+## (Esc, the block list), nor under the menus that open in the middle.
+func _process(_delta: float) -> void:
+	_crosshair.visible = _editor.aiming()
 
 func _on_editor_toggled(is_active: bool) -> void:
 	_panel.visible = is_active
 	if is_active:
 		_update_block_label()
-	_update_crosshair()
 
 func _on_block_selected(_block: Vector2i) -> void:
 	_update_block_label()
-	_update_crosshair()
 
 func _on_tool_changed(_tool: int) -> void:
 	_update_block_label()
-	_update_crosshair()
 
 func _update_block_label() -> void:
 	if _editor.tool == 1:  # Tool.DELETE
