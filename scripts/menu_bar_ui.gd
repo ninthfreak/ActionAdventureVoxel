@@ -91,8 +91,8 @@ func _build_dialogs() -> void:
 
 	_open_dialog = FileDialog.new()
 	_open_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	_open_dialog.access = FileDialog.ACCESS_USERDATA
-	_open_dialog.current_dir = "user://maps"
+	_open_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_open_dialog.current_dir = _maps_folder()
 	_open_dialog.filters = PackedStringArray(["*.vxel ; Voxel Maps"])
 	_open_dialog.title = "Open Map"
 	_open_dialog.size = Vector2i(680, 460)
@@ -102,14 +102,20 @@ func _build_dialogs() -> void:
 
 	_save_dialog = FileDialog.new()
 	_save_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
-	_save_dialog.access = FileDialog.ACCESS_USERDATA
-	_save_dialog.current_dir = "user://maps"
+	_save_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_save_dialog.current_dir = _maps_folder()
 	_save_dialog.filters = PackedStringArray(["*.vxel ; Voxel Maps"])
 	_save_dialog.title = "Save Map As"
 	_save_dialog.size = Vector2i(680, 460)
 	_save_dialog.file_selected.connect(_on_save_selected)
 	_save_dialog.visibility_changed.connect(func(): _freeze(_save_dialog.visible))
 	add_child(_save_dialog)
+
+## Where Open and Save As begin: the folder of the owner's game, beside this project
+## (docs/shared-game-file.md); where there is none, the game's own.
+static func _maps_folder() -> String:
+	var shared := ProjectSettings.globalize_path("res://").path_join("../Diesel_world").simplify_path()
+	return shared if DirAccess.dir_exists_absolute(shared) else ProjectSettings.globalize_path("user://maps")
 
 func _on_file_item(id: int) -> void:
 	match id:

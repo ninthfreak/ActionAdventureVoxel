@@ -142,6 +142,8 @@ In `Diesel_world/`, beside the two projects. **Not in `user://`**: that is a dif
 program, and for each way of starting Godot. There are three `maps` folders of this game on the owner's computer
 already, two of them in launchers' own data.
 
+The game's File > Open and Save As begin there, and can go anywhere (built, 2026-12-31).
+
 Both programs remember the last file opened. As it is in no repository, git does not keep old copies: each
 program puts one in a `backups` folder beside it before its first save of the day, and keeps the last 10.
 
