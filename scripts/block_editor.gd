@@ -122,6 +122,11 @@ func set_active(v: bool) -> void:
 		_close_copy()
 	editor_toggled.emit(active)
 
+## Whether the middle of the view is what a click or K would act on.
+func aiming() -> bool:
+	return active and aim_from_center and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
+		and not _picker_open and not _copy_open
+
 func set_camera(cam: Camera3D) -> void:
 	_camera = cam
 

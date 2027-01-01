@@ -13,6 +13,8 @@ class_name VoxelSave
 ##   objects        cell -> {id, turn, open if it is, palette and engines if not its usual} (voxel_world.gd); none in a map from before 2026-12-30
 ##   depth          how far down its rock goes; none in a map from before 2026-12-30, which had a thin crust
 ##   strip          true for a driving strip (StripMaker): there is land that is not blocks
+##   ids            "game.json" for a map in the shared game file (GamePackage), whose blocks, objects and engines
+##                  are spelled as the editor has them: "slab_half". Elsewhere as the exported files: "slab-half"
 ##   gen_version, params_hash   which map generator made it (voxel_world.gd)
 ##
 ## A block whose shape or material there is no more is kept, by its name, and drawn as a stand-in
@@ -31,10 +33,10 @@ static var last_meta: Dictionary = {}
 static var last_missing: Dictionary = {}
 
 static func save_world(world: Node, path: String, meta: Dictionary = {}) -> Error:
-	var dir_path := path.get_base_dir()
-	if not DirAccess.dir_exists_absolute(dir_path):
-		DirAccess.make_dir_recursive_absolute(dir_path)
+	return write(path, data_of(world, meta))
 
+## The dictionary to save a world as.
+static func data_of(world: Node, meta: Dictionary = {}) -> Dictionary:
 	var chunks := {}
 	var mats := {}
 	var rots := {}
@@ -55,6 +57,12 @@ static func save_world(world: Node, path: String, meta: Dictionary = {}) -> Erro
 		"rots": rots,
 	}
 	save_data.merge(meta)
+	return save_data
+
+static func write(path: String, save_data: Dictionary) -> Error:
+	var dir_path := path.get_base_dir()
+	if not DirAccess.dir_exists_absolute(dir_path):
+		DirAccess.make_dir_recursive_absolute(dir_path)
 
 	# written beside it and then put in its place, so that a save cut short leaves
 	# the map there was
@@ -62,8 +70,11 @@ static func save_world(world: Node, path: String, meta: Dictionary = {}) -> Erro
 	var f := FileAccess.open_compressed(fresh, FileAccess.WRITE, COMPRESSION)
 	if not f:
 		return FileAccess.get_open_error()
-	f.store_var(save_data)
+	var stored := f.store_var(save_data)
 	f.close()
+	if not stored:
+		DirAccess.remove_absolute(fresh)
+		return ERR_FILE_CANT_WRITE
 	_keep_v2(path)
 	return DirAccess.rename_absolute(fresh, path)
 
@@ -77,8 +88,98 @@ static func _keep_v2(path: String) -> void:
 ## A map file's dictionary as version 3 has it; empty when the file is not a map. Nothing
 ## in the world is touched, so a bad file does no harm.
 static func read(path: String) -> Dictionary:
+	if GamePackage.holds(path):
+		var alone := GamePackage.taken_out(path)
+		var inside := read(alone) if alone else {}
+		if alone:
+			DirAccess.remove_absolute(alone)
+		return inside
 	var out := _read_as_saved(path)
+	if out.get("ids") == EDITORS_IDS:
+		_spell_as_exported(out)
 	return _from_v2(out) if out.has("palette") else out
+
+static func there_is(path: String) -> bool:
+	return GamePackage.has_map(path) if GamePackage.holds(path) else FileAccess.file_exists(path)
+
+# --- The shared game file -----------------------------------------------------
+
+const EDITORS_IDS := "game.json"
+
+## A map's dictionary with the ids as the editor has them. A material's is the same in both. A placed item is
+## two things there: "kerosene-lamp-hang" is "kerosene_lamp", placed the "way" called "hang".
+static func as_in_the_game_file(save_data: Dictionary) -> Dictionary:
+	var out := save_data.duplicate()
+	out["ids"] = EDITORS_IDS
+	out["shape_palette"] = save_data["shape_palette"].map(_as_the_editor)
+	out["objects"] = {}
+	for at: Vector3i in save_data.get("objects", {}):
+		var object: Dictionary = save_data["objects"][at].duplicate()
+		var chosen := ObjectRegistry.chosen_as(object["id"])
+		if chosen != object["id"]:
+			object["way"] = object["id"].trim_prefix(chosen + "-")
+		object["id"] = _as_the_editor(chosen)
+		if object.has("engines"):
+			var engines := {}
+			for mount: String in object["engines"]:
+				engines[mount] = _as_the_editor(object["engines"][mount])
+			object["engines"] = engines
+		out["objects"][at] = object
+	return out
+
+static func _as_the_editor(id: String) -> String:
+	return id.replace("-", "_")
+
+static func _as_exported(id: String) -> String:
+	return id.replace("_", "-")
+
+static func _spell_as_exported(save_data: Dictionary) -> void:
+	save_data.erase("ids")
+	if save_data.get("shape_palette") is Array:
+		save_data["shape_palette"] = save_data["shape_palette"].map(_as_exported)
+	var objects: Variant = save_data.get("objects")
+	for object: Variant in objects.values() if objects is Dictionary else []:
+		if not object is Dictionary or not object.get("id") is String:
+			continue
+		object["id"] = _as_exported(object["id"])
+		if object.get("way") is String:
+			object["id"] += "-" + object["way"]
+			object.erase("way")
+		if object.get("engines") is Dictionary:
+			for mount: Variant in object["engines"]:
+				if object["engines"][mount] is String:
+					object["engines"][mount] = _as_exported(object["engines"][mount])
+
+## What a map has in it, by the editor's ids: for it to say "3 maps use this" before one is deleted.
+static func uses_of(save_data: Dictionary) -> Dictionary:
+	var shapes := {}
+	var materials := {}
+	for ck: Vector3i in save_data["chunks"]:
+		var chunk: PackedByteArray = save_data["chunks"][ck]
+		var mats: PackedByteArray = save_data["mats"][ck]
+		for id in range(1, save_data["shape_palette"].size()):
+			if not shapes.has(id) and chunk.has(id):
+				shapes[id] = _as_the_editor(save_data["shape_palette"][id])
+		for id in save_data["mat_palette"].size():
+			# air has material 0 too
+			if not materials.has(id) and mats.has(id) and (id > 0 or mats.count(0) > chunk.count(ShapeRegistry.AIR)):
+				materials[id] = save_data["mat_palette"][id]
+	var objects := {}
+	var placed := {}
+	for object: Dictionary in save_data.get("objects", {}).values():
+		var chosen := ObjectRegistry.chosen_as(object["id"])
+		if chosen != object["id"]:
+			placed[[_as_the_editor(chosen), object["id"].trim_prefix(chosen + "-")]] = true
+		else:
+			objects[_as_the_editor(chosen)] = true
+		for engine: String in object.get("engines", {}).values():
+			if engine:
+				objects[_as_the_editor(engine)] = true
+	var out := {"blocks": shapes.values(), "materials": materials.values(), "objects": objects.keys(), "placed": placed.keys()}
+	for list: Array in out.values():
+		list.sort()
+	return out
+
 
 ## The dictionary in the version it was saved in, its chunks as bytes by Vector3i.
 static func _read_as_saved(path: String) -> Dictionary:
@@ -113,7 +214,7 @@ static func _is_map(found: Variant) -> bool:
 	return v2 or found["mats"].has_all(found["chunks"].keys())
 
 static func load_world(world: Node, path: String) -> Error:
-	if not FileAccess.file_exists(path):
+	if not there_is(path):
 		return ERR_FILE_NOT_FOUND
 	var save_data := read(path)
 	if save_data.is_empty():
