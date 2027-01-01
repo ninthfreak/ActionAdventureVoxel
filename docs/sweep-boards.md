@@ -40,11 +40,21 @@ places it, joins it, and says what is on it.
 - Signs that change by what happens in the game: `VoxelWorld.set_pictures` is the way in.
 - Making such a list by hand, in the window.
 
+## What goes on a board: the icon language
+
+The world has no letters on its signs. Its icons and their grammar are settled (owner, 2026-12-19) on the
+whiteboard "Oil colony setting overview", under "Literacy and iconography" and "Icon lexicon". Read that before
+writing a message. In short: left to right, a modifier before what it changes, two icons are one word
+(Plus + House = clinic); Check + thing = in stock, Not + thing = out; numerals are known by everyone.
+`letter_a`, `letter_b`, `circle` and `cross` in `sweep_icons.json` are placeholders and no part of it.
+
 ## The engine house (waits for its icons)
 
-Five blocks over the doorway: north engine, south engine, fuel grade, drum, wrench. Mostly both wheels
-turn while the drum goes from full to half to empty, and is full again. Now and then one engine is stopped
-and the wrench shows, then it runs again. Never both: the homes' lamps stay lit. Its icons: `wheel`,
-`wheel_stopped`, `drum_full`, `drum_half`, `drum_empty`, `wrench`. Which fuel grade it burns, and
-what the grades' marks look like, is open.
-- The editor's painted sign (its SPEC.md 7.12), which joins the same way.
+Two rows of four blocks in the west wall. An engine house runs on a schedule, and homes save their chores for
+it (the whiteboard, "Neighborhood line shaft"), so that is what its board tells. A proposal:
+
+| | Top row | Bottom row |
+|---|---|---|
+| The engine runs | Check, Engine | Gears, Not, Hand (keep hands clear) |
+| It is off until six | Not, Engine | Engine, Clock, 6 |
+| It is being repaired | Wrench, Engine | Hourglass (soon) |
