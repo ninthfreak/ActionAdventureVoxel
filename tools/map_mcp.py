@@ -149,8 +149,9 @@ TOOLS = [
     ("list_marks", "All marks on the map, the person's and yours.", schema()),
     ("put_mark", "Mark a block, to ask the person whether it is the right one or to show them something.",
      schema(["at"], at=spot("The block"), name=say("string", "A short label, shown in the game"))),
-    ("remove_mark", "Take away one of your own marks once it has served.",
-     schema(["number"], number=say("integer", "The mark's number"))),
+    ("remove_mark", "Take away marks: your own once they have served, the person's only when they ask for it. There is no undo.",
+     schema(["numbers"], numbers=say("array", "The marks' numbers", items={"type": "integer"}, minItems=1),
+            person_asked=say("boolean", "The person asked for their own marks among these to go"))),
     ("show_place", "Move the person's view in the game to a place. It switches the game to God mode.",
      schema(["at"], at=spot("The place"))),
     ("move_player", "Stand the person's character somewhere, when they ask for it or to let them look at something up "

@@ -32,8 +32,8 @@ Claude Desktop  --stdin/stdout, MCP-->  tools/map_mcp.py  --port 47810-->  the r
   each change at once, and there is one piece of code that knows what a block is.
 - **One `edit_map` is one step of Undo**, through `VoxelWorld.edit`. A mistake in any of its
   steps changes nothing, and Claude is told which step and why.
-- **Claude cannot save, open or make maps,** take back the owner's own changes, or take away
-  the owner's marks.
+- **Claude cannot save, open or make maps,** or take back the owner's own changes.
+  It takes away the owner's marks only when asked to, and has to say so (`person_asked`).
 - **A mark is a block**, saved in the map file (`marks`). Undo leaves marks alone.
 - **Only this computer can connect**, and only to a game started from Godot, not an exported one.
   Any program on this computer could connect, though: there is no password.

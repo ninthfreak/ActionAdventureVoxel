@@ -369,14 +369,23 @@ func _put_mark(args: Dictionary) -> Dictionary:
 	return _good("Put mark %d at %s. The person sees it in yellow, as \"Claude\" and its number." % [
 		_world.add_mark(at, str(args.get("name", "")).left(40), "Claude"), _text(at)])
 
+## One mark, or several at once: all of them or, if something is wrong, none. The person's own only once they asked.
 func _remove_mark(args: Dictionary) -> Dictionary:
-	var id := int(args.get("number", 0)) if args.get("number", 0) is float else 0
-	if not _world.marks.has(id):
-		return _bad("There is no mark %d." % id)
-	if not _world.marks[id]["by"]:
-		return _bad("Mark %d is the person's, so it stays." % id)
-	_world.remove_mark(id)
-	return _good("Took mark %d away." % id)
+	var asked: Variant = args.get("numbers", [args.get("number")])
+	if not asked is Array or asked.is_empty():
+		return _bad("numbers has to be a list of marks' numbers.")
+	var ids: Array[int] = []
+	for number: Variant in asked:
+		var id := int(number) if number is float or number is int else 0
+		if not _world.marks.has(id):
+			return _bad("There is no mark %s. Nothing was taken away." % [id if id else number])
+		if not _world.marks[id]["by"] and args.get("person_asked") != true:
+			return _bad("Mark %d is the person's. It goes only if they asked for that: then say so with person_asked. Nothing was taken away." % id)
+		if id not in ids:
+			ids.append(id)
+	for id in ids:
+		_world.remove_mark(id)
+	return _good("Took away mark%s %s." % ["" if ids.size() == 1 else "s", ", ".join(ids.map(func(id: int) -> String: return str(id)))])
 
 func _show_place(args: Dictionary) -> Dictionary:
 	var at := MapEdit.read_spot(args.get("at"))
