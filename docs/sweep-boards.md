@@ -46,20 +46,21 @@ The world has no letters on its signs. Its icons and their grammar are settled (
 whiteboard "Oil colony setting overview", under "Literacy and iconography" and "Icon lexicon". Read that before
 writing a message. In short: left to right, a modifier before what it changes, two icons are one word
 (Plus + House = clinic); Check + thing = in stock, Not + thing = out; numerals are known by everyone.
+A time is written only as Morning, Afternoon or Evening, never as an hour (owner, 2027-01-01).
 `letter_a`, `letter_b`, `circle` and `cross` in `sweep_icons.json` are placeholders and no part of it.
 
 ## The engine house
 
-Two rows of four blocks in the west wall, a row for each engine. Owner, 2027-01-01: the icon for engine, its
+Two rows of four blocks on the outside of the west wall, a row for each engine. Owner, 2027-01-01: the icon for engine, its
 numeral, then one or two icons for its state. Three messages, 20 seconds each, the
 third not of the engines, for variety:
 
 | Top row | Bottom row |
 |---|---|
-| Engine, 1, Check (running) | Engine, 2, Clock, 6 (on at six) |
+| Engine, 1, Check (running) | Engine, 2, Evening (runs this evening) |
 | Engine, 1, Check | Engine, 2, Wrench, Hourglass (in repair, soon) |
 | Danger, Gears, Not, Hand (moving parts: hands off) | Must, Ear muffs, Must, Hard hat (wear both) |
 
-The icons' ids, as the editor makes them from the files' names: `engine`, `n1`, `n2`, `n6`, `check`, `clock`,
+The icons' ids, as the editor makes them from the files' names: `engine`, `n1`, `n2`, `check`, `evening`,
 `wrench`, `hourglass`, `danger`, `gears`, `not`, `hand`, `must`,
 `earmuffs`, `hardhat`.
