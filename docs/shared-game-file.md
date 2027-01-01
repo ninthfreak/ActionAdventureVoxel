@@ -18,15 +18,17 @@ the owner and what is under "Decided".
 ## In short
 
 - **The file is the editor's `.chargame`**, which is a package already (a ZIP). Maps are added to it.
-- **Each program writes only its own part**, and copies the other's through as it is.
-- **The game's part is one folder in it, `world/`.** All the rest is the editor's.
+- **Each program writes only its own part**, and copies the other's through as it is. The policies are both's: see
+  "Policies, archetypes and facts".
+- **The game's part is one folder in it, `world/`.** The rest is the editor's, but for `people.json`.
 - **A player's progress is never in it.**
 
 ## Who writes what
 
 | In the file | What | Written by |
 |---|---|---|
-| `game.json` | Items, objects, vehicles, engines, blocks, materials, characters, archetypes, policies, facts, signs | Editor |
+| `game.json` | Items, objects, vehicles, engines, blocks, materials, characters, signs | Editor |
+| `people.json` | Policies, archetypes and facts | **Both** |
 | `animations/`, `textures/`, `sign_drawings/` | Clips and pictures | Editor |
 | `world/world.json` | The list of maps, and how the game starts | **Game** |
 | `world/maps/<id>.vxel` | One map each | **Game** |
@@ -63,6 +65,26 @@ Each may read all of it. The format of `world/` is described here, that of the r
 
 Rules 1 and 2 are for two programs with the same file open. They do not help with two copies of the *same* program:
 there the last save wins, as now.
+
+## Policies, archetypes and facts
+
+**Built, 2027-01-01.** Owner: "there is one thing I'm going to be having both you and the editor save, the archetype policies."
+How the two are put together is the editor's design and code (`core/shared_people.gd`, `GameFile.save_people`, and the
+section of this name in its `docs/SHARED_FILE.md`); the game uses its copy of that.
+
+- **They are put together piece by piece**: a policy, an archetype, a kind of fact, a value of one. What only one
+  side changed is kept, whoever's it is.
+- **Both changed one piece, each its own way: nothing is saved, and the person picks.** Two changes inside one policy are never mixed.
+- In the game they are changed by Claude only, over its connection (`scripts/people_link.gd`, `docs/claude-map-editing.md`).
+  They are checked first: `GameFile` leaves out what it cannot understand without a word, and here that is refused instead.
+- **Ctrl+S saves the map, not these.** Claude saves them with `save_people`, when asked to. Until then they are in the
+  running game's memory only, and are lost when it closes.
+- The daily backup is made before these are saved too.
+- **The editor has to have saved the file once** since its version 69. Before that there is no `people.json`, and the game
+  can read the policies but not change them.
+- The people walking about in the game are not of this file yet: they are the built-in villagers (step 5 below).
+
+Checks: `tools/people_test.gd`, with the editor saving the same file in between.
 
 ## How ids are spelled
 
@@ -199,7 +221,7 @@ Proposed: the editor warns before it deletes what a map uses, and may still dele
 | Trap | Where | What to do |
 |---|---|---|
 | The editor's save wrote only the parts it knew, so **`world/` would have been lost** | `GameFile.save_to` | **Done**, in the editor |
-| The game reads game files up to version 58; the editor writes 63 | `GameFile.VERSION` | Copy the character system in again. Until then the game can save maps, but not read the rest |
+| The game can read no game file newer than its copy of the character system (69 now) | `GameFile.VERSION` | Copy it in again when the editor's goes up. Until then the game can save maps, but not read the rest |
 | Ids are spelled two ways: `slab_half` in the editor, `slab-half` in its exports and so in maps | `BlockGlb.file_name` | As the editor has them: see "How ids are spelled" |
 | The map `world` is **made anew and saved over** at the start of the game when the generator has changed | `VoxelWorld._ready` | The game opens the last map, and never writes over one by itself |
 | Opening a door or changing an engine in play changes the map, and is saved with it | `VoxelWorld.objects` | Once there is player progress, it belongs there |

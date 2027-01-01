@@ -1,6 +1,6 @@
 class_name MapLink
 extends Node
-## Lets Claude Desktop see and change the map of the running game. Claude Desktop starts
+## Lets Claude Desktop see and change the map of the running game, and its policies (PeopleLink). Claude Desktop starts
 ## tools/map_mcp.py, which passes each request on to here: a line of JSON over a connection
 ## within this computer only, {"tool": name, "args": {...}}, answered by a line {"ok": bool,
 ## "text": what to tell Claude, "image": a JPEG in base64, if there is one}.
@@ -28,10 +28,12 @@ var _marks: Marks
 var _server := TCPServer.new()
 var _peers: Array[StreamPeerTCP] = []
 var _heard := {}                                      # peer -> the bytes of a line not all here yet
+var _people := PeopleLink.new()
 var _busy := false                                    # one at a time: a picture takes a few frames
 
 func _ready() -> void:
 	_world = get_node(voxel_world_path)
+	_people.world = _world
 	_player = get_node(player_path)
 	_modes = get_node(mode_manager_path)
 	_god_camera = get_node(god_camera_path)
@@ -84,6 +86,8 @@ func _drop(peer: StreamPeerTCP) -> void:
 # --- The tools (described to Claude in tools/map_mcp.py) ----------------------
 
 func answer_to(tool: String, args: Dictionary) -> Dictionary:
+	if tool in PeopleLink.TOOLS:
+		return _people.answer_to(tool, args)
 	match tool:
 		"map_info": return _good(_map_info())
 		"list_blocks": return _good(_list_blocks())

@@ -33,7 +33,12 @@ to build on top of it, start one higher.
 
 Before changing something, look: picture, read_heights, read_blocks. After a change, take a
 picture and check it. Put everything that belongs together in one edit_map, with a short name:
-it is then one step to undo. Nothing is saved until the person presses Ctrl+S in the game.
+it is then one step to undo. The map is not saved until the person presses Ctrl+S in the game.
+
+People: the map's game file also holds the archetypes (kinds of person), the policies they are
+made of, and the facts (region, city, job). Character Maker, the editor, changes and saves the
+same ones. Begin with list_people. Changes to them wait until save_people, which puts them
+together with what the editor saved. Save only when the person asks for it.
 """
 
 
@@ -102,6 +107,27 @@ way a ramp or stairs-4 goes up ("rot", 0 to 23, for any other turning; read_bloc
 {"do": "trees", "at": [[x,z], ...], "kind": "oak"}  oak or birch, on the ground there.
 """
 
+POLICY = """\
+Make a policy, or change one. Only the parts given change, and in people only the aspects given (null
+takes one out). It is checked first: if anything is wrong, nothing changes and you are told why. A
+policy is shared: a change is in every archetype that has it. Read one with get_policy first.
+
+name: whom it is for and what it does.
+target: whom it is for, {} for everybody. {"facts": {"job": ["miner", "guard"]}, "when": {"body_type":
+    {"from": 51}}}: all of it must hold, and a list is any of them. "when" sees only what is settled
+    before what the policy sets (list_people, about values, is in that order).
+people: {aspect: [[choice, how common], ...]}, or {"from", "to"} for a number.
+    How common: 1 rare, 2 less, 4 usual, 8 more, 16 most.
+kit: the whole list of slots: {"slot": "hat", "at": "worn", "choices": [[pieces, how common], ...]}. pieces:
+    [{"item": id, "palettes": [names]}] or [{"outfit": name}], all put on together; [] is nothing. at:
+    worn, right_hand, left_hand, left_hip, right_hip or back. Slots of one name compete.
+palettes, versions: names. What is worn comes in one of them where it has it: a division's color.
+mix: {"job": [["miner", 4]]}: how common a fact is among those the game gives none.
+limits: [{"aspect", "not": [choices]}] never; with "times" 0.1 rare, 0.33 uncommon, 0.67 less common;
+    {"aspect", "only": [choices]}; {"items": [ids]}. All that are in force count.
+Of the policies in force that set one thing, the one nearest the top of the archetype's list wins.
+"""
+
 TOOLS = [
     ("map_info", "The open map: its name and extent, where the player is, and the marks. Start here.", schema()),
     ("list_blocks", "The names of all block shapes, materials and objects.", schema()),
@@ -126,13 +152,40 @@ TOOLS = [
      schema(["number"], number=say("integer", "The mark's number"))),
     ("show_place", "Move the person's view in the game to a place. It switches the game to God mode.",
      schema(["at"], at=spot("The place"))),
+    ("list_people", "The archetypes, policies and facts of the open map's game file; or what a policy can set.",
+     schema(about=say("string", "people: what there is. values: each aspect of a person and what it can be. items: clothes, "
+                      "held items and outfits, with their palettes", enum=["people", "values", "items"], default="people"))),
+    ("get_policy", "One policy in full, and the archetypes it is in.", schema(["id"], id=say("string", "Its id"))),
+    ("set_policy", POLICY,
+     schema(["values"], id=say("string", "The policy to change. Leave out to make one"),
+            values=say("object", "The parts to set"),
+            link_to=say("string", "An archetype's id: put it at the top of its list, if it is not in it"))),
+    ("set_archetype", "Make or change an archetype: its name, and which policies it has.",
+     schema(id=say("string", "The archetype to change. Leave out to make one"), name=say("string", "Its name"),
+            policies=say("array", 'The whole list, the one that wins first: ids, or {"policy": id, "off": true}'))),
+    ("set_facts", "Set the kinds of fact and their values, given whole. Keep those there are. A kind stands after the one it is in.",
+     schema(["facts"], facts=say("array", '[{"id": "city", "name": "City", "in": "region", "values": [{"id": "coco", "name": '
+                                 '"Coco", "in": "red_land", "common": 4}]}]', items={"type": "object"}),
+            anyway=say("boolean", "Take out what maps use. Only once the person was told and said yes"))),
+    ("delete_people", "Delete a policy (out of every archetype) or an archetype (its policies stay).",
+     schema(["what", "id"], what=say("string", "Which", enum=["policy", "archetype"]), id=say("string", "Its id"),
+            anyway=say("boolean", "Though maps use it. Only once the person was told and said yes"))),
+    ("roll_people", "Roll people of an archetype and count what comes up, and which policies said so. Changes nothing.",
+     schema(["id"], id=say("string", "The archetype"), count=say("integer", "How many, 1 to 500", default=100),
+            number=say("integer", "The first one's number; a number is always the same person", default=1),
+            facts=say("object", 'What is known of them, such as {"job": "miner"}'))),
+    ("save_people", "Save the policies, archetypes and facts in the game file, with what the editor saved since. Only when the "
+     "person asks. If both changed one thing, nothing is saved and you are told: ask the person, never choose yourself.",
+     schema(answers=say("object", 'What the person chose, for each mark told: {mark: "mine" or "file"}'))),
+    ("drop_people_changes", "Forget all changes to policies, archetypes and facts that are not saved.", schema()),
 ]
-READS = {"map_info", "list_blocks", "picture", "read_heights", "read_blocks", "list_marks"}
+READS = {"map_info", "list_blocks", "picture", "read_heights", "read_blocks", "list_marks", "list_people", "get_policy", "roll_people"}
+DESTROYS = {"edit_map", "delete_people", "save_people", "drop_people_changes"}
 
 
 def tool_list():
     return [{"name": name, "description": text, "inputSchema": shape,
-             "annotations": {"readOnlyHint": name in READS, "destructiveHint": name == "edit_map", "openWorldHint": False}}
+             "annotations": {"readOnlyHint": name in READS, "destructiveHint": name in DESTROYS, "openWorldHint": False}}
             for name, text, shape in TOOLS]
 
 

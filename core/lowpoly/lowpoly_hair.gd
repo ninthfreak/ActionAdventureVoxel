@@ -7,6 +7,7 @@ extends RefCounted
 ##
 ##   the cut     a length for each of four areas of the scalp (top, sides, back, nape)
 ##   the front   the top's hair brought down over the forehead to an edge of its own
+##   the locks   one beside each side of the face
 ##   the back    a bob, shoulder length or long hair, which hang from the head; a ponytail or a bun (LowpolyDrawn)
 ##   on top      spikes, or a crest along the middle of the head
 ##
@@ -74,6 +75,20 @@ const DOWN_BACK_AVERAGE: Array[float] = [26.0, 25.0, 24.0, 20.0, 17.0, 15.0, 14.
 ## ...and, where they are closer together, this share of the way on toward where hair of the same length would be: on
 ## a short body it is a little longer, for its size, than on the average.
 const HANG_LONGER := 0.25
+## A lock beside the face: a strand of three sides (its back flat), from under the top's hair at the temple down to a narrow end
+## (lowpoly/hair.py). The column its middle runs down; on the head, its rows as [height, how far its middle stands off
+## the head, half its width, half its thickness]...
+const LOCK_U := 2.4
+const LOCK_HEAD := [[39.2, 0.2, 0.9, 0.5], [37.2, 0.75, 1.3, 0.85], [31.0, 0.7, 1.45, 0.95]]
+## ...and below it, as [height, how far out from the middle it is as a share of where it left the cheek, half its width,
+## half its thickness, how far it has turned to lie on the front of the body].
+const LOCK_ROWS := {
+	"chin": [[29.0, 0.96, 1.15, 0.8, 0.2], [27.0, 0.9, 0.35, 0.3, 0.4]],
+	"shoulder": [[28.6, 0.95, 1.35, 0.9, 0.3], [26.2, 0.84, 1.1, 0.7, 0.6], [23.8, 0.74, 0.35, 0.28, 0.8]],
+	"chest": [[28.6, 0.95, 1.4, 0.9, 0.3], [26.2, 0.82, 1.35, 0.8, 0.6], [23.8, 0.68, 1.25, 0.65, 0.9], [21.0, 0.58, 1.0, 0.5, 1.0], [18.4, 0.54, 0.32, 0.25, 1.0]],
+}
+const LOCK_BACK := 0.6              ## its flat back is this share of its thickness behind its middle
+const LOCK_CLEAR := 0.2              ## how far a lock stays in front of what it hangs over
 const SPIKE_HIGH := 1.6
 const SPIKE_LEAN := [0.0, 0.25, 0.35]   ## a spike's tip leans back and up, by this much of its height
 const SPIKE_SUNK := 0.8             ## a spike's foot stands at this share of the hair's height: just inside it
@@ -614,6 +629,99 @@ static func hanging(fit: LowpolyShapes.Fit, kind: String, color: Color, bones: A
 	for c in last:                                           # the bottom
 		_put(out, [outer[low][c], outer[low][c + 1], inner[low][c + 1], inner[low][c]], [bottom, bottom, bottom, bottom],
 			color, Vec64.v(0.0, 0.0, -1.0))
+	return out
+
+
+## The two locks beside the face: each on the cheek in front of the ear, then hanging, moved forward clear of the dressed
+## figure it hangs in front of (and of cloth laid so far). kind: HairSettings.LOCKS. Returns [{pts, color, shares, part}].
+static func locks(fit: LowpolyShapes.Fit, kind: String, color: Color) -> Array:
+	var sc := Scalp.of(fit.head)
+	var up := Vec64.v(0.0, 0.0, fit.raise)
+	var out: Array = []
+	var P := PackedFloat64Array()                         # what it may hang over: corners, middles of edges, middles
+	var before := func(pts: PackedFloat64Array) -> void:
+		var n := pts.size() / 3
+		var sum := Vec64.v(0.0, 0.0, 0.0)
+		for k in n:
+			var a := Vec64.at(pts, k)
+			P.append_array(a)
+			P.append_array(Vec64.mul(Vec64.add(a, Vec64.at(pts, (k + 1) % n)), 0.5))
+			sum = Vec64.add(sum, a)
+		P.append_array(Vec64.div(sum, float(n)))
+	for poly in fit.figure.polygons:
+		if bool(poly["hidden"]) or String(poly["piece"]) == "head":
+			continue
+		var flat := PackedFloat64Array()
+		for k in poly["corners"]:
+			flat.append_array(fit.figure.point64(k))
+		before.call(flat)
+	for made in fit.laid:
+		before.call(made[0])
+	for s in [1.0, -1.0]:
+		var u := LOCK_U if s > 0.0 else float(sc.n) - LOCK_U
+		var middles: Array = []                           # each row's middle, the way it faces, half its width and thickness
+		var ways: Array = []
+		var wides := PackedFloat64Array()
+		var thicks := PackedFloat64Array()
+		var follows: Array = []
+		for row in LOCK_HEAD:
+			var at := sc.stand(u, float(row[0]), 0.0)
+			var way := Vec64.v((at[1] as PackedFloat64Array)[0], (at[1] as PackedFloat64Array)[1], 0.0)
+			way = Vec64.div(way, Vec64.norm(way))
+			middles.append(Vec64.add(Vec64.add(at[0], up), Vec64.mul(way, float(row[1]))))
+			ways.append(way)
+			wides.append(float(row[2]))
+			thicks.append(float(row[3]))
+			follows.append({"head": 1.0})
+		var left: PackedFloat64Array = middles[-1]
+		var first: PackedFloat64Array = ways[-1]
+		for row in LOCK_ROWS[kind]:
+			var turned := float(row[4])
+			var way := Vec64.add(Vec64.mul(first, 1.0 - turned), Vec64.v(0.0, -turned, 0.0))
+			middles.append(Vec64.v(sc.cx + (left[0] - sc.cx) * float(row[1]), left[1], _down_back(fit, float(row[0]))))
+			ways.append(Vec64.div(way, Vec64.norm(way)))
+			wides.append(float(row[2]))
+			thicks.append(float(row[3]))
+			follows.append(_follow(float(row[0])))
+		for r in range(LOCK_HEAD.size(), middles.size()):    # forward, clear of everything between its rows' heights
+			var c: PackedFloat64Array = middles[r]
+			var way: PackedFloat64Array = ways[r]
+			var z_hi: float = (middles[r - 1] as PackedFloat64Array)[2]
+			var z_lo: float = (middles[mini(r + 1, middles.size() - 1)] as PackedFloat64Array)[2]
+			var reach := wides[r] * absf(way[1]) + thicks[r] * absf(way[0])
+			var deep := wides[r] * absf(way[0]) + thicks[r] * absf(way[1])
+			var need := 0.0
+			for j in P.size() / 3:
+				var gap := c[1] + deep + LOCK_CLEAR - P[3 * j + 1]
+				if gap <= need:
+					continue
+				var wz := clampf(1.0 - maxf(maxf(z_lo - P[3 * j + 2], P[3 * j + 2] - z_hi), 0.0) / HANG_FADE, 0.0, 1.0)
+				var wx := clampf(1.0 - maxf(absf(P[3 * j] - c[0]) - reach, 0.0) / HANG_FADE, 0.0, 1.0)
+				need = maxf(need, gap * wz * wx)
+			middles[r] = Vec64.v(c[0], c[1] - need, c[2])
+		var loops: Array = []
+		for r in middles.size():
+			var way: PackedFloat64Array = ways[r]
+			var side := Vec64.mul(Vec64.v(-way[1], way[0], 0.0), float(s) * wides[r])    # mirrored: both are cut alike
+			var back := Vec64.sub(middles[r], Vec64.mul(way, thicks[r] * LOCK_BACK))
+			loops.append([Vec64.add(back, side), Vec64.add(middles[r], Vec64.mul(way, thicks[r])), Vec64.sub(back, side)])
+		for r in loops.size() - 1:
+			var a: Array = loops[r]
+			var b: Array = loops[r + 1]
+			var fa: Dictionary = follows[r]
+			var fb: Dictionary = follows[r + 1]
+			var mid := Vec64.mul(Vec64.add(middles[r], middles[r + 1]), 0.5)
+			for i in 3:
+				var j := (i + 1) % 3
+				var mean := Vec64.mul(Vec64.add(Vec64.add(a[i], a[j]), Vec64.add(b[j], b[i])), 0.25)
+				var away := Vec64.sub(mean, mid)
+				# two triangles: a strand that turns has no flat sides
+				_put(out, [a[i], a[j], b[j]], [fa, fa, fb], color, away)
+				_put(out, [a[i], b[j], b[i]], [fa, fb, fb], color, away)
+		var top: Dictionary = follows[0]
+		var end: Dictionary = follows[-1]
+		_put(out, loops[0], [top, top, top], color, Vec64.v(0.0, 0.0, 1.0))
+		_put(out, loops[-1], [end, end, end], color, Vec64.v(0.0, 0.0, -1.0))
 	return out
 
 

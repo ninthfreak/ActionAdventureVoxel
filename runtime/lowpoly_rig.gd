@@ -132,6 +132,68 @@ void light() {
 const PICTURE_UNIFORM := "uniform sampler2D picture : filter_nearest_mipmap, repeat_disable;"
 const PICTURE_COLOR := "(COLOR.rgb * (1.0 - texture(picture, UV).a) + texture(picture, UV).rgb)"
 
+## The same, for what a symbol on clothes is drawn on (ClothSymbols): one paint, as much of it as the drawing says, on the
+## outside of the cloth. Past the picture's edge there is none, though a drawing go right up to it.
+const SYMBOL_UNIFORM := """uniform sampler2D picture : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform vec3 paint;
+float painted(vec2 at, float drawn) {
+	vec2 in_it = step(vec2(0.0), at) * step(at, vec2(1.0));
+	return drawn * in_it.x * in_it.y;
+}
+""" + DETAILS
+const SYMBOL_COLOR := "mix(sewn(COLOR.rgb, UV2), paint, FRONT_FACING ? painted(UV, texture(picture, UV).a) : 0.0)"
+
+## What is sewn on clothes (ClothDetails), drawn from a few values under the symbols: where on the garment a pixel is, across
+## from its middle and down from the top of the chest, of the hips (+ HIPS_FROM) or of the thigh (+ THIGH_FROM). Each edge is
+## as soft as a pixel is wide, so a thin line fades with distance and does not flicker.
+const DETAILS := """
+uniform vec3 closing_paint;
+uniform vec3 pocket_paint;
+uniform int closing = 0;
+uniform int pockets = 0;
+float within(float d) {
+	return clamp(0.5 - d / max(fwidth(d), 1e-5), 0.0, 1.0);
+}
+float off_box(vec2 p, vec2 half_size) {
+	vec2 d = abs(p) - half_size;
+	return max(d.x, d.y);
+}
+// a pocket round its middle: its seam, and its flap along the top
+float patch_pocket(vec2 p, vec2 half_size, float flap) {
+	float seam = within(abs(off_box(p, half_size)) - 0.09);
+	float top = within(off_box(p + vec2(0.0, half_size.y - flap), vec2(half_size.x + 0.09, flap)));
+	return max(seam, top);
+}
+vec3 sewn(vec3 cloth, vec2 at) {
+	if (at.y < -50.0) {
+		return cloth;
+	}
+	bool thigh = at.y > 150.0;
+	bool hips = !thigh && at.y > 50.0;
+	float down = at.y - (thigh ? 200.0 : hips ? 100.0 : 0.0);
+	float x = abs(at.x);
+	float on = 0.0;
+	if (!thigh && !hips && (pockets & 1) != 0) {
+		on = patch_pocket(vec2(x - 2.6, down - 4.2), vec2(1.2, 1.6), 0.4);
+	} else if (hips && (pockets & 2) != 0) {
+		float along = clamp((down - 0.9) / 2.6, 0.0, 1.0);
+		on = within(max(abs(x - 3.1 - 0.9 * along) - 0.17, abs(down - 2.2) - 1.3));
+	} else if (thigh && (pockets & 4) != 0) {
+		on = patch_pocket(vec2(at.x, down - 2.8), vec2(1.35, 1.5), 0.4);
+	}
+	vec3 out_color = mix(cloth, pocket_paint, on);
+	if (!thigh && closing == 1) {
+		out_color = mix(out_color, cloth * 0.72, within(x - 0.42));
+		out_color = mix(out_color, closing_paint, within(x - 0.15));
+	} else if (!thigh && closing == 2) {
+		out_color = mix(out_color, cloth * 0.72, within(abs(at.x - 0.62) - 0.07));
+		// between the folds: five down the chest, one at the waist and one on the hips
+		float next = hips ? min(abs(down - 0.5), abs(down - 2.8)) : abs(down - 1.25 - 1.95 * clamp(round((down - 1.25) / 1.95), 0.0, 4.0));
+		out_color = mix(out_color, closing_paint, within(length(vec2(at.x, next)) - 0.32));
+	}
+	return out_color;
+}"""
+
 ## The figure shown. After a change of face alone (show_face) it is made again only when somebody asks for it: a blink
 ## in play needs only the face's mesh.
 var figure: LowpolyFigure = null:
@@ -165,6 +227,8 @@ var hung_items: Array[BoneAttachment3D] = []
 ## the polygons a picture is drawn on (a painted full-face mask's front; null when the figure has none): skinned like
 ## the body, in a material of its own that holds the picture
 var picture_instance: MeshInstance3D = null
+## the polygons of clothes that symbols are on (null with none): a surface for each picture in each paint
+var symbol_instance: MeshInstance3D = null
 ## that cloth in the current pose: [[polygon (flat points, asset units, posed), color], ...], worked out in full
 ## precision when asked (picking, checks), not for drawing
 var laid_cloth: Array:
@@ -339,6 +403,9 @@ var world_light := false:
 			cloth_instance.material_override = _cloth_material
 		if picture_instance != null:
 			picture_instance.material_override = _picture_material(_figure.mask_picture, on)
+		if symbol_instance != null:
+			for i in symbol_instance.mesh.get_surface_count():
+				symbol_instance.mesh.surface_set_material(i, _symbol_material(_symbols_shown[i][0], _symbols_shown[i][1], on))
 		if glass_instance != null:
 			glass_instance.material_override = _glass_material(on)
 
@@ -421,6 +488,61 @@ static func _picture_material(paint: Dictionary, lit: bool = false) -> ShaderMat
 	return m
 
 
+## The materials symbols and what is sewn on clothes are drawn with, each shared by everybody who wears the same: [look, cull,
+## lit] -> material. Past this many, all are let go and made again as they are asked for.
+static var _symbol_materials := {}
+const SYMBOLS_KEPT := 256
+
+
+## `look`: what is drawn on the cloth (_look_of).
+static func _symbol_material(look: Array, cull: String, lit: bool) -> ShaderMaterial:
+	var s: Dictionary = look[0]
+	var d: Dictionary = look[1]
+	var key := [_look_key(look), cull, lit]
+	if not _symbol_materials.has(key):
+		if _symbol_materials.size() >= SYMBOLS_KEPT:
+			_symbol_materials.clear()
+		var m := ShaderMaterial.new()
+		m.shader = _shader("symbol " + cull, (LIT_CODE if lit else SHADER_CODE).replace("CULL_MODE", cull)
+			.replace("PICTURE_UNIFORM", SYMBOL_UNIFORM).replace("PICTURE_COLOR", SYMBOL_COLOR), lit)
+		if not s.is_empty():
+			m.set_shader_parameter("picture", SignIcons.texture_from(s["png"]))
+			m.set_shader_parameter("paint", Vector3(s["paint"].r, s["paint"].g, s["paint"].b))
+		for each in ["closing", "pockets"] if not d.is_empty() else []:
+			m.set_shader_parameter(each, d[each])
+		for each in ["closing_paint", "pocket_paint"] if not d.is_empty() else []:
+			m.set_shader_parameter(each, Vector3(d[each].r, d[each].g, d[each].b))
+		_symbol_materials[key] = m
+	return _symbol_materials[key]
+
+
+## The symbol and the sewn details by their numbers on a figure (-1: none), as what is drawn: [the symbol, the details], {} for none.
+static func _look_of(of: LowpolyFigure, symbol: int, detail: int) -> Array:
+	return [of.symbols[symbol] if symbol >= 0 else {}, of.details[detail] if detail >= 0 else {}]
+
+
+## What makes one look another: not where on a body it is, or on whose clothes.
+static func _look_key(look: Array) -> Array:
+	return [look[0].get("drawing"), look[0].get("paint"), look[1].get("closing"), look[1].get("pockets"), look[1].get("closing_paint"),
+		look[1].get("pocket_paint")]
+
+
+var _symbols_shown: Array = []                   ## [[a look, cull], ...], one for each surface
+
+
+## The mesh of what symbols are on, its materials on its surfaces; null with none.
+func _symbol_mesh() -> ArrayMesh:
+	var surfaces: Array = _given[SYMBOLS] if not _given.is_empty() else _symbol_surfaces(_figure, flat_shading)
+	_symbols_shown = surfaces.map(func(one: Array) -> Array: return [one[0], one[1]])
+	if surfaces.is_empty():
+		return null
+	var mesh := ArrayMesh.new()
+	for i in surfaces.size():
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surfaces[i][2])
+		mesh.surface_set_material(i, _symbol_material(surfaces[i][0], surfaces[i][1], world_light))
+	return mesh
+
+
 ## Flat or smooth: the normals change, so the mesh is made again (it is under a thousand triangles).
 func set_flat_shading(on: bool) -> void:
 	if on == flat_shading:
@@ -432,6 +554,8 @@ func set_flat_shading(on: bool) -> void:
 			cloth_instance.mesh = _make_cloth_mesh()
 		if picture_instance != null:
 			picture_instance.mesh = _make_mesh(PICTURED)
+		if symbol_instance != null:
+			symbol_instance.mesh = _symbol_mesh()
 		if hands_instance != null:
 			hands_instance.mesh = _make_mesh(HANDS)
 		if face_instance != null:
@@ -517,6 +641,7 @@ func _build(p_figure: LowpolyFigure, pose: Variant) -> void:
 		add_child(picture_instance)
 		picture_instance.skin = skin
 		picture_instance.skeleton = NodePath("../Skeleton")
+	symbol_instance = _swap(null, "Symbols", _symbol_mesh(), null, skin)
 	var glass := _make_mesh(GLASS)
 	if glass.get_surface_count() > 0:
 		glass_instance = MeshInstance3D.new()
@@ -886,6 +1011,7 @@ func _reskin() -> void:
 	var with_picture := pictured.get_surface_count() > 0 and not _figure.mask_picture.is_empty()
 	picture_instance = _swap(picture_instance, "Picture", pictured if with_picture else null,
 		_picture_material(_figure.mask_picture, world_light) if with_picture else null, skin)
+	symbol_instance = _swap(symbol_instance, "Symbols", _symbol_mesh(), null, skin)
 	var glass := _make_mesh(GLASS)
 	glass_instance = _swap(glass_instance, "Glass", glass if glass.get_surface_count() > 0 else null,
 		_glass_material(world_light), skin)
@@ -974,6 +1100,7 @@ func _clear() -> void:
 	cloth_instance = null
 	glass_instance = null
 	picture_instance = null
+	symbol_instance = null
 	_highlight = null
 	highlighted = []
 	highlight_polygons = 0
@@ -1108,7 +1235,8 @@ func _make_cloth_mesh() -> ArrayMesh:
 	return _mesh_of(_given["cloth"] if not _given.is_empty() else _cloth_arrays_of(_figure, flat_shading))
 
 
-static func _cloth_arrays_of(of: LowpolyFigure, flat_shaded: bool) -> Array:
+## The cloth no symbol is on, or, with `these`, only what these symbols are on, by number.
+static func _cloth_arrays_of(of: LowpolyFigure, flat_shaded: bool, these: Array = []) -> Array:
 	var numbers := _bone_numbers()
 	var pieces: Array = []               # [corners (flat, standing), shares per corner, color]
 	for c in of.cloths:
@@ -1122,7 +1250,16 @@ static func _cloth_arrays_of(of: LowpolyFigure, flat_shaded: bool) -> Array:
 			for k in ids:
 				flat.append_array(Vec64.at(points, k))
 				sh.append(shares[k])
-			pieces.append([flat, sh, cloth.colors.get(String(entry[1]), Color.MAGENTA), cloth.hard])
+			var on := -1                                 # the symbol it has some of, and where in its picture it is
+			var at := PackedVector2Array()
+			for i in of.symbols.size():
+				if on < 0 and of.symbols[i]["by"] == cloth.by and of.symbols[i]["place"] == ClothSymbols.BACK:
+					var corners := PackedVector3Array()
+					for k in ids:
+						corners.append(Vec64.to_vector3(Vec64.at(points, k)))
+					at = ClothSymbols.where(of.symbols[i], corners)
+					on = i if not at.is_empty() else -1
+			pieces.append([flat, sh, cloth.colors.get(String(entry[1]), Color.MAGENTA), cloth.hard, on, at])
 	var sums := {}
 	var own: Array = []
 	for piece in pieces:
@@ -1142,7 +1279,11 @@ static func _cloth_arrays_of(of: LowpolyFigure, flat_shaded: bool) -> Array:
 	var bones := PackedInt32Array()
 	var weights := PackedFloat32Array()
 	var indices := PackedInt32Array()
+	var uvs := PackedVector2Array()
 	for j in pieces.size():
+		if (pieces[j][4] >= 0) if these.is_empty() else not these.has(pieces[j][4]):
+			continue
+		uvs.append_array(pieces[j][5])
 		var pts: PackedFloat64Array = pieces[j][0]
 		var base := verts.size()
 		var count := pts.size() / 3
@@ -1155,11 +1296,15 @@ static func _cloth_arrays_of(of: LowpolyFigure, flat_shaded: bool) -> Array:
 			_push_weights(bones, weights, pieces[j][1][i], numbers)
 		for i in range(1, count - 1):                       # Godot's front faces are clockwise: each fan triangle reversed
 			indices.append_array(PackedInt32Array([base, base + i + 1, base + i]))
+	if verts.is_empty():
+		return []
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
+	if not these.is_empty():
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_BONES] = bones
 	arrays[Mesh.ARRAY_WEIGHTS] = weights
 	arrays[Mesh.ARRAY_INDEX] = indices
@@ -1460,6 +1605,8 @@ const GLASS := 1
 const PICTURED := 2
 const FACE := 3
 const HANDS := 4
+const SYMBOLS := 5                                 ## what a symbol on clothes is on (ClothSymbols), cloth that hangs too, or what is sewn (ClothDetails)
+const NO_SYMBOL := Vector2(-1.0, -1.0)             ## in no symbol's picture
 const HAND_PARTS: Array[String] = ["hand_L", "hand_R"]
 
 
@@ -1467,6 +1614,8 @@ const HAND_PARTS: Array[String] = ["hand_L", "hand_R"]
 static func _kind_of(p: Dictionary, with_picture: bool) -> int:
 	if p.has("see_through"):
 		return GLASS
+	if p.has("symbol") or p.has("detail"):
+		return SYMBOLS
 	if with_picture and p.has("uv"):
 		return PICTURED
 	var piece := String(p.get("piece", ""))
@@ -1498,6 +1647,39 @@ static func meshes_of(of: LowpolyFigure, flat: bool) -> Dictionary:
 	if not of.cloths.is_empty():
 		LowpolyCloth.bind_all(of)
 	out["cloth"] = _cloth_arrays_of(of, flat) if not of.cloths.is_empty() else []
+	out[SYMBOLS] = _symbol_surfaces(of, flat)
+	return out
+
+
+## What symbols and sewn details are on, as surfaces: [a look, cull, arrays], one for each look (_look_of), and one more where a
+## symbol is on hanging cloth, which shows its inside too.
+static func _symbol_surfaces(of: LowpolyFigure, flat: bool) -> Array:
+	if of.symbols.is_empty() and of.details.is_empty():
+		return []
+	var looks := {}                                  # a look's key -> [the look, its polygons' numbers]
+	for i in of.polygons.size():
+		var p: Dictionary = of.polygons[i]
+		if (p.has("symbol") or p.has("detail")) and not bool(p["hidden"]):
+			var look := _look_of(of, p.get("symbol", -1), p.get("detail", -1))
+			var key := _look_key(look)
+			if not looks.has(key):
+				looks[key] = [look, []]
+			looks[key][1].append(i)
+	var out: Array = []
+	for one: Array in looks.values():
+		out.append([one[0], "cull_back", _arrays_of(of, SYMBOLS, flat, one[1])])
+	if of.cloths.is_empty():
+		return out
+	var alike := {}                                  # [drawing, paint] -> the symbols' numbers
+	for i in of.symbols.size():
+		var key := [of.symbols[i]["drawing"], of.symbols[i]["paint"]]
+		if not alike.has(key):
+			alike[key] = []
+		alike[key].append(i)
+	for these: Array in alike.values():
+		var hanging := _cloth_arrays_of(of, flat, these)
+		if not hanging.is_empty():
+			out.append([_look_of(of, these[0], -1), "cull_disabled", hanging])
 	return out
 
 
@@ -1515,11 +1697,13 @@ static func _bone_numbers() -> Dictionary:
 	return out
 
 
-static func _arrays_of(of: LowpolyFigure, kind: int, flat_shaded: bool) -> Array:
+## `these`: of SYMBOLS, the polygons, by number.
+static func _arrays_of(of: LowpolyFigure, kind: int, flat_shaded: bool, these: Array = []) -> Array:
 	var see_through := kind == GLASS
 	var with_picture := not of.mask_picture.is_empty()
 	var drawn: Array[int] = []                       # the polygons this mesh draws, found first: often none (glass)
-	for i in of.polygons.size():
+	drawn.assign(these)
+	for i in (of.polygons.size() if kind != SYMBOLS else 0):
 		var p: Dictionary = of.polygons[i]
 		if not bool(p["hidden"]) and _kind_of(p, with_picture) == kind:
 			drawn.append(i)
@@ -1559,6 +1743,7 @@ static func _arrays_of(of: LowpolyFigure, kind: int, flat_shaded: bool) -> Array
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var uvs := PackedVector2Array()
+	var sewn := PackedVector2Array()
 	var bones := PackedInt32Array()
 	var weights := PackedFloat32Array()
 	var indices := PackedInt32Array()
@@ -1577,6 +1762,10 @@ static func _arrays_of(of: LowpolyFigure, kind: int, flat_shaded: bool) -> Array
 			_push_weights(bones, weights, of.weights[k], numbers)
 		if kind == PICTURED:
 			uvs.append_array(p["uv"])
+		elif kind == SYMBOLS:
+			for c in corners.size():
+				uvs.append(p["symbol_at"][c] if p.has("symbol") else NO_SYMBOL)
+				sewn.append(p["detail_at"][c] if p.has("detail") else ClothDetails.NOWHERE)
 		# A fan from the first corner, each triangle reversed: Godot's front faces are clockwise.
 		for c in range(1, corners.size() - 1):
 			indices.append_array(PackedInt32Array([base, base + c + 1, base + c]))
@@ -1585,8 +1774,10 @@ static func _arrays_of(of: LowpolyFigure, kind: int, flat_shaded: bool) -> Array
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
-	if kind == PICTURED:
+	if kind == PICTURED or kind == SYMBOLS:
 		arrays[Mesh.ARRAY_TEX_UV] = uvs
+	if kind == SYMBOLS:
+		arrays[Mesh.ARRAY_TEX_UV2] = sewn
 	arrays[Mesh.ARRAY_BONES] = bones
 	arrays[Mesh.ARRAY_WEIGHTS] = weights
 	arrays[Mesh.ARRAY_INDEX] = indices

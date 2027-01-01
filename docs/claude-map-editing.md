@@ -38,6 +38,22 @@ Claude Desktop  --stdin/stdout, MCP-->  tools/map_mcp.py  --port 47810-->  the r
   Any program on this computer could connect, though: there is no password.
 - Houses and trees are the map generator's own (`MapGenerator._place_building`).
 
+## Policies and archetypes (2027-01-01)
+
+With a map of a shared game file open, Claude can also work on that file's policies, archetypes and facts
+(`scripts/people_link.gd`; what they are and how they are saved: `docs/shared-game-file.md`).
+
+| Tool | What |
+|---|---|
+| `list_people` | What there is, what each aspect of a person can be, or the clothes and held items |
+| `get_policy`, `set_policy` | Read, make or change a policy |
+| `set_archetype`, `set_facts`, `delete_people` | The rest |
+| `roll_people` | Roll up to 500 and count what comes up |
+| `save_people` | Save them; asks the person when the editor changed the same thing |
+| `drop_people_changes` | Forget what is not saved. There is no undo step by step |
+
+The editor's own connection can do the same, and also shows pictures of the people.
+
 ## Under the ground (2026-12-30)
 
 Every map is solid stone from its crust down to y -128 (`Floors.LOWEST_Y`), so that mines and
