@@ -27,7 +27,9 @@ new cars... let's get an engine option that can do 120 mph." With the engines th
 
 The V8 takes the pony car to 121 mph, the small utility engine the ute to 28. The five minutes were
 for 50 mph (80 km/h), which took 40 hp: **no engine of the editor's is that weak but the two that do about 30
-mph**. So either cities go further apart, or power is worth less speed. Not decided.
+mph**. Owner, 2027-01-01,
+asked whether to move the cities apart or slow the engines: "This is a decent starting point, don't alter the
+distances." Both stay as they are.
 
 ## How it is made
 
