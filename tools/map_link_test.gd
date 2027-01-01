@@ -31,9 +31,11 @@ func _run() -> void:
 	await _check_house()
 	await _check_under()
 	await _check_mistakes()
+	await _check_asphalt()
 	await _check_undo()
 	await _check_marks()
 	await _check_player()
+	await _check_missing()
 	print("map link: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
 	quit(mini(_failed, 1))
 
@@ -167,6 +169,63 @@ func _check_under() -> void:
 	DirAccess.remove_absolute(FILE)
 	_world.new_map(24)
 	await _edit([{"do": "box", "from": [-9, -1, -9], "to": [14, -1, 14], "material": "oak-plank"}])
+
+## The first material of all, whose number is 0, as the shape of air is.
+func _check_asphalt() -> void:
+	_expect(MaterialRegistry.get_id("asphalt") == 0, "asphalt is number 0")
+	var got := await _edit([{"do": "box", "from": [-20, 5, -20], "to": [-18, 5, -20], "material": "asphalt"},
+		{"do": "cells", "at": [[-20, 6, -20]], "material": "asphalt", "shape": "slab-half"},
+		{"do": "cells", "at": [[-18, 5, -20]], "material": "air"},
+		{"do": "ground", "from": [-20, -18], "to": [-19, -18], "y": -1, "material": "asphalt", "under": "asphalt"}])
+	_expect(not got.get("error") and _is(-20, 5, -20, "cube", "asphalt") and _is(-20, 6, -20, "slab-half", "asphalt")
+		and _is(-20, -1, -18, "cube", "asphalt"), "asphalt is asphalt, in boxes, cells and ground")
+	_expect(_is(-18, 5, -20, "air"), "and air is still air")
+	await _edit([{"do": "box", "from": [-20, 5, -16], "to": [-19, 5, -16], "material": "brick"},
+		{"do": "replace", "from": [-20, 5, -20], "to": [-20, 5, -20], "old_material": "asphalt", "material": "brick"},
+		{"do": "replace", "from": [-20, 5, -16], "to": [-20, 5, -16], "material": "asphalt"},
+		{"do": "replace", "from": [-19, 5, -16], "to": [-19, 5, -16], "old_material": "air", "material": "stone"}])
+	_expect(_is(-20, 5, -20, "cube", "brick") and _is(-20, 5, -16, "cube", "asphalt") and _is(-19, 5, -16, "cube", "brick"),
+		"it is replaced, replaces, and is not taken for air")
+	await _edit([{"do": "replace", "from": [-20, 5, -16], "to": [-20, 5, -16], "material": "air"}])
+	_expect(_is(-20, 5, -16, "air"), "air replaces")
+	await _edit([{"do": "tunnel", "path": [[-10, -20, -10], [0, -20, -10]], "floor": "asphalt"}])
+	_expect(_is(-5, -21, -10, "cube", "asphalt"), "a tunnel has a floor of it")
+	var listed: String = JSON.stringify(await _ask("list_blocks"))
+	_expect("asphalt" in listed, "and it is listed")
+
+## The game opens a map with blocks it has not got, draws them, says so and saves them.
+func _check_missing() -> void:
+	_world.new_map(24)
+	_world.edit("A wall", {Vector3i(3, 0, 3): Vector3i(ShapeRegistry.get_id("cube"), MaterialRegistry.get_id("brick"), 0),
+		Vector3i(4, 0, 3): Vector3i(ShapeRegistry.get_id("slab-half"), MaterialRegistry.get_id("stone"), 1)})
+	_world.save_map(FILE)
+	var saved := VoxelSave.read(FILE)
+	saved["mat_palette"][saved["mat_palette"].find("brick")] = "gone-brick"
+	saved["shape_palette"][saved["shape_palette"].find("slab-half")] = "gone-slab"
+	var file := FileAccess.open_compressed(FILE, FileAccess.WRITE, VoxelSave.COMPRESSION)
+	file.store_var(saved)
+	file.close()
+	print("  (two warnings about blocks that are missing belong here)")
+	_expect(_world.load_map(FILE) == OK and _world.missing == {"cube in gone-brick": 1, "gone-slab in stone": 1}, "a map with missing blocks opens")
+	for i in 3:
+		await process_frame
+	var hit: Dictionary = _world.get_world_3d().direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(Vector3(4, 5, 3), Vector3(4, -5, 3)))
+	_expect(not hit.is_empty() and absf(hit["position"].y - 1.0) < 0.01, "one without a shape is as solid as a cube")
+	_expect("gone-brick" in JSON.stringify(await _ask("map_info")) and not "gone-brick" in JSON.stringify(await _ask("list_blocks")),
+		"Claude is told of them, and not offered them")
+	await _edit([{"do": "copy", "from": [3, 0, 3], "to": [4, 0, 3], "to_corner": [3, 0, 6]}])
+	_world.save_current()
+	var again := VoxelSave.read(FILE)
+	_expect("gone-brick" in again["mat_palette"] and _is(3, 0, 6, "cube", "gone-brick") and _is(4, 0, 6, "gone-slab", "stone", 1),
+		"they can be copied, and are saved by name")
+	await _edit([{"do": "replace", "from": [0, 0, 0], "to": [8, 2, 8], "old_material": "gone-brick", "material": "brick"}])
+	_expect(_is(3, 0, 3, "cube", "brick") and _is(3, 0, 6, "cube", "brick"), "and replaced by another")
+	var menu := root.find_children("*", "AcceptDialog", true, false).filter(func(one: Node) -> bool: return one.title == "Missing Blocks")
+	_expect(menu.is_empty(), "nothing is said but on File > Open")
+	_world.new_map(24)
+	_expect(_world.missing.is_empty(), "a new map misses nothing")
+	DirAccess.remove_absolute(FILE)
 
 func _check_mistakes() -> void:
 	var steps_before: int = _world.history.get_history_count()

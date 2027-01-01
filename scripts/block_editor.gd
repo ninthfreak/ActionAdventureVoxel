@@ -446,7 +446,7 @@ func _get_place_position(result: Dictionary) -> Vector3i:
 ## Ghost = the real shape in its real material, drawn with the see-through ghost shader.
 func _refresh_ghost_mesh() -> void:
 	_ghost.multimesh.mesh = ShapeRegistry.get_mesh(selected.x)
-	_ghost.multimesh.set_instance_custom_data(0, Color(selected.y, 0.0, 0.0, 0.0))
+	_ghost.multimesh.set_instance_custom_data(0, Color(Blocks.drawn_as(selected), 0.0, 0.0, 0.0))
 
 func _set_ghost_alpha(a: float) -> void:
 	(_ghost.material_override as ShaderMaterial).set_shader_parameter("alpha", a)

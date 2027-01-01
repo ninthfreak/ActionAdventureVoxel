@@ -171,7 +171,7 @@ func _do_replace(step: Dictionary) -> void:
 	var old_mat := _id(step, "old_material", MaterialRegistry.get_id, _materials)
 	var shape := _id(step, "shape", ShapeRegistry.get_id, _shapes)
 	var mat := _id(step, "material", MaterialRegistry.get_id, _materials)
-	if not error and shape < 0 and mat < 0:
+	if not error and shape == NOT_SENT and mat == NOT_SENT:
 		error = "needs a new material, a new shape or both"
 	if error:
 		return
@@ -180,9 +180,9 @@ func _do_replace(step: Dictionary) -> void:
 			for z in range(box.position.z, box.end.z):
 				var at := Vector3i(x, y, z)
 				var was := _at(at)
-				if was.x == ShapeRegistry.AIR or old_shape >= 0 and was.x != old_shape or old_mat >= 0 and was.y != old_mat:
+				if was.x == ShapeRegistry.AIR or old_shape != NOT_SENT and was.x != old_shape or old_mat != NOT_SENT and was.y != old_mat:
 					continue
-				cells[at] = Vector3i(0, 0, 0) if mat == 0 else Vector3i(shape if shape >= 0 else was.x, mat if mat >= 0 else was.y, was.z)
+				cells[at] = Vector3i.ZERO if NO_BLOCK in [shape, mat] else Vector3i(shape if shape >= 0 else was.x, mat if mat >= 0 else was.y, was.z)
 
 func _do_copy(step: Dictionary) -> void:
 	var box := _box_of(step)
@@ -227,7 +227,7 @@ func _do_ground(step: Dictionary) -> void:
 	var from := _column_of(step.get("from"), "from")
 	var top := _id(step, "material", MaterialRegistry.get_id, _materials, "grass")
 	var under := _id(step, "under", MaterialRegistry.get_id, _materials, "dirt")
-	if not error and (top <= 0 or under <= 0):
+	if not error and (top < 0 or under < 0):
 		error = "needs materials other than air"
 	if error:
 		return
@@ -431,7 +431,7 @@ func _do_tunnel(step: Dictionary) -> void:
 					var up_way := way * rise
 					put[foot] = Vector3i(stairs.x, stairs.y, SIDES.find(["north", "west", "", "east", "south"][up_way.x + up_way.z * 2 + 2]))
 				var under := foot + Vector3i.DOWN
-				if floor_mat > 0:
+				if floor_mat >= 0:
 					put[under] = Vector3i(ShapeRegistry.get_id("cube"), floor_mat, 0)
 				elif not Blocks.is_solid(_block_at(under)):
 					put[under] = Vector3i(ShapeRegistry.get_id("cube"), MaterialRegistry.get_id("stone"), 0)
@@ -557,25 +557,29 @@ func _block_of(step: Dictionary) -> Vector3i:
 		rot = SIDES.find(str(step["rises"]))
 		if rot < 0 and not error:
 			error = "has a rises that is not north, east, south or west"
-	return Vector3i.ZERO if mat <= 0 or shape <= 0 else Vector3i(shape, mat, rot)
+	return Vector3i.ZERO if mat < 0 or shape < 0 else Vector3i(shape, mat, rot)
 
-## A name's number, 0 for "air"; -1 for none sent, and `otherwise` is none either.
+const NOT_SENT := -1
+const NO_BLOCK := -2
+
+## A name's number; NO_BLOCK for "air", which is no number of a material (0 is the first of them);
+## NOT_SENT for none sent, and `otherwise` is none either.
 func _id(step: Dictionary, what: String, finder: Callable, names: Callable, otherwise: String = "") -> int:
 	var sent: String = str(step.get(what, otherwise))
 	if sent.is_empty():
-		return -1
+		return NOT_SENT
 	if sent == "air":
-		return 0
+		return NO_BLOCK
 	var id: int = finder.call(sent)
 	if id < 0 and not error:
 		error = "has no such %s as \"%s\": there are %s" % [what.trim_prefix("old_"), sent, ", ".join(names.call())]
 	return id
 
 static func _shapes() -> Array:
-	return range(1, ShapeRegistry.count()).map(ShapeRegistry.get_name_of)
+	return range(1, ShapeRegistry.known()).map(ShapeRegistry.get_name_of)
 
 static func _materials() -> Array:
-	return range(1, MaterialRegistry.count()).map(MaterialRegistry.get_name_of)
+	return range(MaterialRegistry.known()).map(MaterialRegistry.get_name_of)
 
 ## A box of whole blocks between two corners, both in it, whichever way they are given.
 class AABB3i:

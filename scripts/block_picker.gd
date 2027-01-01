@@ -59,10 +59,10 @@ func _init() -> void:
 	_material_title = Label.new()
 	var material_grid := _add_side(sides, _material_title, MATERIAL_COLUMNS)
 
-	for id in range(1, ShapeRegistry.count()):
+	for id in range(1, ShapeRegistry.known()):
 		_shapes.append(_add_tile(shape_grid, SHAPE_TILE, ShapeRegistry.label(id), ShapeRegistry.get_icon(id),
 			func() -> void: _choose(Vector2i(id, block.y))))
-	for id in MaterialRegistry.count():
+	for id in MaterialRegistry.known():
 		_materials.append(_add_tile(material_grid, MATERIAL_TILE, MaterialRegistry.label(id), MaterialRegistry.get_icon(id),
 			func() -> void: _choose(Vector2i(block.x, id))))
 	set_used(true, true)

@@ -42,6 +42,9 @@ var marks := {}
 ## {mount: engine, "" for none} where they were changed}. No two share a cell, nor a block and an
 ## object. Saved with the map; changed by edit().
 var objects := {}
+## The open map's blocks that there is no shape or no material for: "slab-half in brick" -> how many
+## there were when it was opened. They are kept, and drawn checkered.
+var missing := {}
 var _object_cells := {}                              ## each cell one is in -> where that is in `objects`
 
 ## What Undo and Redo go through (Godot's UndoRedo): the edits made in Build and God
@@ -69,6 +72,7 @@ func _ready() -> void:
 		_take_objects(VoxelSave.last_meta["objects"])
 		_take_marks(VoxelSave.last_meta["marks"])
 		strip = VoxelSave.last_meta["strip"]
+		missing = VoxelSave.last_missing
 	current_path = SAVE_PATH
 	map_changed.emit(display_name())
 
@@ -100,6 +104,7 @@ func generate_map(params: MapGenParams) -> void:
 	_take_objects(MapGenerator.generate(self, params))
 	strip = params.strip_enabled
 	_take_marks({})
+	missing = {}
 	current_path = ""
 	map_changed.emit(display_name())
 
@@ -115,11 +120,14 @@ func load_map(path: String) -> Error:
 	var save_data := VoxelSave.read(path)
 	if save_data.is_empty():
 		return ERR_PARSE_ERROR
+	if not VoxelSave.has_room(save_data):
+		return ERR_OUT_OF_MEMORY
 	history.clear_history()
 	clear_world()
 	strip = false
 	VoxelSave.put_in(self, save_data)
 	strip = VoxelSave.last_meta["strip"]
+	missing = VoxelSave.last_missing
 	_deepen()
 	_take_objects(VoxelSave.last_meta["objects"])
 	_take_marks(VoxelSave.last_meta["marks"])

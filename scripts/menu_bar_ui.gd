@@ -27,6 +27,7 @@ func _ready() -> void:
 		_world.connect("save_as_requested", _prompt_save_as)
 		_on_map_changed(_world.display_name())
 		_world.history.version_changed.connect(_update_edit_menu)
+		_tell_missing.call_deferred()
 	_update_edit_menu()
 
 func _build_bar() -> void:
@@ -90,8 +91,8 @@ func _build_dialogs() -> void:
 
 	_open_dialog = FileDialog.new()
 	_open_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	_open_dialog.access = FileDialog.ACCESS_USERDATA
-	_open_dialog.current_dir = "user://maps"
+	_open_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_open_dialog.current_dir = _maps_folder()
 	_open_dialog.filters = PackedStringArray(["*.vxel ; Voxel Maps"])
 	_open_dialog.title = "Open Map"
 	_open_dialog.size = Vector2i(680, 460)
@@ -101,14 +102,20 @@ func _build_dialogs() -> void:
 
 	_save_dialog = FileDialog.new()
 	_save_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
-	_save_dialog.access = FileDialog.ACCESS_USERDATA
-	_save_dialog.current_dir = "user://maps"
+	_save_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_save_dialog.current_dir = _maps_folder()
 	_save_dialog.filters = PackedStringArray(["*.vxel ; Voxel Maps"])
 	_save_dialog.title = "Save Map As"
 	_save_dialog.size = Vector2i(680, 460)
 	_save_dialog.file_selected.connect(_on_save_selected)
 	_save_dialog.visibility_changed.connect(func(): _freeze(_save_dialog.visible))
 	add_child(_save_dialog)
+
+## Where Open and Save As begin: the folder of the owner's game, beside this project
+## (docs/shared-game-file.md); where there is none, the game's own.
+static func _maps_folder() -> String:
+	var shared := ProjectSettings.globalize_path("res://").path_join("../Diesel_world").simplify_path()
+	return shared if DirAccess.dir_exists_absolute(shared) else ProjectSettings.globalize_path("user://maps")
 
 func _on_file_item(id: int) -> void:
 	match id:
@@ -172,6 +179,8 @@ func _on_open_selected(path: String) -> void:
 	var err: Error = _world.load_map(path)
 	if err == OK and _world.strip and _modes:
 		_modes.put_player_at_start()                 # where the car is, kilometers from anywhere else
+	if err == OK:
+		_tell_missing()
 	if err != OK:
 		var alert := AcceptDialog.new()
 		alert.title = "Open Failed"
@@ -181,6 +190,23 @@ func _on_open_selected(path: String) -> void:
 		alert.popup_centered()
 		alert.confirmed.connect(alert.queue_free)
 		alert.canceled.connect(alert.queue_free)
+
+## Which blocks of the map just opened there is no shape or no material for, if any.
+func _tell_missing() -> void:
+	if not _world or _world.missing.is_empty():
+		return
+	const MOST := 12
+	var lines: Array = _world.missing.keys().map(func(what: String) -> String: return "%d  %s" % [_world.missing[what], what])
+	if lines.size() > MOST:
+		lines = lines.slice(0, MOST) + ["and %d other kinds" % (lines.size() - MOST)]
+	var alert := AcceptDialog.new()
+	alert.title = "Missing Blocks"
+	alert.dialog_text = "This map has blocks that are not in the game now:\n\n%s\n\nThey are kept, and drawn in black and magenta checkers.\nExport them from the editor again to have them back." \
+		% "\n".join(lines)
+	add_child(alert)
+	alert.popup_centered()
+	alert.confirmed.connect(alert.queue_free)
+	alert.canceled.connect(alert.queue_free)
 
 func _on_save_selected(path: String) -> void:
 	if path.get_extension().to_lower() != "vxel":

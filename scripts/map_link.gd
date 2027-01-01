@@ -115,7 +115,9 @@ func _map_info() -> String:
 		"Map: %s" % _world.display_name(),
 		"Blocks lie between %s and %s (rounded out to 16s)." % [_text(low), _text(high)] if low != Vector3i.MAX else "The map is empty.",
 		"The player's feet are in cell %s; the view is in %s mode." % [_text(here), ["Explore", "Build", "God"][_modes.mode]],
-		_list_marks()])
+		_list_marks()] + ([] if _world.missing.is_empty() else [
+		"Blocks that are not in the game now, kept and drawn checkered (replace can change them, by these names): %s." % ", ".join(
+			_world.missing.keys().map(func(what: String) -> String: return "%d %s" % [_world.missing[what], what]))]))
 
 func _list_blocks() -> String:
 	var objects := ObjectRegistry.names().map(func(id: String) -> String:
@@ -127,7 +129,7 @@ func _list_blocks() -> String:
 			"; palette: %s, or %s if not named" % [", ".join(palettes), ObjectRegistry.usual_palette(id)] if palettes.size() > 1 else ""])
 	return "Shapes: %s\nObjects, for the step object: %s\nMaterials: %s (water, and what else can be walked through: %s)" % [", ".join(MapEdit._shapes()),
 		", ".join(objects) if objects else "none yet",
-		", ".join(MapEdit._materials()), ", ".join(range(1, MaterialRegistry.count()).filter(
+		", ".join(MapEdit._materials()), ", ".join(range(MaterialRegistry.known()).filter(
 			func(id: int) -> bool: return not MaterialRegistry.collides(id)).map(MaterialRegistry.get_name_of))]
 
 func _read_blocks(args: Dictionary) -> Dictionary:

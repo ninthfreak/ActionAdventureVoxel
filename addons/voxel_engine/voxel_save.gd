@@ -15,6 +15,9 @@ class_name VoxelSave
 ##   strip          true for a driving strip (StripMaker): there is land that is not blocks
 ##   gen_version, params_hash   which map generator made it (voxel_world.gd)
 ##
+## A block whose shape or material there is no more is kept, by its name, and drawn as a stand-in
+## (ShapeRegistry.stand_in): `last_missing` says which. It is itself again once it is exported again.
+##
 ## Version 2 (until 2026-12-29) had one palette of "material.shape" names, and the blocks'
 ## ids in `chunks`. Those still open (_from_v2), and the file is kept beside the map, as
 ## "<name> (old blocks).vxel", when the map is saved over it.
@@ -24,6 +27,8 @@ const COMPRESSED := "GCPF"                           ## what a file Godot compre
 
 ## Metadata (e.g. gen_version) from the most recent successful load_world call.
 static var last_meta: Dictionary = {}
+## The blocks of the map last read that there is no shape or no material for: "slab-half in brick" -> how many.
+static var last_missing: Dictionary = {}
 
 static func save_world(world: Node, path: String, meta: Dictionary = {}) -> Error:
 	var dir_path := path.get_base_dir()
@@ -113,8 +118,21 @@ static func load_world(world: Node, path: String) -> Error:
 	var save_data := read(path)
 	if save_data.is_empty():
 		return ERR_PARSE_ERROR
+	if not has_room(save_data):
+		return ERR_OUT_OF_MEMORY
 	put_in(world, save_data)
 	return OK
+
+## Whether there are ids enough for the names in a map that are not known here. One that there
+## are not is not to be opened: some of its blocks would be lost.
+static func has_room(save_data: Dictionary) -> bool:
+	var new_to := func(names: Array, finder: Callable) -> int:
+		return names.filter(func(one: String) -> bool: return finder.call(one) < 0).size()
+	if ShapeRegistry.count() + new_to.call(save_data["shape_palette"], ShapeRegistry.get_id) <= ShapeRegistry.MOST \
+			and MaterialRegistry.count() + new_to.call(save_data["mat_palette"], MaterialRegistry.get_id) <= MaterialRegistry.CHECKERED:
+		return true
+	push_error("map: it has more shapes or materials that are missing here than there is room for, so it was not opened")
+	return false
 
 ## Put a map that was read into the world, over what is there.
 static func put_in(world: Node, save_data: Dictionary) -> void:
@@ -126,16 +144,18 @@ static func put_in(world: Node, save_data: Dictionary) -> void:
 		"depth": int(save_data.get("depth", 0)),
 		"strip": save_data.get("strip") == true,
 	}
-	var shape_ids := PackedInt32Array()               # by the file's id; -1 for one there is no more
+	var shape_ids := PackedInt32Array()               # by the file's id; -1 for one not known, until a block has it
 	var mat_ids := PackedInt32Array()
 	for shape_name: String in save_data["shape_palette"]:
 		shape_ids.append(ShapeRegistry.get_id(shape_name))
 	for material_name: String in save_data["mat_palette"]:
 		mat_ids.append(MaterialRegistry.get_id(material_name))
 	# as a rule there is nothing to look up, block by block
-	var same_ids: bool = save_data["shape_palette"] == _shape_names() and save_data["mat_palette"] == _material_names()
+	var same_ids: bool = save_data["shape_palette"] == _shape_names() and save_data["mat_palette"] == _material_names() \
+		and ShapeRegistry.count() == ShapeRegistry.known() and MaterialRegistry.count() == MaterialRegistry.known()
 
-	var lost := {}                                    # block -> how many: what there is no more, or never was
+	var lost := {}                                    # block -> how many: with a number that the file has no name for
+	last_missing = {}
 	var rots: Dictionary = save_data.get("rots", {})
 	for ck: Vector3i in save_data["chunks"]:
 		var data := ChunkData.new()
@@ -148,18 +168,27 @@ static func put_in(world: Node, save_data: Dictionary) -> void:
 				var was := Vector2i(data.shapes[i], data.mats[i])
 				if was.x == ShapeRegistry.AIR:
 					continue
-				var shape := shape_ids[was.x] if was.x < shape_ids.size() else -1
-				var mat := mat_ids[was.y] if was.y < mat_ids.size() else -1
-				if shape < 0 or mat < 0:
+				if was.x >= shape_ids.size() or was.y >= mat_ids.size():
 					lost[was] = lost.get(was, 0) + 1
-					shape = ShapeRegistry.AIR
-					mat = 0
-				data.shapes[i] = shape
-				data.mats[i] = mat
+					data.shapes[i] = ShapeRegistry.AIR
+					data.mats[i] = 0
+					continue
+				if shape_ids[was.x] < 0:
+					shape_ids[was.x] = ShapeRegistry.stand_in(save_data["shape_palette"][was.x])
+				if mat_ids[was.y] < 0:
+					mat_ids[was.y] = MaterialRegistry.stand_in(save_data["mat_palette"][was.y])
+				var now := Vector2i(shape_ids[was.x], mat_ids[was.y])
+				if Blocks.is_missing(now):
+					var what := "%s in %s" % [ShapeRegistry.get_name_of(now.x), MaterialRegistry.get_name_of(now.y)]
+					last_missing[what] = last_missing.get(what, 0) + 1
+				data.shapes[i] = now.x
+				data.mats[i] = now.y
 		world.set_chunk_data(ck, data)
 	for was: Vector2i in lost:
-		push_warning("map: %d blocks of shape %s in %s left out, as there is no such block now" % [lost[was],
+		push_warning("map: %d blocks of shape %s in %s left out, as the file does not say what they are" % [lost[was],
 			_name_at(save_data["shape_palette"], was.x), _name_at(save_data["mat_palette"], was.y)])
+	for what: String in last_missing:
+		push_warning("map: %d blocks of %s are kept, and drawn checkered: there is no such block now" % [last_missing[what], what])
 
 	world.rebuild_all()
 

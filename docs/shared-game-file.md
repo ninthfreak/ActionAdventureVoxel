@@ -1,0 +1,225 @@
+# The shared game file
+
+One file for a game, used by both this project and VoxelCharacterMaker's editor. Owner, 2026-12-31: "we need
+to have a packaged saved file, that will include the definitions for maps, objects, archetypes, etc that's saved
+locally, apart from what's stored in the repositories, and *shared* between both related projects."
+
+**Nothing of it is built** but step 4 below. This is the game's half, for the editor's side to answer (the questions are at the
+end). All of it is proposed, by Claude, but for what is quoted from the owner and what is under "Decided".
+
+## Decided (owner)
+
+- **One file for the whole game**, maps included, and not maps in files of their own beside it (2026-12-31: "One file").
+- **It is in `/home/sass/Documents/game_dev/Diesel_world/`**, beside the two projects and in neither repository (2026-12-31).
+- **Many maps of very different sizes, joined by portals**, as in Oblivion or Fallout 3 (2026-12-31). A city's districts
+  may be maps of their own, with a short load between them: "Short loads are fine".
+
+## In short
+
+- **The file is the editor's `.chargame`**, which is a package already (a ZIP). Maps are added to it.
+- **Each program writes only its own part**, and copies the other's through as it is.
+- **The game's part is one folder in it, `world/`.** All the rest is the editor's.
+- **A player's progress is never in it.**
+
+## Who writes what
+
+| In the file | What | Written by |
+|---|---|---|
+| `game.json` | Items, objects, vehicles, engines, blocks, materials, characters, archetypes, policies, facts, signs | Editor |
+| `animations/`, `textures/`, `sign_drawings/` | Clips and pictures | Editor |
+| `world/world.json` | The list of maps, and how the game starts | **Game** |
+| `world/maps/<id>.vxel` | One map each | **Game** |
+
+Each may read all of it. The format of `world/` is described here, that of the rest in VoxelCharacterMaker's SPEC.md, section 7.
+
+### What stays out
+
+| What | Where it is |
+|---|---|
+| A player's progress | A save file of its own, not designed yet |
+| Movement and camera settings | `scenes/*.tres` in this repo: they belong to the program |
+| Shaders, scenes, code | This repo |
+
+## The rules
+
+1. **Write only your own part.** The editor leaves `world/` as it is; the game leaves all else as it is.
+2. **Copy from the file on disk at the moment of saving**, not from what was read when it was opened. The other
+   program may have saved since.
+3. **Copy without understanding.** The bytes are passed on, so a part from a newer version is safe too.
+4. **Each part has its own version number.** A newer `world/` never stops the editor from opening the file. A
+   newer `game.json` never stops the game from saving a map.
+5. **A save cut short leaves the last one whole.** Write beside it, then swap. Each program uses its own name for
+   the file beside it. If the file changed between reading and swapping, begin the save again.
+6. **Names are ids.** A map points at things by id, never by the name shown. An id is not changed once used.
+7. **What is missing is kept and shown**, never dropped. See "When something is missing".
+
+Rules 1 and 2 are for two programs with the same file open. They do not help with two copies of the *same* program:
+there the last save wins, as now.
+
+## What the game needs to save
+
+### A map
+
+| What | Today | Change |
+|---|---|---|
+| Blocks: shape, material, turn | In the `.vxel`, with a list of names | None |
+| Objects: id, turn, palette, engines, open or not | In the `.vxel` | None |
+| Marks | In the `.vxel` | None |
+| How deep the rock goes, whether it is a driving strip | In the `.vxel` | None |
+| Name shown | The file's name | In `world.json` |
+| **Facts**: what is true of this place | Not there | New, such as `{"city": "coco"}` |
+| **People**: who is about, how many, where | Set in the scene, the same on every map: 12 of "villager", within 32 m of the middle | New |
+| **Entrances**: where one arrives, and faces | Not there | New, in the `.vxel`. See "How maps fit together" |
+| **Part of**: the city or district it is in | Not there | New, in `world.json` |
+
+**Facts and people go with the editor's new archetypes.** Those are asked for with facts
+(`setup_rolled(game file, archetype, number, facts)`). So a map says once that it is Coco, and its people are
+dressed for Coco with nothing set on each.
+
+One entry of `people`:
+
+| Field | Meaning | Example |
+|---|---|---|
+| `archetype` | Id of the kind of person | `"office_worker"` |
+| `count` | How many | `12` |
+| `middle`, `roam` | Where they keep to, in meters | `[0, 0, 19]`, `32` |
+| `facts` | More facts, over the map's own | `{"job": "belt_man"}` |
+| `numbers` | Only for particular people: the same number is the same person each time | `[41, 7]` |
+
+Or `character` in place of `archetype`, for one saved character.
+
+### How maps fit together
+
+The owner asked for the collection, the portals and a way to group districts; how it is done here is proposed.
+
+**Groups.** Each map says what it is `part_of`: a group, or another map. That makes a tree: an engine house in Coco's
+homes, in Coco.
+
+- A group is a name and facts, with no map of its own. Coco is one.
+- Facts pass down the tree, and the nearest wins: an embassy's map in Coco can have its own city's color.
+- The grouping is never read from an id or a name. So a map can be renamed or moved to another group, and
+  nothing that points to it breaks.
+- Groups and maps share one set of ids. A map cannot be part of itself, by any way round.
+
+**Entrances and links.** An entrance is a named spot in a map and the way one faces there, such as `north-gate`. It is
+kept in the map, so it goes where the map goes. A link joins two entrances, and is kept in `world.json`, so both
+ends can be checked without reading a map.
+
+- A link works both ways, unless it has `"one_way": true`.
+- A link points to the entrance's id, not its position: a gate can be moved.
+- A link whose map or entrance is gone is kept and told of, as blocks are, and its door does not open.
+- Door, gate, train or tunnel: one kind of link. What it looks like is the object standing there.
+- One arrives beside the door, not in it, or one would go straight back.
+
+**Where a district is in its city.** `at` is the place of the map's own 0, 0, 0 in what it is part of, in meters. It is
+not needed to play. It keeps gates and landmarks in line, makes a city map possible, and leaves the way open to
+join districts with no load later.
+
+**The open land** is on the same list, but 40 to 50 km cannot be one `.vxel` that is read whole. How it is kept is not
+designed (`docs/world-scale.md`).
+
+### `world/world.json`
+
+```json
+{
+	"format": "world",
+	"version": 1,
+	"start": {"map": "coco-homes", "entrance": "north-gate", "character": "traveler"},
+	"groups": {
+		"coco": {"name": "Coco", "facts": {"city": "coco"}}
+	},
+	"links": [
+		{"from": ["coco-homes", "engine-house"], "to": ["coco-homes-engine", "door"]}
+	],
+	"maps": {
+		"coco-homes-engine": {"name": "Engine house", "part_of": "coco-homes"},
+		"coco-homes": {
+			"name": "Homes",
+			"part_of": "coco",
+			"at": [0, 0, 0],
+			"uses": {
+				"shapes": ["cube", "stairs-4"],
+				"materials": ["bitumen", "concrete"],
+				"objects": ["door", "kerosene-lamp-hang"],
+				"archetypes": ["office_worker"],
+				"characters": []
+			}
+		}
+	}
+}
+```
+
+`uses` is worked out by the game at each save. With it the editor can say "3 maps use this" before something is
+deleted, without having to read a map.
+
+## When something is missing
+
+**Built, 2026-12-31:** a block whose shape or material is gone stays in the map under its own name, turn and all
+(`ShapeRegistry.stand_in`, `MaterialRegistry.stand_in`). Before, it turned into air, and the next save made that permanent.
+
+- It is solid, and drawn in black and magenta checkers; one without its shape is a cube.
+- File > Open says which are missing and how many. So does Claude's `map_info`.
+- Exported again, it is itself again the next time the game starts. Or `replace` can change it, by its old name.
+- It is not among the blocks to build with.
+- A map that misses more than there is room for (127 materials in all) is not opened, so that nothing is lost.
+- A map with missing blocks takes longer to open: 2.4 s for Coco's homes, 0.3 s without.
+
+An object that is gone stays in the map too, as before, and is drawn as a magenta box.
+
+Proposed: the editor warns before it deletes what a map uses, and may still delete it.
+
+## Traps found
+
+| Trap | Where | What to do |
+|---|---|---|
+| The editor's save writes only the parts it knows, so **`world/` would be lost** | `GameFile.save_to` | The editor's step, before any map goes in |
+| The game reads game files up to version 58; the editor writes 61 | `GameFile.VERSION` | Copy the character system in again. Until then the game can save maps, but not read the rest |
+| Ids are spelled two ways: `slab_half` in the editor, `slab-half` in its exports and so in maps | `BlockGlb.file_name` | Choose one for the file. Two ids that differ only in this would be one file |
+| The map `world` is **made anew and saved over** at the start of the game when the generator has changed | `VoxelWorld._ready` | The game opens the last map, and never writes over one by itself |
+| Opening a door or changing an engine in play changes the map, and is saved with it | `VoxelWorld.objects` | Once there is player progress, it belongs there |
+
+## Where the file is
+
+In `Diesel_world/`, beside the two projects. **Not in `user://`**: that is a different folder for each
+program, and for each way of starting Godot. There are three `maps` folders of this game on the owner's computer
+already, two of them in launchers' own data.
+
+The game's File > Open and Save As begin there, and can go anywhere (built, 2026-12-31).
+
+Both programs remember the last file opened. As it is in no repository, git does not keep old copies: each
+program puts one in a `backups` folder beside it before its first save of the day, and keeps the last 10.
+
+## Order of work
+
+| Step | What | Who | Difficulty | Confidence |
+|---|---|---|---|---|
+| 1 | Agree on this page | Both | Low | High |
+| 2 | Leave `world/` as it is when saving (rules 1 to 5) | Editor | Low to medium | High |
+| 3 | Open and save maps in the shared file; take old `.vxel` maps in | Game | Medium | High |
+| 4 | **Built.** Blocks that are missing are kept | Game | Medium | Medium |
+| 4b | Groups, entrances and links, and going from one map to another in play | Game, after step 3 | Medium | High |
+| 5 | People and facts on each map | Game, when archetypes are settled | Medium | Medium |
+| 6 | Blocks, materials and objects read from the file as the game runs, with no export | Game, perhaps with code of the editor's | Medium to high | Low to medium |
+
+**Step 2 comes before step 3**, or the editor's next save takes the maps out again.
+
+Until step 6 the exported folders (`shapes/`, `materials/`, `objects/`, `placed/`) stay as they are, and a new block
+still has to be exported to be seen in the game.
+
+Checks for steps 2 and 3, in each repo: save with the other's part there, and compare it byte for byte; save when the
+other has saved since the file was opened; save with a part from a later version.
+
+Not measured: how long a save takes when some 9 MB of pictures are copied through.
+
+## Questions for the editor's side
+
+1. Can `GameFile.save_to` keep `world/` by rule 2, read from disk as it saves?
+2. Is anything else of the editor's to be in the file that is not there today?
+3. Which spelling of ids is right, and does an id ever change after it is made?
+4. "Casts" in `game.json` are the new archetypes. Is that the name to build on, or will it change?
+5. Can the game ask which facts and values there are, to offer them when a map is set up?
+6. What would step 6 need: can the exporters' code build a mesh in memory, without writing a `.glb`?
+
+## For the owner to decide
+
+1. Whether the game and the editor become one program in time. This works either way: the parts stay apart.
