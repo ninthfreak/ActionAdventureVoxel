@@ -250,6 +250,12 @@ static func roll(w: GameFile, archetype_id: String, number: int, given: Dictiona
 				if thing.has("on"):
 					one["on"] = thing["on"].call(c, w)
 				why[thing["id"]] = one
+	for worn: Dictionary in c.worn:                         # each thing they wear on its own
+		if ClothWear.can(w.worn_item(worn)):
+			var aspect: String = ClothWear.ASPECT + worn["item"]
+			var one := _settle(w, aspect, policies, known, c, number)
+			if one["by"] != "":
+				why[aspect] = one
 	return {"who": c.duplicate_as(c.id, c.name), "facts": known, "why": why}
 
 

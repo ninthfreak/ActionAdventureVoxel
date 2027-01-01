@@ -7,6 +7,9 @@ extends RefCounted
 ## ideal"; docs/SYMBOLS_AND_CATALOG.md). Something new is one entry here, and is then in all of them: never a list of these
 ## anywhere else.
 ##
+## How each garment is worn is an entry for each garment ("open.uniform_jacket"; ClothWear.ASPECT): asked for by its id, and
+## listed where a game is given (`ids`). They are rolled last, for what the person wears.
+##
 ## An entry, in the order the things are rolled (a policy's target sees only what is before what it sets):
 ##
 ##   id         the character's field, and its name in a policy's "people"
@@ -58,10 +61,15 @@ static func entries() -> Array[Dictionary]:
 	return _entries
 
 
-static func ids() -> Array[String]:
+## With a game, how each of its garments that opens is worn too.
+static func ids(game: GameFile = null) -> Array[String]:
 	var out: Array[String] = []
 	for e in _entries:
 		out.append(e["id"])
+	if game != null:
+		for id in game.clothing_ids():
+			if ClothWear.ever(game.item(id)):
+				out.append(ClothWear.ASPECT + id)
 	return out
 
 
@@ -71,12 +79,16 @@ static func has(id: String) -> bool:
 
 ## An entry, {} if there is none.
 static func entry(id: String) -> Dictionary:
+	if not ClothWear.item_of(id).is_empty():
+		return _open(ClothWear.item_of(id))
 	var at := place_of(id)
 	return _entries[at] if at >= 0 else {}
 
 
 ## Where in the order a thing is rolled; -1 if there is none.
 static func place_of(id: String) -> int:
+	if not ClothWear.item_of(id).is_empty():
+		return _entries.size()
 	for i in _entries.size():
 		if _entries[i]["id"] == id:
 			return i
@@ -210,21 +222,22 @@ static func _all() -> Array[Dictionary]:
 	]
 	for place in ClothSymbols.PLACES:
 		out.append(_symbol(place))
-	out.append({"id": ClothWear.ASPECT, "page": KIT, "kind": WORD, "after_kit": true, "name": "Open or closed",
-		"is": "How they wear whatever has a zip or buttons: closed, or open to the chest, belly or waist.",
-		"about": "How they wear everything with a 'closing' (a zip or buttons) over the chest: 'closed', 'to_chest', 'to_belly', 'to_waist', or 'as_made', "
-			+ "as the garment is, whatever an outfit says. Settled last, after the kit; no target can ask about it.",
-		"choices": func(_g: GameFile, _l: LowpolyLibrary) -> Array: return _named([ClothWear.AS_MADE_CHOICE] + Array(ClothWear.WAYS),
+	return out
+
+
+## How one garment is worn, closed or open: an entry for each garment there is, made when it is asked for.
+static func _open(item_id: String) -> Dictionary:
+	return {"id": ClothWear.ASPECT + item_id, "page": KIT, "kind": WORD, "after_kit": true, "name": item_id,
+		"is": "How this one garment is worn: closed, open so far, or unzipped; a helmet, its visor up or down. It says nothing of anything else they wear.",
+		"choices": func(g: GameFile, _l: LowpolyLibrary) -> Array: return _named(ClothWear.ways_of(g.item(item_id) if g != null else null),
 			func(way: String) -> String: return ClothWear.WORDS[ClothWear.clean(way)]),
 		"plain": func(_c: CharacterDef, _own: Dictionary) -> Variant: return ClothWear.AS_MADE_CHOICE,
 		"unsaid": "no policy sets it: a saved outfit keeps its own, and the rest is as made.",
-		"give": func(c: CharacterDef, v: Variant, _own: Dictionary, g: GameFile) -> void: ClothWear.give(g, c, String(v)),
-		"on": func(c: CharacterDef, g: GameFile) -> Array: return ClothWear.worn_with(g, c).map(func(e: Dictionary) -> String: return e["item"]),
+		"give": func(c: CharacterDef, v: Variant, _own: Dictionary, _g: GameFile) -> void: ClothWear.give(c, item_id, String(v)),
 		"why_not": func(g: GameFile, items: Array) -> String:
-			if items.any(func(id: String) -> bool: return ClothWear.ever(g.item(id))):
-				return ""
-			return "Nothing in this archetype's kit opens. Give a garment a zip or buttons: Clothes tab, Item page, Front."})
-	return out
+			if not ClothWear.ever(g.item(item_id)):
+				return "It has no zip or buttons over the chest to open, and no visor. Clothes tab, Item page, Front; a helmet, Items tab, Fit page."
+			return "" if items.has(item_id) else "Nothing in this archetype's kit puts it on."}
 
 
 ## A symbol on what somebody wears, in one of its places (ClothSymbols): the garments say whether they have it.

@@ -55,8 +55,8 @@ const OWN_SHAPES: Array[String] = ["ponytail", "bun", "horns", "pauldrons"]
 ## The type a long beard was, before it was the character's own (it is read from older files only).
 const OLD_BEARD := "long_beard"
 const BUN_POSITIONS: Array[String] = ["top", "back", "nape"]
-## An open front's V reaches the chest, the belly or the waist; a collar is a band, has points, or is open; a tie.
-const DEPTHS: Array[String] = ["to_chest", "to_belly", "to_waist"]
+## An open front's V reaches the chest, the belly or the waist, or it is open to the hem, its fronts hanging apart; a collar is a band, has points, or is open; a tie.
+const DEPTHS: Array[String] = ["to_chest", "to_belly", "to_waist", "to_hem"]
 const COLLARS: Array[String] = ["band", "points", "open"]
 const TIES: Array[String] = ["necktie", "bow"]
 ## A role's starting color, in roles_of: the color the item's first role has in each palette (a lapel or a collar starts
@@ -211,7 +211,7 @@ static func param_spec(type: String) -> Array:
 		]
 		"front": return [
 			{"name": "depth", "label": "V down to", "type": "enum", "default": "to_belly", "options": DEPTHS,
-				"hint": "Where the V ends: the lowest button"},
+				"hint": "Where the V ends: the lowest button. To hem: open all the way, the two sides hanging apart"},
 			{"name": "lapels", "label": "Lapels", "type": "int", "default": 2, "min": 0, "max": 3,
 				"hint": "0 none, 1 narrow, 2 usual, 3 wide. They roll back from the V, in their own color"},
 			{"name": "cutaway", "label": "Parted below the button", "type": "int", "default": 2, "min": 0, "max": 3,

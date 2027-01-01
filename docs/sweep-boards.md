@@ -32,8 +32,9 @@ places it, joins it, and says what is on it.
   All go by one clock (`SweepBoards.clock`), which starts with the game and is not saved.
 - A sign saved while the carriage runs shows the finished pictures when opened.
 - An icon deleted in the editor shows blank, and is back if it is exported again.
-- The face is at the front of its block and the frame 30 cm deep, so against a wall there are 70 cm of air
-  behind it, where the mechanism shows. The editor made it so.
+- A sign stands at the back of its block, 43 cm deep, and touches the block behind: it hangs on a wall (owner,
+  2027-01-01). Its back is open, so the mechanism shows through a window behind it, or on poles. Put it in the
+  block in front of the wall, not in place of a wall block.
 
 ## Left for later
 

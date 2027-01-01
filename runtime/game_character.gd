@@ -930,14 +930,15 @@ func put_on_later(item_id: String, palette: String = "", symbols: Variant = null
 	return _put_on(item_id, palette, symbols, open, version, true)
 
 
-## Open or close what this character wears that has a zip or buttons (ClothWear): "closed", "to_chest", "to_belly", "to_waist", or
-## "" for as it is made. All of it, or one item by its id. Returns whether anything changed. It is dressed again, as by put_on.
-func wear_open(way: String, item_id: String = "", later: bool = false) -> bool:
+## Open or close one thing this character wears that has a zip or buttons (ClothWear): "closed", "to_chest", "to_belly",
+## "to_waist", "to_hem" (unzipped; to the waist for what has legs), or "" for as it is made; a helmet's visor, "visor_up" or "visor_down". Nothing else they wear changes.
+## Returns whether anything changed. It is dressed again, as by put_on.
+func wear_open(way: String, item_id: String, later: bool = false) -> bool:
 	if definition == null or game_file == null:
 		return false
 	var worn := definition.worn.duplicate(true)
 	for e: Dictionary in worn:
-		if (item_id.is_empty() or e["item"] == item_id) and ClothWear.can(game_file.worn_item(e)):
+		if e["item"] == item_id and ClothWear.can(game_file.worn_item(e)):
 			e.erase("open")
 			if not ClothWear.clean(way).is_empty():
 				e["open"] = way

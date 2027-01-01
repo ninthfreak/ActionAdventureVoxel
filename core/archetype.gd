@@ -161,6 +161,8 @@ func same_as(other: Archetype) -> bool:
 ## An item was deleted from the game file: no piece and no rule names it any more. A choice that was only that item
 ## is nothing now.
 func drop_item(item_id: String) -> void:
+	people.erase(ClothWear.ASPECT + item_id)
+	rules.assign(rules.filter(func(rule: Dictionary) -> bool: return rule.get("aspect", "") != ClothWear.ASPECT + item_id))
 	for slot in kit:
 		for choice in ((slot as Dictionary)["choices"] as Array):
 			var pieces: Array = (choice as Array)[0]
@@ -389,7 +391,9 @@ static func _words(list: Array) -> Array:
 ## {aspect: spec}, the aspects there are and the specs that say something.
 static func _clean_people(raw: Dictionary) -> Dictionary:
 	var out := {}
-	for aspect in Catalog.ids():
+	var each: Array = raw.keys().filter(func(key: Variant) -> bool: return key is String and not ClothWear.item_of(key).is_empty())
+	each.sort()
+	for aspect: String in Catalog.ids() + each:
 		if raw.has(aspect):
 			var spec: Variant = _clean_spec(aspect, raw[aspect])
 			if spec != null:

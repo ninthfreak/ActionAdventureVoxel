@@ -14,7 +14,7 @@ class_name SweepBoards
 const ID := "sweep-board"
 const SETTINGS_FILE := "res://sweep_board.json"      ## both from the editor's export
 const ICONS_FILE := "res://sweep_icons.json"
-const DEEP := 0.3                                    ## how far the frame goes back from the front of its block
+const DEEP := SweepSign.DEPTH                        ## how deep a sign is, from its front to the back of its block: it hangs on the wall behind
 const BLANK := ""
 const SECONDS_LEAST := 10.0                          ## a long sign takes that to be swept
 const SECONDS_MOST := 3600.0

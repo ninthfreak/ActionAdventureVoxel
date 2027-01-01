@@ -22,9 +22,9 @@ extends Node3D
 ## (the right) to the leftmost column that differs, turns around, and writes back to the park side. Content set while
 ## the carriage runs waits, the newest only, and is written after. A sign that is not updating does no work.
 ##
-## The node's origin is at the middle of the floor of the sign's first block, the one at the viewer's left; the
-## face is at the block's front (Godot -z), and further blocks go toward -x, a block a meter. Nothing is an object a
-## pixel: the face is one MultiMesh, and a pixel's flip is worked out in the shader from when it starts.
+## The node's origin is at the middle of the floor of the sign's first block, the one at the viewer's left. The sign
+## looks toward Godot -z and stands at the back of its block, DEPTH deep, touching the block behind: it hangs on a wall
+## (owner, 2027-01). Further blocks go toward -x, a block a meter. Nothing is an object a pixel: the face is one MultiMesh, and a pixel's flip is worked out in the shader from when it starts.
 ##
 ## Everything it draws is in one child node, Parts, and a build (a join, a split, a new setting) makes only that
 ## again: what the game adds to the node (a collider, a light) stays. The node can move or change length on a join
@@ -59,11 +59,15 @@ const PHASE_NAMES := ["idle", "blank", "turn", "write"]
 ## The face's height in a block (a frame band above and below), and a tile's size in its cell.
 const FACE_HEIGHT := 0.9
 const TILE_FILL := 0.92
-const FACE_Z := -0.44
+const DEPTH := 0.426               ## from the front of the frame to the back of the block (a game's collider: this deep)
+const STRAP := 0.016               # the straps and rivets on the back of the frame, which touch the wall
+const SET_BACK := 1.0 - DEPTH      # how far back Parts stands: in it, the front of the frame is at z -0.5
+const TILE_Z := -0.44              # the face, in Parts
+const FACE_Z := TILE_Z + SET_BACK  ## the face, in the sign's own space
 const STEP := 1.0 / 120.0          # advance() moves in steps no longer than this
 const PIN_TIME := 0.05             # how long the pins stay out after a write
 
-## The mechanism at the back (Godot meters; z grows toward the back). It is drawn only: nothing in it changes what
+## The mechanism at the back (Godot meters, in Parts; z grows toward the back, which is at DEPTH - 0.5). It is drawn only: nothing in it changes what
 ## the sign does.
 const COILS := 8                   # solenoid coils on the carriage, each firing a share of the rows
 const PLUNGER_Z := -0.19
@@ -77,7 +81,7 @@ const GEAR_R := 0.055
 const GEAR_RATIO := 2.2            # the motor turns this many times a turn of the screw
 const GEAR_D := 0.025              # the gears' face, from the park end
 const ROLLER_R := 0.015
-const CHAIN_Y := 0.0325            # the lower run's middle
+const CHAIN_Y := 0.0825            # the lower run's middle
 const CHAIN_R := 0.04              # the radius of the chain's turn
 const CHAIN_Z := -0.155
 const CHAIN_LINK := 0.04
@@ -689,6 +693,7 @@ func _build() -> void:
 		_parts.free()
 	_parts = Node3D.new()
 	_parts.name = PARTS
+	_parts.position.z = SET_BACK
 	add_child(_parts)
 	var col_pitch := 1.0 / ppb
 	var row_pitch := FACE_HEIGHT / ppb
@@ -710,7 +715,7 @@ func _build() -> void:
 	for r in ppb:
 		for c in width:
 			_tiles.set_instance_transform(r * width + c,
-				Transform3D(Basis(), Vector3(column_x(c + 0.5), row_y(r), FACE_Z)))
+				Transform3D(Basis(), Vector3(column_x(c + 0.5), row_y(r), TILE_Z)))
 	_set_all_tiles()
 	var face := MultiMeshInstance3D.new()
 	face.name = "Face"
@@ -718,7 +723,7 @@ func _build() -> void:
 	face.material_override = _material
 	_parts.add_child(face)
 	# A board behind the tiles, clear of their turning: it hides the carriage from the front and shows it at the back.
-	var board_z := FACE_Z + maxf(0.03, tile * 0.6)
+	var board_z := TILE_Z + maxf(0.03, tile * 0.6)
 	_parts.add_child(_box("Board", Vector3(blocks, FACE_HEIGHT, 0.01), Vector3(0.5 - blocks / 2.0, 0.5,
 		board_z + 0.005), a.darkened(0.4)))
 	_build_frame()
@@ -757,7 +762,7 @@ func _show() -> void:
 		if out and r < _pins_out.size() and _pins_out[r] == 1:
 			z = -0.025
 			kicked[r * COILS / ppb] = true
-		_pins.set_instance_transform(r, Transform3D(Basis(), Vector3(0, row_y(r), FACE_Z + 0.07 + z)))
+		_pins.set_instance_transform(r, Transform3D(Basis(), Vector3(0, row_y(r), TILE_Z + 0.07 + z)))
 	for g in _plungers.size():
 		_plungers[g].position.z = PLUNGER_Z + (0.012 if kicked[g] else 0.0)
 	if is_equal_approx(d, _drawn_d) and is_equal_approx(speed, _drawn_speed):
@@ -785,7 +790,7 @@ func carriage_x() -> float:
 	return _px(_carriage_d())
 
 
-## Where the motor is, at the park end.
+## Where the motor is, at the park end (in Parts).
 func motor_at() -> Vector3:
 	return Vector3(_px(GEAR_D + 0.08), SCREW_Y - GEAR_R - GEAR_R / GEAR_RATIO, SCREW_Z)
 
@@ -834,7 +839,8 @@ func _lay_chain(d_c: float) -> void:
 		_chain.set_instance_transform(i, Transform3D(basis, Vector3(_px(d), y, CHAIN_Z)))
 
 
-## The frame: a band above and below the face, riveted, with a strap at each block's seam; a cap at each end hiding
+## The frame: a band above and below the face, deep enough to hold the mechanism between them, open at the back (it is
+## seen through a window behind it, or on poles), riveted, with a strap at each block's seam; a cap at each end hiding
 ## the track's ends; the two rails; and the tray the drag chain lies in.
 func _build_frame() -> void:
 	_frame = Node3D.new()
@@ -846,7 +852,7 @@ func _build_frame() -> void:
 	var band := (1.0 - FACE_HEIGHT) / 2.0
 	var long := float(blocks)
 	var mid_x := 0.5 - long / 2.0
-	var depth := 0.3
+	var depth := DEPTH - STRAP
 	var mid_z := -0.5 + depth / 2.0
 	var back := -0.5 + depth
 	_frame.add_child(_box("Top", Vector3(long, band, depth), Vector3(mid_x, 1.0 - band / 2.0, mid_z), dark))
@@ -857,11 +863,11 @@ func _build_frame() -> void:
 		_frame.add_child(_box("Cap%d" % end, Vector3(cap, FACE_HEIGHT, 0.21), Vector3(x, 0.5, -0.325), dark))
 	for y in [band + 0.04, 1.0 - band - 0.04]:
 		_frame.add_child(_box("Rail", Vector3(long, 0.025, 0.025), Vector3(mid_x, y, -0.27), iron))
-	# A strap over each seam and at each end, on the back of both bands.
+	# A strap over each seam and at each end, on the back of both bands: what touches the wall.
 	for i in blocks + 1:
 		var x := clampf(0.5 - i, 0.5 - long + 0.03, 0.47)
 		for y in [band / 2.0, 1.0 - band / 2.0]:
-			_frame.add_child(_box("Strap", Vector3(0.06, band + 0.01, 0.01), Vector3(x, y, back + 0.005), iron))
+			_frame.add_child(_box("Strap", Vector3(0.06, band + 0.01, STRAP), Vector3(x, y, back + STRAP / 2.0), iron))
 	# Rivets along the back of both bands, an eighth of a meter apart.
 	var rivets := MultiMesh.new()
 	rivets.transform_format = MultiMesh.TRANSFORM_3D
@@ -874,15 +880,15 @@ func _build_frame() -> void:
 		for k in 2:
 			var y := band / 2.0 if k == 0 else 1.0 - band / 2.0
 			rivets.set_instance_transform(i * 2 + k, Transform3D(Basis(), Vector3(0.5 - (i + 0.5) / 8.0, y,
-				back + 0.012)))
+				back + STRAP - 0.004)))
 	var rivet_node := MultiMeshInstance3D.new()
 	rivet_node.name = "Rivets"
 	rivet_node.multimesh = rivets
 	rivet_node.material_override = _flat(brass)
 	_frame.add_child(rivet_node)
 	# The chain's tray: a floor and a lip, along the bottom behind the carriage.
-	_frame.add_child(_box("Tray", Vector3(long - 0.02, 0.01, 0.06), Vector3(mid_x, 0.005, CHAIN_Z), iron))
-	_frame.add_child(_box("Lip", Vector3(long - 0.02, 0.03, 0.008), Vector3(mid_x, 0.02, CHAIN_Z + 0.03), iron))
+	_frame.add_child(_box("Tray", Vector3(long - 0.02, 0.01, 0.06), Vector3(mid_x, 0.055, CHAIN_Z), iron))
+	_frame.add_child(_box("Lip", Vector3(long - 0.02, 0.03, 0.008), Vector3(mid_x, 0.07, CHAIN_Z + 0.03), iron))
 
 
 ## The drive: a lead screw along the top that the carriage's nut rides, held in a bearing at each end, turned through

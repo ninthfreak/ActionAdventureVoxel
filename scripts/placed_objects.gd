@@ -145,7 +145,7 @@ func _put_up_boards() -> void:
 			var box := BoxShape3D.new()
 			box.size = Vector3(cells.size(), 1.0, SweepBoards.DEEP)
 			var body := _body(SweepBoards.ID, box)
-			body.position = Vector3(0.5 - cells.size() * 0.5, 0.5, (SweepBoards.DEEP - 1.0) * 0.5)
+			body.position = Vector3(0.5 - cells.size() * 0.5, 0.5, (1.0 - SweepBoards.DEEP) * 0.5)
 			made.add_child(body)
 			add_child(made)
 			_boards[key] = made

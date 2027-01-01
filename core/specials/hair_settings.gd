@@ -170,6 +170,18 @@ static func clean(values: Dictionary, masked: bool = false) -> Dictionary:
 	return out
 
 
+## The values as built under a helmet (LowpolyHelmet): what is there lies flat, a buzz cut's, and all that hangs or stands
+## on top is left off (lowpoly/hair.py under_helmet).
+static func under_helmet(values: Dictionary) -> Dictionary:
+	var out := clean(values)
+	for area in AREAS:
+		if STANDS.has(out["cut_" + area]):
+			out["cut_" + area] = "buzz"
+	for key in ["hair_front", "hair_locks", "hair_back", "hair_on_top"]:
+		out[key] = NONE
+	return out
+
+
 ## Why a choice does not apply with the other values as they are ("" if it does): a whole value (option ""), or one
 ## of its options. masked: the character wears a mask.
 static func why_not(values: Dictionary, key: String, option: String = "", masked: bool = false) -> String:

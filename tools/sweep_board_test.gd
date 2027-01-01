@@ -101,7 +101,7 @@ func _check_join() -> void:
 	var hit := _player.get_world_3d().direct_space_state
 	await _ticks(2)
 	var ray := hit.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(2, 0.5, 4), Vector3(2, 0.5, -4), PlacedObjects.LARGE))
-	_expect(not ray.is_empty() and absf(ray["position"].z - 0.5) < 0.01, "there is something to bump into, at its face")
+	_expect(not ray.is_empty() and absf(ray["position"].z - (SweepBoards.DEEP - 0.5)) < 0.01, "there is something to bump into, at its face")
 	_world.remove_object("out", a + Vector3i(1, 0, 0))
 	_expect(_signs().size() == 2 and _sign().shown == _bits(["arrow"]) and not _sign().is_busy(), "broken in the middle it is two again")
 	_world.history.undo()
@@ -241,7 +241,7 @@ func _check_build(main: Node) -> void:
 	_editor.object_turn = 0
 	_world.edit("one", {}, {Vector3i(0, 0, 0): _board(2)})
 	var camera := _player.get_node("FPSCamera") as Camera3D
-	camera.look_at_from_position(Vector3(4, 0.6, 0.35), Vector3(0.5, 0.5, 0.35))
+	camera.look_at_from_position(Vector3(4, 0.6, -0.3), Vector3(0.5, 0.5, -0.3))
 	await _ticks(3)
 	_editor._place_block()
 	_expect(_world.objects.get(Vector3i(1, 0, 0), {}).get("turn") == 2 and _signs().size() == 1, "put at the side of one, it goes on with that sign")

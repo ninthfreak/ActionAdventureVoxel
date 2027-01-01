@@ -60,7 +60,7 @@ const SPOT_NAME := "Spot"
 const FACING_STEP := 15.0                       ## a facing dragged in the view goes by this many degrees
 
 ## The starter objects: id -> name. A new game starts with these, to start from and to see what an object is.
-const STARTERS: Array[String] = ["telephone", "chair", "door", "window", "window_four_pane", "ladder", "fuel_drum",
+const STARTERS: Array[String] = ["telephone", "chair", "door", "window", "window_four_pane", "ladder", "ladder_half", "ladder_quarter", "fuel_drum",
 	"pipe", "pipe_corner", "pipe_valve", "pump_jack"]
 const STARTER_NAMES := {"telephone": "Telephone", "chair": "Chair", "door": "Door", "window": "Window",
 	"window_four_pane": "Window, four panes"}
