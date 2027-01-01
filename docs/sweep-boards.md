@@ -50,11 +50,14 @@ writing a message. In short: left to right, a modifier before what it changes, t
 
 ## The engine house (waits for its icons)
 
-Two rows of four blocks in the west wall. An engine house runs on a schedule, and homes save their chores for
-it (the whiteboard, "Neighborhood line shaft"), so that is what its board tells. A proposal:
+Two rows of four blocks in the west wall, a row for each engine. Owner, 2027-01-01: the icon for engine, its
+numeral, then one or two icons for its state. Three messages, 20 seconds each, and one engine always runs:
 
-| | Top row | Bottom row |
-|---|---|---|
-| The engine runs | Check, Engine | Gears, Not, Hand (keep hands clear) |
-| It is off until six | Not, Engine | Engine, Clock, 6 |
-| It is being repaired | Wrench, Engine | Hourglass (soon) |
+| Engine 1 | Engine 2 |
+|---|---|
+| Engine, 1, Check (running) | Engine, 2, Clock, 6 (on at six) |
+| Engine, 1, Check | Engine, 2, Wrench, Hourglass (in repair, soon) |
+| Engine, 1, Need, Fuel | Engine, 2, Check |
+
+The icons' ids, as the editor makes them from the files' names: `engine`, `n1`, `n2`, `n6`, `check`, `clock`,
+`wrench`, `hourglass`, `need`, `jerrycan`.
