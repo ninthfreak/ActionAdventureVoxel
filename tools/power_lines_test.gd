@@ -65,6 +65,7 @@ func _run() -> void:
 	_check_jams()
 	await _check_drawn()
 	await _check_claude()
+	await _check_e(main)
 	_check_cost()
 	print("power lines: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
 	quit(mini(_failed, 1))
@@ -206,6 +207,51 @@ func _check_claude() -> void:
 	_put({d: {"id": BIG, "turn": 0}})
 	read = await _link.answer_to("read_blocks", {"from": [float(d.x), float(d.y), float(d.z)], "to": [float(d.x), float(d.y), float(d.z)]})
 	_expect(not read["text"].contains("turns"), "and not of one that stands still")
+
+## E starts and stops an engine, and what it turns.
+func _check_e(main: Node) -> void:
+	var interact: Interact = main.get_node("Interact")
+	var player: CharacterBody3D = main.get_node("Player")
+	var chain := _chain()
+	var at: Vector3i = chain["at"][0]
+	chain["objects"][at].erase("runs")
+	_put(chain["objects"])
+	var cells := {}
+	for cell in ObjectRegistry.cells_of(at, chain["objects"][at]):
+		if cell.y == at.y:
+			cells[cell + Vector3i.DOWN] = Vector3i(ShapeRegistry.get_id("cube"), MaterialRegistry.get_id("concrete"), 0)
+	_world.edit("base", cells)
+	player._put_feet(Vector3(at) + Vector3(0.0, -0.98, -1.2))
+	player.reset_physics_interpolation()
+	for i in 5:
+		await physics_frame
+	await process_frame
+	_expect(interact.target() == at and interact._text.text == "E   Start the engine", "beside an engine on its base the note says E starts it (%s, %s)" % [interact.target(), interact._text.text])
+	var node: Node3D = _objects._nodes[at][2]
+	var engine: AnimationPlayer = node.find_children("*", "AnimationPlayer", true, false)[0]
+	await _press_e()
+	_expect(_world.objects[at].get("runs") == true and engine.is_playing() and _objects._wheels.size() == 4, "E starts it, and its line turns")
+	_expect(interact._text.text == "E   Stop the engine", "then E stops it")
+	var crank: Node3D = node.find_child("Crank", true, false)
+	await _press_e()
+	var was := crank.transform
+	await _ticks(3)
+	_expect(not _world.objects[at].has("runs") and _objects._wheels.is_empty() and crank.transform == was, "all of it stands still")
+	_expect(_objects._nodes[at][2] == node, "and it is the same engine, stopped where it was")
+	await _press_e()
+	_world.save_map("user://power_lines_test.vxel")
+	_world.load_map("user://power_lines_test.vxel")
+	await _ticks(2)
+	_expect(_objects._wheels.size() == 4, "a map saved with it running opens so")
+	DirAccess.remove_absolute("user://power_lines_test.vxel")
+
+func _press_e() -> void:
+	for pressed: bool in [true, false]:
+		var key := InputEventKey.new()
+		key.physical_keycode = KEY_E
+		key.pressed = pressed
+		Input.parse_input_event(key)
+		await _ticks(3)
 
 ## Two shafts of 20 wheels, and 20 belts between them.
 func _check_cost() -> void:

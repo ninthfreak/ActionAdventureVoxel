@@ -14,9 +14,22 @@ The editor makes the wheels, as objects. The game makes the belts.
 | `addons/voxel_engine/belts.gd` | Which objects have a wheel, which two can be joined, the belt's shape |
 | `VoxelWorld.objects` | Each of the two wheels has `belt`: the other's cell. `add_belt`, `remove_belt`, with Undo |
 | `scripts/placed_objects.gd` | Draws them |
-| `scripts/block_editor.gd` | The B key in Build mode |
+| `scripts/interact.gd`, `scripts/belt_window.gd` | E on a wheel, and its window |
 | `scripts/map_edit.gd` | Claude's step `belt` |
 | `tools/belts_test.gd` | Checks all of it, and that the exported wheels are the size the belts take them to be |
+
+## By hand
+
+Owner, 2027-01-01, on the B key there was: "I don't like the dedicated key. I think it's something that
+pops up when you activate (e key) an empty belt wheel and it will check what other wheels are in range and
+aligned that it can connect to."
+
+- **E on a wheel without a belt** opens a window with the wheels it can be connected to, nearest first. Each
+  has its number over it in the world. With the mouse on one the belt shows; a click puts it on.
+- Up to four near ones that it cannot be connected to are there too, grayed, and say why.
+- **E on a wheel with a belt** takes it off. Both are steps of Undo.
+- In Build mode it is the wheel in the middle of the view, up to 6 m away. Otherwise the nearest one beside
+  the player, up to 3 blocks over the feet, as high as the shaft of a giant engine on its base.
 
 ## Rules
 

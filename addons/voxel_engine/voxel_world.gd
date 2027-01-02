@@ -29,6 +29,9 @@ signal marks_changed
 ## Fired when an object is put or taken away.
 signal objects_changed
 
+## An engine was started or stopped, and nothing else.
+signal runs_changed
+
 ## Fired when `strip` is set.
 signal strip_changed
 
@@ -348,6 +351,14 @@ func set_open(at: Vector3i, open: bool) -> void:
 	else:
 		objects[at].erase("open")
 
+## Start or stop an engine that stands by itself (`runs` in `objects`). Saved, and no step of the history, as doors are.
+func set_runs(at: Vector3i, runs: bool) -> void:
+	if runs:
+		objects[at]["runs"] = true
+	else:
+		objects[at].erase("runs")
+	runs_changed.emit()
+
 ## Another engine at a mount, or "" for none: saved with the map, and no step of the history either.
 func set_engine(at: Vector3i, mount: String, engine: String) -> void:
 	var engines: Dictionary = objects[at].get("engines", {}).duplicate()
@@ -369,6 +380,19 @@ func belt_trouble(a: Vector3i, b: Vector3i) -> String:
 	return Belts.trouble(a, objects[a], b, objects[b], func(cell: Vector3i) -> Vector3i:
 		var block := get_block(cell.x, cell.y, cell.z)
 		return Vector3i(block.x, block.y, get_rot(cell.x, cell.y, cell.z)), object_in)
+
+## The wheels within reach of one, those it can be joined to and those it cannot, the nearest first:
+## [{"at", "far": meters, "trouble": why not, or ""}, ...].
+func belts_from(at: Vector3i) -> Array:
+	var out := []
+	var from := Belts.middle_of(at, objects[at])
+	for other: Vector3i in objects:
+		if other != at and Belts.is_wheel(objects[other]["id"]):
+			var far := from.distance_to(Belts.middle_of(other, objects[other]))
+			if far <= Belts.REACH + 0.01:
+				out.append({"at": other, "far": far, "trouble": belt_trouble(at, other)})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["far"] < b["far"])
+	return out
 
 ## Join two wheels. Whether they can be is asked before (belt_trouble).
 func add_belt(step_name: String, a: Vector3i, b: Vector3i) -> void:

@@ -12,8 +12,6 @@ extends Node
 ## top faces, Left/Right spin it, release R to confirm.
 ## The selector has objects too (ObjectRegistry). One stands upright, so R only turns it; and
 ## against a wall it turns its back to that. Where there is no room its ghost is dark.
-## B on a belt wheel (Belts) shows which others a belt can go to; a click on one of them joins the
-## two. B on a wheel that has a belt takes it off.
 
 enum Tool { PLACE, DELETE, LOOK }
 
@@ -43,11 +41,6 @@ var _outline: MeshInstance3D
 var _object_ghost: Node3D
 var _object_trouble := ""                            ## why it cannot go where it is aimed
 var _ghost_id := ""
-var _belt_from: Variant = null                       ## the cell of the wheel a belt is being put on, or null
-var _belt_to := {}                                   ## the wheels it can go to: cell -> true
-var _belt_hints: Node3D                              ## their outlines and how far they are
-var _belt_said := ""                                 ## for the panel
-var _belt_said_for := 0.0                            ## seconds it still shows, when no belt is being put on
 var _ghost_look := StandardMaterial3D.new()          ## of an object with no room: dark, whatever its colors
 
 # hold-R orientation picker (all 24 orientations)
@@ -115,7 +108,6 @@ func _ready() -> void:
 	_ghost_look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_ghost_look.albedo_color = Color(0.0, 0.0, 0.0, 0.6)
 
-	_world.objects_changed.connect(_stop_belt)
 	_build_picker_ui()
 	_build_copy_ui()
 	_refresh_ghost_mesh()
@@ -134,8 +126,6 @@ func set_active(v: bool) -> void:
 			_object_ghost.visible = false
 		_close_picker()
 		_close_copy()
-		_stop_belt()
-		_say_belt("")
 	editor_toggled.emit(active)
 
 ## Whether the middle of the view is what a click or K would act on.
@@ -147,7 +137,6 @@ func set_camera(cam: Camera3D) -> void:
 	_camera = cam
 
 func select_object(object: String, palette := "") -> void:
-	_stop_belt()
 	selected_object = object
 	selected_palette = palette
 	_make_ghost(object)
@@ -169,7 +158,6 @@ func _make_ghost(object: String) -> void:
 	add_child(_object_ghost)
 
 func select_block(block: Vector2i) -> void:
-	_stop_belt()
 	selected = block
 	selected_object = ""
 	if _object_ghost:
@@ -182,7 +170,6 @@ func select_block(block: Vector2i) -> void:
 func set_tool(t: int) -> void:
 	if tool == t:
 		return
-	_stop_belt()
 	_look_at(null)
 	tool = t
 	tool_changed.emit(tool)
@@ -191,13 +178,6 @@ func set_tool(t: int) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not active:
-		return
-
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_B \
-			and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
-		if not (_picker_open or _copy_open or aim_from_center and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED):
-			_belt_key()
-			get_viewport().set_input_as_handled()
 		return
 
 	if event.is_action_pressed("editor_rotate") and not event.is_echo() and tool != Tool.LOOK:
@@ -264,10 +244,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
-		if _belt_from != null:
-			_stop_belt()
-			get_viewport().set_input_as_handled()
-			return
 		# right-click cancels either held menu without applying
 		if _copy_open:
 			_close_copy()
@@ -293,9 +269,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# clicks meant for the released-cursor menus don't edit blocks
 		if aim_from_center and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			return
-		if _belt_from != null:
-			_join_belt()
-		elif tool == Tool.PLACE:
+		if tool == Tool.PLACE:
 			_place_block()
 		elif tool == Tool.LOOK:
 			var found := _raycast_cursor()
@@ -318,19 +292,9 @@ func _process(delta: float) -> void:
 		if _tab_hold_time >= HOLD_THRESHOLD:
 			_try_open_copy()
 
-	if _belt_said_for > 0.0:
-		_belt_said_for -= delta
-		if _belt_said_for <= 0.0 and _belt_from == null:
-			_say_belt("")
-
 	var result := _raycast_cursor()
 	if _object_ghost:
 		_object_ghost.visible = false
-	if _belt_from != null:
-		_ghost.visible = false
-		_outline.visible = false
-		_aim_belt(result)
-		return
 	if _is_placing_object():
 		_ghost.visible = false
 		_outline.visible = false
@@ -388,106 +352,6 @@ func _look_at(at: Variant) -> void:
 	elif _outline:
 		_outline.visible = false
 	looked_changed.emit()
-
-# --- belts ---------------------------------------------------------------
-
-const BELT_SAID := 4.0                               ## seconds
-
-## For the panel, instead of what there is to place. "" while it has nothing to do with belts.
-func belt_said() -> String:
-	return _belt_said
-
-func _say_belt(what: String) -> void:
-	_belt_said_for = BELT_SAID if what else 0.0
-	if what != _belt_said:
-		_belt_said = what
-		fits_changed.emit()
-
-## The cell of the wheel pointed at, or null.
-func _wheel_at(result: Dictionary) -> Variant:
-	var at: Variant = null if result.is_empty() else _world.object_at(_get_remove_position(result))
-	return at if at != null and Belts.is_wheel(_world.objects[at]["id"]) else null
-
-func _belt_key() -> void:
-	if _belt_from != null:
-		_join_belt()
-		return
-	var at: Variant = _wheel_at(_raycast_cursor())
-	if at == null:
-		_say_belt("Belt: point at a belt wheel, then press B")
-	elif _world.objects[at].has("belt"):
-		_world.remove_belt("Remove Belt", at)
-		_sfx.play_break(Belts.middle_of(at, _world.objects[at]))
-		_say_belt("Belt removed")
-	else:
-		_start_belt(at)
-
-func _start_belt(at: Vector3i) -> void:
-	_belt_to = {}
-	_belt_hints = Node3D.new()
-	_belt_hints.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	var from := Belts.middle_of(at, _world.objects[at])
-	_belt_hint(at, "from here")
-	for other: Vector3i in _world.objects:
-		if other == at or not Belts.is_wheel(_world.objects[other]["id"]):
-			continue
-		var far := from.distance_to(Belts.middle_of(other, _world.objects[other]))
-		if far <= Belts.REACH + 0.01 and _world.belt_trouble(at, other) == "":
-			_belt_to[other] = true
-			_belt_hint(other, Belts.blocks_text(far))
-	if _belt_to.is_empty():
-		_belt_hints.free()
-		_belt_hints = null
-		_say_belt("No wheel to join: one has to be lined up, within %d blocks" % Belts.REACH)
-		return
-	add_child(_belt_hints)
-	_belt_from = at
-	_say_belt(BELT_CHOOSE)
-
-const BELT_CHOOSE := "Belt: click an outlined wheel  (right click: stop)"
-
-func _belt_hint(at: Vector3i, text: String) -> void:
-	var size := ObjectRegistry.size_of(_world.objects[at]["id"], _world.objects[at]["turn"])
-	var box := MeshInstance3D.new()
-	box.mesh = _outline.mesh
-	box.scale = Vector3(size)
-	box.position = Vector3(at) + Vector3(size.x - 1, 0, size.z - 1) * 0.5
-	box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_belt_hints.add_child(box)
-	var label := Label3D.new()
-	label.text = text
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.no_depth_test = true
-	label.font_size = 48
-	label.outline_size = 16
-	label.pixel_size = 0.005
-	label.position = Belts.middle_of(at, _world.objects[at]) + Vector3.UP * 0.75
-	_belt_hints.add_child(label)
-
-func _aim_belt(result: Dictionary) -> void:
-	var at: Variant = _wheel_at(result)
-	if at == null or at == _belt_from or _belt_to.has(at):
-		_say_belt(BELT_CHOOSE)
-	else:
-		_say_belt("Belt: " + _world.belt_trouble(_belt_from, at))
-
-func _join_belt() -> void:
-	var at: Variant = _wheel_at(_raycast_cursor())
-	if at == _belt_from:
-		_stop_belt()
-	elif at != null and _belt_to.has(at):
-		_world.add_belt("Connect Belt", _belt_from, at)
-		_sfx.play_place(Belts.middle_of(at, _world.objects[at]))
-		_say_belt("Belt connected")
-
-func _stop_belt() -> void:
-	if _belt_from == null:
-		return
-	_belt_from = null
-	_belt_to = {}
-	_belt_hints.queue_free()
-	_belt_hints = null
-	_say_belt("")
 
 # --- editing -------------------------------------------------------------
 

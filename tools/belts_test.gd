@@ -1,5 +1,5 @@
 extends SceneTree
-## Belts between wheels (addons/voxel_engine/belts.gd): which can be joined, in Build mode and by
+## Belts between wheels (addons/voxel_engine/belts.gd): which can be joined, with E and by
 ## Claude, undone, saved and drawn. Headless:
 ##   godot --headless --fixed-fps 60 --path . --script tools/belts_test.gd
 ## Wheels the editor has not exported yet are made up here, of the sizes it was told.
@@ -81,7 +81,7 @@ func _run() -> void:
 	_check_shape()
 	await _check_undo()
 	_check_file()
-	await _check_build(main)
+	await _check_window(main)
 	await _check_claude()
 	print("belts: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
 	quit(mini(_failed, 1))
@@ -207,58 +207,99 @@ func _check_file() -> void:
 	DirAccess.remove_absolute(FILE)
 	_clear()
 
+func _press_e() -> void:
+	for pressed: bool in [true, false]:
+		var key := InputEventKey.new()
+		key.physical_keycode = KEY_E
+		key.pressed = pressed
+		Input.parse_input_event(key)
+		await _ticks(2)
+
+func _stand(at: Vector3) -> void:
+	_player.velocity = Vector3.ZERO
+	_player._put_feet(at + Vector3.UP * 0.02)
+	_player.reset_physics_interpolation()
+	await _ticks(5)
+	await process_frame
+
 func _aim(from: Vector3, to: Vector3) -> void:
 	_player.set_physics_process(false)
 	_player.set_process(false)
 	(_player.get_node("FPSCamera") as Camera3D).look_at_from_position(from, to)
 	await _ticks(2)
+	await process_frame
 
-func _check_build(main: Node) -> void:
-	var a := Vector3i(0, 4, 0)
-	var b := Vector3i(0, 1, 3)
-	var c := Vector3i(1, 1, 3)
-	_put({a: _wheel(BIG), b: _wheel(SMALL), c: _wheel(SMALL)})
+## E on a wheel, and the window it opens.
+func _check_window(main: Node) -> void:
+	var interact: Interact = main.get_node("Interact")
+	var window := interact._belts
+	var a := Vector3i(0, 0, 0)
+	var big := Vector3i(0, 2, 3)
+	var small := Vector3i(0, 0, 5)
+	var aside := Vector3i(1, 0, 4)
+	_put({a: _wheel(SMALL), big: _wheel(BIG), small: _wheel(SMALL), aside: _wheel(SMALL), Vector3i(0, 0, -9): _wheel(SMALL)})
+	main.get_node("ModeManager").set_mode(0)
+	await _stand(Vector3(-1.0, 0, 0))
+	_expect(interact.target() == a and interact._text.text == "E   Connect a belt", "beside a wheel the note says E (%s)" % interact._text.text)
+	await _press_e()
+	var rows := window._list.get_children()
+	_expect(window.visible and rows.size() == 3, "E opens the window, with the three within reach (%d)" % rows.size())
+	_expect(rows[0].text.begins_with("1   Belt wheel, big, 3.6 blocks away") and rows[0].text.ends_with("half as fast as this one"), "the nearest it can go to first: %s" % rows[0].text)
+	_expect(not rows[1].disabled and rows[1].text.begins_with("2 ") and window._hints.get_child_count() == 2, "then the other, and a number over each")
+	_expect(rows[2].disabled and rows[2].text.contains("No: not lined up: 1 block to the side"), "one that is to the side is grayed and says why: %s" % rows[2].text)
+	_expect(not _player.control_enabled, "the player stands still meanwhile")
+	rows[0].mouse_entered.emit()
+	_expect(window._shown != null and _count() == 0, "the belt shows while the mouse is on a button, and is not there yet")
+	rows[0].mouse_exited.emit()
+	_expect(window._shown == null, "and goes when it is off it")
+	await _press_e()
+	_expect(not window.visible and _player.control_enabled and window._hints.get_child_count() == 0, "E closes it")
+	await _press_e()
+	window._list.get_child(0).pressed.emit()
+	await _ticks(2)
+	_expect(not window.visible and _world.objects[a].get("belt") == big and _count() == 1 and _player.control_enabled, "a click connects the two and closes it")
+	_expect(interact._text.text == "E   Take the belt off", "then the note says so")
+	await _press_e()
+	_expect(not window.visible and not _world.objects[a].has("belt") and _count() == 0, "and E takes it off")
+	_world.history.undo()
+	_expect(_world.objects[a].get("belt") == big, "which Undo takes back")
+	_world.history.undo()
+	await _press_e()
+	_world.remove_object("gone", big)
+	await _ticks(1)
+	_expect(window.visible and window._list.get_child_count() == 2 and window._list.get_child(0).text.begins_with("1   Belt wheel, small"), "a wheel taken away meanwhile goes from the list")
+	_world.remove_object("gone", a)
+	await _ticks(1)
+	_expect(not window.visible, "and the window with its own wheel")
+	_clear()
+	_put({a: _wheel(SMALL)})
+	await _ticks(1)
+	await _press_e()
+	_expect(window.visible and window._list.get_child_count() == 0 and window._help.text.contains("No wheel can be connected"), "with none in reach it says what it takes")
+	await _press_e()
+	_put({Vector3i(0, 3, 0): _wheel(BIG), a: {}})
+	await _ticks(1)
+	await process_frame
+	_expect(interact.target() == Vector3i(0, 3, 0), "a wheel on a large engine's shaft, 3 blocks up, is in reach")
+	_clear()
+	# Build mode: the one that is pointed at, of several side by side
+	_put({Vector3i(0, 1, 0): _wheel(BIG), Vector3i(1, 1, 0): _wheel(SMALL), Vector3i(2, 1, 0): _wheel(BIG)})
 	_player.global_position = Vector3(20, 1, 20)
 	main.get_node("ModeManager").set_mode(1)
-	await _aim(Vector3(-4, 4.5, 0.1), Vector3(0, 4.5, 0))
-	_editor._belt_key()
-	_expect(_editor._belt_from == a and _editor._belt_to.keys() == [b], "B on a wheel shows the one it can go to")
-	await _aim(Vector3(5, 1.5, 3.1), Vector3(1, 1.5, 3))
-	await process_frame
-	_expect(_editor.belt_said() == "Belt: not lined up: 1 block to the side", "pointing at another says why not (%s)" % _editor.belt_said())
-	_editor._join_belt()
-	_expect(_editor._belt_from == a and not _world.objects[a].has("belt"), "and a click there does nothing")
-	await _aim(Vector3(-4, 1.5, 3.1), Vector3(0, 1.5, 3))
-	_editor._join_belt()
-	_expect(_world.objects[a].get("belt") == b and _editor._belt_from == null and _editor._belt_hints == null, "a click on the one it can go to joins them")
-	_editor._belt_key()
-	_expect(not _world.objects[a].has("belt") and _editor.belt_said() == "Belt removed", "B on a wheel with a belt takes it off")
-	_editor._belt_key()
-	_expect(_editor._belt_from == b, "and again starts one from there")
-	_editor.select_object("telephone")
-	_expect(_editor._belt_from == null and _editor.belt_said() == "", "picking something to place stops it")
-	await _aim(Vector3(8, 4, 8), Vector3(8, 0, 9))
-	_editor._belt_key()
-	_expect(_editor._belt_from == null and _editor.belt_said().contains("point at"), "B elsewhere says what to do")
-	# the key and the buttons themselves; headless there is no mouse to capture, so as with a free one
-	_editor.aim_from_center = false
-	_editor._say_belt("")
+	for x in 3:
+		await _aim(Vector3(1, 1.5, 4), Vector3(x, 1.5, 0))
+		_expect(interact.target() == Vector3i(x, 1, 0), "Build: the wheel in the middle of the view, %d" % x)
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_B
 	key.pressed = true
 	_editor._unhandled_input(key)
-	_expect(_editor.belt_said() != "", "the B key is heard")
-	_editor._start_belt(a)
-	var before: Dictionary = _world.objects
-	var click := InputEventMouseButton.new()
-	click.button_index = MOUSE_BUTTON_LEFT
-	click.pressed = true
-	_editor._unhandled_input(click)
-	_expect(_editor._belt_from == a and _world.objects == before, "a click beside them places nothing meanwhile")
-	click.button_index = MOUSE_BUTTON_RIGHT
-	_editor._unhandled_input(click)
-	_expect(_editor._belt_from == null, "a right click stops it")
+	_expect(not window.visible and _world.objects.size() == 3, "the B key does nothing any more")
+	await _press_e()
+	_expect(window.visible, "and E opens the window there too")
+	await _press_e()
 	main.get_node("ModeManager").set_mode(0)
+	_player.set_physics_process(true)
+	_player.set_process(true)
 	_clear()
 
 func _ask(steps: Array) -> Dictionary:

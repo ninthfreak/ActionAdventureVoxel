@@ -18,6 +18,8 @@ driveshaft, or with a belt to a wheel."
   through its block, and an engine's, at its back. Ends may be 12 cm apart, and 8 cm to the side.
 - **A belt** turns both its wheels. Big to small goes twice as fast, small to big half as fast.
 - All that is joined is **one line**. It turns if an engine in it runs (`runs`). Nothing else does.
+- **E** by an engine that stands by itself starts or stops it (`runs`), and with it its line. That is saved,
+  but no step of Undo, as with doors.
 - **Speed on screen:** the engine at 100 rpm, as when it is alone, and the rest by their wheels. If the
   fastest part would go over 300, all of the line goes slower: faster looks as if it stood still.
 - Two engines on one shaft turn it one way. If they face each other, one of them goes backward.
@@ -41,5 +43,4 @@ driveshaft, or with a belt to a wheel."
    blocks: blocks are baked into the map and cannot turn. In each, what turns is a piece "Turn".
 3. **Power:** a line's engines add up what they give, its machines what they need. If that is more, the
    whole line stops. Engines have `power_kw`; machines need a number.
-4. Starting and stopping an engine in the game.
-5. Gearboxes for corners and upright shafts.
+4. Gearboxes for corners and upright shafts.

@@ -23,7 +23,7 @@ const TURN := "Turn"                                 ## the piece of an object t
 @export var player_path: NodePath
 
 var _world: Node
-var _nodes := {}                                     ## cell -> [the object's name, its turn, its node, its palette, its engines, whether it runs]
+var _nodes := {}                                     ## cell -> [the object's name, its turn, its node, its palette, its engines]
 var _tables := {}                                    ## [its materials, its lowest cell, its cells] -> a BlockTable: those side by side are one
 var _belts := {}                                     ## [a wheel's cell, its id, its turn, the other's...] -> the belt's node
 var _boards := {}                                    ## [a sweep board's turn, its cells] -> its SweepSign
@@ -34,6 +34,8 @@ var _lights: Array[Light3D] = []
 var _look_in := 0.0
 var _speeds := {}                                    ## cell -> rpm, of all that turns (PowerLines)
 var _wheels := []                                    ## [[what turns of a belt wheel, its rpm about its own x], ...]
+var _alone: Array[Vector3i] = []                     ## the engines that stand by themselves
+var _belt_wheels: Array[Vector3i] = []
 var _moving_belts := []                              ## [[its node, meters a second], ...]
 static var _collisions := {}                         ## name -> [Shape3D, is it large]
 
@@ -41,13 +43,14 @@ func _ready() -> void:
 	add_to_group("cut_away")
 	_world = get_node(voxel_world_path)
 	_world.objects_changed.connect(_put_up)
+	_world.runs_changed.connect(_turn_lines)
 	_put_up()
 
 func _put_up() -> void:
 	for at: Vector3i in _nodes.keys():
 		var now: Dictionary = _world.objects.get(at, {})
 		if now.get("id") != _nodes[at][0] or now.get("turn") != _nodes[at][1] or now.get("palette", "") != _nodes[at][3] \
-				or now.get("engines", {}) != _nodes[at][4] or now.get("runs", false) != _nodes[at][5]:
+				or now.get("engines", {}) != _nodes[at][4]:
 			_nodes[at][2].queue_free()
 			_nodes.erase(at)
 			_opens.erase(at)
@@ -79,11 +82,18 @@ func _put_up() -> void:
 			light.distance_fade_enabled = true
 			light.distance_fade_begin = FADE_FROM
 			light.distance_fade_length = FADE_OVER
-		_nodes[at] = [id, turn, one, palette, _world.objects[at].get("engines", {}), _world.objects[at].get("runs", false)]
+		_nodes[at] = [id, turn, one, palette, _world.objects[at].get("engines", {})]
 	for at: Vector3i in _opens:
 		var open: bool = _world.objects[at].get("open", false)
 		if Openable.is_open(_nodes[at][2]) != open:
 			Openable.set_open(_nodes[at][2], open, true)
+	_alone.clear()
+	_belt_wheels.clear()
+	for at: Vector3i in _nodes:
+		if Belts.is_wheel(_nodes[at][0]):
+			_belt_wheels.append(at)
+		elif ObjectRegistry.facts(_nodes[at][0]).has("engine"):
+			_alone.append(at)
 	_turn_lines()
 	_lights.clear()
 	for at: Vector3i in _nodes:
@@ -258,6 +268,13 @@ static func _run_alone(engine: Node3D, facts: Dictionary, rpm: float) -> void:
 		func(clip: Dictionary) -> Dictionary: return clip.merged({"runs": true}, true))})
 	for player: AnimationPlayer in EngineMount.own(engine, "*", "AnimationPlayer"):
 		player.speed_scale = rpm / PowerLines.ALONE
+
+## Those that stand by themselves, to be started and stopped.
+func engines_alone() -> Array[Vector3i]:
+	return _alone
+
+func belt_wheels() -> Array[Vector3i]:
+	return _belt_wheels
 
 ## Those that have a place for one.
 func with_engines() -> Array:
