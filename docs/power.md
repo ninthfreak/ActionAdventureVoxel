@@ -19,6 +19,8 @@ driveshaft, or with a belt to a wheel."
 - **Driveshafts** are objects of one block, from the editor: `driveshaft`, `driveshaft-bearing` (on a stand
   to the floor) and `driveshaft-wall` (fills a wall's block). Objects, not blocks: blocks are baked into the
   map and cannot turn. What turns of them, and of the wheels and the generator, is their piece "Turn".
+- **Couplings** are as few as can be, at most 3 blocks apart: the editor's rule, `runtime/shaft_run.gd`
+  (`ShaftRun`), which the game runs whenever objects change (`PowerLines.couplings`). Only looks; nothing is saved.
 - **The machines at the homes** (`belt-washer`, `belt-pump`, `belt-grindstone`; they took the place of the generators,
   since electricity at every home is not canon) have a big wheel, so they turn as fast as the shaft over them. What the
   wheel drives is their "Turn 2", at the same speed. The pump's rod, "Stroke", goes up and down with the pin on it.

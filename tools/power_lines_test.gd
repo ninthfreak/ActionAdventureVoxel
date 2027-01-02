@@ -65,6 +65,7 @@ func _run() -> void:
 	_check_jams()
 	await _check_shafts()
 	await _check_gearbox()
+	await _check_couplings()
 	await _check_machines()
 	await _check_drawn()
 	await _check_claude()
@@ -220,6 +221,61 @@ func _check_gearbox() -> void:
 			all[box + side[0]] = {"id": "driveshaft", "turn": side[1]} if i % 4 else {"id": "gearbox", "turn": 0}
 	_put(all)
 	_expect(_speeds().size() == 17 and not _speeds().values().has(0.0), "a square of shafts turns and does not jam")
+
+## Where couplings are seen along z or x, in half blocks from the middle of `from`. Both halves of one are in one place.
+func _seen(from: Vector3i, along: Vector3i) -> Array:
+	var out := {}
+	for at: Vector3i in _objects._nodes:
+		for half: String in [ShaftRun.LEFT, ShaftRun.RIGHT]:
+			var node := _objects._nodes[at][2].find_child(half, true, false) as Node3D
+			if node and node.is_visible_in_tree():
+				var box := node.global_transform * (node as MeshInstance3D).get_aabb() if node is MeshInstance3D else AABB(node.global_position, Vector3.ZERO)
+				for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+					box = mesh.global_transform * mesh.get_aabb() if box.size == Vector3.ZERO else box.merge(mesh.global_transform * mesh.get_aabb())
+				var place := (box.get_center() - Vector3(from) - Vector3.UP * 0.5).dot(Vector3(along))
+				out.get_or_add(roundi(place * 2.0), []).append(half)
+	var places := out.keys()
+	places.sort()
+	return places
+
+## As few couplings as there can be, whichever way round each shaft was put, and at once when a run changes.
+func _check_couplings() -> void:
+	var from := Vector3i(3, 2, 3)
+	for side in 2:
+		var on := Vector3i(1, 0, 0) if side == 0 else Vector3i(0, 0, 1)
+		for about in 2:
+			var all := {from - on: {"id": "driveshaft-bearing", "turn": side}, from + on * 10: {"id": BIG, "turn": side}}
+			for i in 10:
+				all[from + on * i] = {"id": "driveshaft", "turn": side + 2 * (i % 2 if about else 0)}
+			_put(all)
+			await _ticks(2)
+			_expect(_seen(from, on) == [3, 9, 15], "10 shafts in a line have 3 couplings, 2, 3, 3 and 2 apart, and none at a bearing or a wheel (%s)" % [_seen(from, on)])
+		_world.remove_object("cut", from + on * 7)
+		await _ticks(2)
+		_expect(_seen(from, on) == [3, 9], "with one taken out, 7 have 2, and the 2 past it none (%s)" % [_seen(from, on)])
+		_world.history.undo()
+		await _ticks(2)
+		_expect(_seen(from, on) == [3, 9, 15], "undone, as before")
+		var few := {from + on * 5: {"id": "gearbox", "turn": 0}}
+		for i in 5:
+			few[from + on * i] = {"id": "driveshaft", "turn": side}
+		_put(few)
+		await _ticks(2)
+		_expect(_seen(from, on) == [4, 9], "5 have theirs in the middle block, and one where a gearbox is bolted on (%s)" % [_seen(from, on)])
+		Cutaway.cut(1.0, 1.0, 1e6, false, Vector3.ZERO, 0.0)
+		_expect(_seen(from, on) == [], "cut away from above, none of it is seen")
+		Cutaway.none()
+		_expect(_seen(from, on) == [4, 9], "and then the same as before (%s)" % [_seen(from, on)])
+	var found := _engine(1)
+	_put({found[0]: found[1], found[2]: {"id": "driveshaft", "turn": 0}})
+	await _ticks(2)
+	_expect(_seen(found[2], Vector3i.RIGHT) == [-1], "and one where an engine is (%s)" % [_seen(found[2], Vector3i.RIGHT)])
+	var many := {}
+	for i in 700:
+		many[Vector3i(i % 35, 0, i / 35)] = {"id": "driveshaft", "turn": 0}
+	var t := Time.get_ticks_usec()
+	PowerLines.couplings(many, func(at: Vector3i) -> Array: return [at, many[at]] if many.has(at) else [])
+	print("  (700 shafts worked out in %.1f ms)" % ((Time.get_ticks_usec() - t) / 1000.0))
 
 ## The machines at the homes: each turns as fast as the wheel over it, what it drives too, and the pump's rod stays on its pin.
 func _check_machines() -> void:

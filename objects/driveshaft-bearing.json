@@ -68,6 +68,38 @@
 				0.0,
 				0.0
 			]
+		},
+		{
+			"name": "Coupling right",
+			"on": "Turn",
+			"path": "Turn/Coupling right",
+			"pivot": [
+				0.0,
+				0.5,
+				0.0
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		},
+		{
+			"name": "Coupling left",
+			"on": "Turn",
+			"path": "Turn/Coupling left",
+			"pivot": [
+				0.0,
+				0.5,
+				0.0
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
 		}
 	],
 	"spots": [],

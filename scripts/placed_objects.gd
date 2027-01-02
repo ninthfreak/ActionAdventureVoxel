@@ -103,6 +103,11 @@ func _put_up() -> void:
 			_alone.append(at)
 		elif ObjectRegistry.mounts_of(_nodes[at][0]):
 			_with_mounts.append(at)
+	var sides := PowerLines.couplings(_world.objects, _world.object_in)
+	for at: Vector3i in sides:
+		if _nodes.has(at):
+			ShaftRun.dress(_nodes[at][2], sides[at])
+			_nodes[at][2].set_meta("shaft", true)
 	_turn_lines()
 	_lights.clear()
 	for at: Vector3i in _nodes:
@@ -453,6 +458,9 @@ func apply_cut() -> void:
 		var shown := not Cutaway.hides(one.position)
 		if one.get_meta("shown", true) != shown:
 			one.set_meta("shown", shown)
+			if one.has_meta("shaft"):                    # which of its couplings are shown is not for this to say
+				one.visible = shown
+				continue
 			for found: Array in ObjectRegistry.meshes(one):
 				found[0].visible = shown
 	for board: SweepSign in _boards.values():

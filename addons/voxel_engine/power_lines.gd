@@ -75,19 +75,37 @@ static func line_from(start: Vector3i, object: Dictionary, object_at: Callable) 
 static func _joined_to(at: Vector3i, object: Dictionary, object_at: Callable) -> Array:
 	var out := []
 	for end: Array in ends_of(at, object):
-		var found: Array = object_at.call(Orientations.cell_at(end[0] + end[1] * 0.3))
-		if found.is_empty() or found[0] == at:
-			continue
-		for other: Array in ends_of(found[0], found[1]):
-			var off: Vector3 = other[0] - end[0]
-			var along := off.dot(end[1])
-			if end[1].dot(other[1]) < -0.99 and absf(along) < GAP and (off - end[1] * along).length() < ASIDE:
-				out.append([found[0], found[1], 1.0])
+		var found := _met_by(end, at, object_at)
+		if found:
+			out.append([found[0], found[1], 1.0])
 	if object.has("belt"):
 		var found: Array = object_at.call(object["belt"])
 		if found and found[0] == object["belt"] and Belts.is_wheel(found[1]["id"]):
 			out.append([found[0], found[1], Belts.WHEELS[object["id"]]["radius"] / Belts.WHEELS[found[1]["id"]]["radius"]])
 	return out
+
+## What has a shaft's end at this end of the one at `at`: [where, the object], or [].
+static func _met_by(end: Array, at: Vector3i, object_at: Callable) -> Array:
+	var found: Array = object_at.call(Orientations.cell_at(end[0] + end[1] * 0.3))
+	if found.is_empty() or found[0] == at:
+		return []
+	for other: Array in ends_of(found[0], found[1]):
+		var off: Vector3 = other[0] - end[0]
+		var along := off.dot(end[1])
+		if end[1].dot(other[1]) < -0.99 and absf(along) < GAP and (off - end[1] * along).length() < ASIDE:
+			return found
+	return []
+
+## Which couplings each driveshaft shows (the editor's rule, ShaftRun): its cell -> what is at its two sides.
+## Gearboxes and engines are bolted on; through a bearing, a wall or a wheel the shaft goes bare.
+static func couplings(objects: Dictionary, object_at: Callable) -> Dictionary:
+	var shafts := {}
+	for at: Vector3i in objects:
+		if is_shaft(objects[at]["id"]):
+			shafts[at] = [Vector3i(Belts.axle_of(objects[at]).abs().round()), objects[at]["id"] == SHAFTS[0]]
+	return ShaftRun.faces(shafts, func(at: Vector3i, way: Vector3i) -> bool:
+		var found := _met_by([Vector3(at) + Vector3.UP * SHAFT_UP + Vector3(way) * 0.5, Vector3(way)], at, object_at)
+		return found and (found[1]["id"] == GEARBOX or is_engine(found[1])))
 
 ## Whether a belt between these two would join shafts that are joined already, and turn at other speeds.
 static func would_jam(a: Vector3i, one: Dictionary, b: Vector3i, other: Dictionary, object_at: Callable) -> bool:
