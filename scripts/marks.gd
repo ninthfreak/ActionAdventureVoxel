@@ -1,7 +1,7 @@
 class_name Marks
 extends Node3D
 ## The marks on the map: numbered spots to talk about with Claude ("put a well at mark 3").
-## Each is a marker block, put in an empty cell with Build mode's Marker tool or God mode's Marks tool. The marks
+## Each is a marker block, put in an empty cell with Build mode's Look (a double-click) or Marker tool, or God mode's Marks tool. The marks
 ## themselves are the world's (VoxelWorld.marks) and saved with the map; this draws them.
 
 const MINE := Color(0.25, 0.6, 1.0, 0.35)             # blue

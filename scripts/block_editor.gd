@@ -2,11 +2,12 @@ extends Node
 ## Block editing for Build mode (first person, screen-center aim; also works
 ## with mouse aim). Explicit tools, chosen via the Tab block selector:
 ##   LOOK   — what the mode starts with, and right-click goes back to. LMB tells
-##            which block that is and where, outlines it, and changes nothing.
+##            which block that is and where, and outlines it. A double-click
+##            puts a marker on it, and right-click takes the marker aimed at.
 ##   PLACE  — LMB places the selected block; a full-color translucent ghost
 ##            previews the exact cell and rotation before you click.
 ##   DELETE — LMB removes the targeted block, object or marker, which is shown
-##            with a bright outline. Right-click never deletes.
+##            with a bright outline.
 ##   MARK   — LMB puts a numbered marker block (scripts/marks.gd) where a block
 ##            would go: on a block, an object or another marker.
 ## R taps spin the pending block 90°; holding R opens an orientation picker
@@ -268,7 +269,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if aim_from_center and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			return
-		set_tool(Tool.LOOK)
+		var marker := _marker_aimed_at(_raycast_cursor()) if tool == Tool.LOOK else []
+		if marker:
+			_take_marker(marker)
+		else:
+			set_tool(Tool.LOOK)
 		get_viewport().set_input_as_handled()
 		return
 
@@ -285,7 +290,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_place_marker()
 		elif tool == Tool.LOOK:
 			var found := _raycast_cursor()
+			var before: Variant = _looked
 			_look_at(null if found.is_empty() else _get_remove_position(found))
+			# two quick clicks on two blocks, while the view turns, are not a double-click
+			if event.double_click and _looked != null and _looked == before:
+				_place_marker()
 		else:
 			_delete_block()
 		get_viewport().set_input_as_handled()
@@ -426,12 +435,15 @@ func _place_marker() -> void:
 		_world.put_marker(at)
 		_sfx.play_place(Vector3(at) + BLOCK_MIDDLE)
 
+func _take_marker(aimed: Array) -> void:
+	_world.take_marker(_world.mark_in(aimed[0]))
+	_sfx.play_break(Vector3(aimed[0]) + BLOCK_MIDDLE)
+
 func _delete_block() -> void:
 	var result := _raycast_cursor()
 	var marker := _marker_aimed_at(result)
 	if marker:
-		_world.take_marker(_world.mark_in(marker[0]))
-		_sfx.play_break(Vector3(marker[0]) + BLOCK_MIDDLE)
+		_take_marker(marker)
 		return
 	if result.is_empty():
 		return

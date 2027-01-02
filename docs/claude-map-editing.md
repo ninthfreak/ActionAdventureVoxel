@@ -35,7 +35,7 @@ Claude Desktop  --stdin/stdout, MCP-->  tools/map_mcp.py  --port 47810-->  the r
   steps changes nothing, and Claude is told which step and why.
 - **Claude cannot save, open or make maps,** or take back the owner's own changes.
   It takes away the owner's marks only when asked to, and has to say so (`person_asked`).
-- **A mark is a marker block** that the owner puts down with Build mode's Marker tool (owner, 2027-01-01: "where you lay
+- **A mark is a marker block** that the owner puts down with a double-click on a block in Build mode, or its Marker tool (owner, 2027-01-01: "where you lay
   down a marker block rather than select an existing block"; it was the K key, on the block pointed at). It takes the
   cell a block would, and nobody bumps into it. It is saved in the map file (`marks`). The Delete tool takes it away. Undo
   takes back what the owner did to marks, not what Claude did.

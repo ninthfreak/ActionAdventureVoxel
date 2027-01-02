@@ -379,7 +379,7 @@ func _undo_edit() -> Dictionary:
 
 func _list_marks() -> String:
 	if _world.marks.is_empty():
-		return "There are no marks. The person puts one down with the Marker tool: in Build mode, Tab, then Marker Tool."
+		return "There are no marks. The person puts one down in Build mode: a double-click on a block with the Look tool, or Tab, then Marker Tool."
 	var out: Array[String] = ["Marks:"]
 	for id: int in _world.marks:
 		var mark: Dictionary = _world.marks[id]

@@ -24,10 +24,11 @@ func _ticks(count: int) -> void:
 
 ## Headless has no mouse to capture, so the mode would take a click for the one that captures it: it goes to
 ## the editor, which aims with a free mouse, from wherever that is.
-func _press(button: MouseButton) -> void:
+func _press(button: MouseButton, double := false) -> void:
 	var click := InputEventMouseButton.new()
 	click.button_index = button
 	click.pressed = true
+	click.double_click = double
 	_editor._unhandled_input(click)
 	await _ticks(2)
 
@@ -69,6 +70,8 @@ func _run() -> void:
 	await _click_at(Vector3(5, 0.5, 4), Vector3(5, 0.5, 0))
 	_expect(_label.text == "[5, 0, 0]   Sweep board", "an object by its name (%s)" % _label.text)
 	_expect(_world.history.get_version() == version and _world.objects == was, "nothing was changed")
+	await _check_markers()
+	version = _world.history.get_version()
 	_editor.select_block(Blocks.of("cube", "grass"))
 	await _ticks(2)
 	_expect(_editor.tool == _editor.Tool.PLACE and _label.text.begins_with("Place") and not _editor._outline.visible, "a block chosen is there to place")
@@ -96,6 +99,43 @@ func _run() -> void:
 	_expect(_editor.tool == _editor.Tool.LOOK, "coming back to Build mode, it is Look again")
 	print("look tool: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
 	quit(mini(_failed, 1))
+
+## A double-click puts a marker on the block, a right click takes the marker it is on, and neither does more.
+func _check_markers() -> void:
+	var at := func() -> Array: return _world.marks.values().map(func(mark: Dictionary) -> Vector3i: return mark["at"])
+	_expect(_world.marks.is_empty(), "single clicks put no marker")
+	await _click_at(Vector3(3, 1.5, 6), Vector3(3, 1.5, 0))
+	await _press(MOUSE_BUTTON_LEFT, true)
+	_expect(at.call() == [Vector3i(3, 1, 1)] and _world.get_block(3, 1, 0) != Blocks.AIR and _world.get_block(3, 1, 1) == Blocks.AIR, "a double-click puts one on that side of the block (%s)" % [at.call()])
+	_expect(_label.text.begins_with("[3, 1, 0]") and _editor.tool == _editor.Tool.LOOK, "and tells what the block is, still with Look (%s)" % _label.text)
+	await _click_at(Vector3(5, 0.5, 4), Vector3(5, 0.5, 0))
+	await _press(MOUSE_BUTTON_LEFT, true)
+	_expect(at.call().size() == 2, "on an object too (%s)" % [at.call()])
+	await _look(Vector3(3, 6, 0.1), Vector3(3, 2, 0))
+	await _press(MOUSE_BUTTON_LEFT, true)
+	_expect(at.call().size() == 2, "two quick clicks on two things are not one")
+	await _look(Vector3(0, 3, 8), Vector3(0, 9, -8))
+	await _press(MOUSE_BUTTON_LEFT)
+	await _press(MOUSE_BUTTON_LEFT, true)
+	_expect(at.call().size() == 2, "nor does one on the sky")
+	await _look(Vector3(-4, 4, 4), Vector3(-4, 0, 0))
+	var version: int = _world.history.get_version()
+	await _press(MOUSE_BUTTON_RIGHT)
+	_expect(_world.history.get_version() == version, "a right click on the ground does nothing")
+	await _look(Vector3(3, 1.5, 6), Vector3(3, 1.5, 0))
+	_editor.select_block(Blocks.of("cube", "grass"))
+	await _ticks(2)
+	await _press(MOUSE_BUTTON_RIGHT)
+	_expect(at.call().size() == 2 and _editor.tool == _editor.Tool.LOOK, "with a block in hand, a right click puts that away and leaves the marker")
+	await _press(MOUSE_BUTTON_RIGHT)
+	_expect(at.call().size() == 1 and not _world.marks.has(1) and _world.get_block(3, 1, 0) != Blocks.AIR, "the next one takes the marker, and only that")
+	await _press(MOUSE_BUTTON_RIGHT)
+	_expect(at.call().size() == 1 and _world.get_block(3, 1, 0) != Blocks.AIR, "and never the block")
+	_world.history.undo()
+	_expect(_world.marks.has(1) and at.call().size() == 2, "Undo brings it back, with its number")
+	for i in 2:
+		_world.history.undo()
+	_expect(_world.marks.is_empty(), "and takes back those put down")
 
 func _click_at(from: Vector3, to: Vector3) -> void:
 	await _look(from, to)

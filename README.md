@@ -44,6 +44,8 @@ Switch with the keys, or in the **Mode** menu.
 | | |
 |---|---|
 | See which block that is, and where (the Look tool, which the mode starts with) | Left click |
+| Put a marker on a block, with the Look tool | Double-click |
+| Take a marker away, with the Look tool | Right click on it |
 | Choose a block or an object to place, or the Delete tool | Tab |
 | Place or remove a block | Left click |
 | Put that away, back to the Look tool | Right click |
@@ -82,7 +84,7 @@ python3 tools/map_mcp.py --setup
 After that:
 
 1. Start the game from Godot, then talk to Claude Desktop.
-2. In Build mode press **Tab**, pick **Marker Tool**, and click to put down a marker. It gets a number.
+2. In Build mode double-click a block to put a marker on it (or press **Tab**, pick **Marker Tool**, and click). It gets a number. Right click on a marker takes it away.
 3. Say what you want: "Put a well at mark 1", "Build a wall from mark 2 to mark 3".
 
 - Your marks are blue. Claude's are yellow and say "Claude".
