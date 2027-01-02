@@ -31,9 +31,13 @@ func _run() -> void:
 	await _check_house()
 	await _check_under()
 	await _check_mistakes()
+	await _check_asphalt()
 	await _check_undo()
 	await _check_marks()
 	await _check_player()
+	await _check_move()
+	await _check_no_tool()
+	await _check_missing()
 	print("map link: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
 	quit(mini(_failed, 1))
 
@@ -168,6 +172,112 @@ func _check_under() -> void:
 	_world.new_map(24)
 	await _edit([{"do": "box", "from": [-9, -1, -9], "to": [14, -1, 14], "material": "oak-plank"}])
 
+## The first material of all, whose number is 0, as the shape of air is.
+func _check_asphalt() -> void:
+	_expect(MaterialRegistry.get_id("asphalt") == 0, "asphalt is number 0")
+	var got := await _edit([{"do": "box", "from": [-20, 5, -20], "to": [-18, 5, -20], "material": "asphalt"},
+		{"do": "cells", "at": [[-20, 6, -20]], "material": "asphalt", "shape": "slab-half"},
+		{"do": "cells", "at": [[-18, 5, -20]], "material": "air"},
+		{"do": "ground", "from": [-20, -18], "to": [-19, -18], "y": -1, "material": "asphalt", "under": "asphalt"}])
+	_expect(not got.get("error") and _is(-20, 5, -20, "cube", "asphalt") and _is(-20, 6, -20, "slab-half", "asphalt")
+		and _is(-20, -1, -18, "cube", "asphalt"), "asphalt is asphalt, in boxes, cells and ground")
+	_expect(_is(-18, 5, -20, "air"), "and air is still air")
+	await _edit([{"do": "box", "from": [-20, 5, -16], "to": [-19, 5, -16], "material": "brick"},
+		{"do": "replace", "from": [-20, 5, -20], "to": [-20, 5, -20], "old_material": "asphalt", "material": "brick"},
+		{"do": "replace", "from": [-20, 5, -16], "to": [-20, 5, -16], "material": "asphalt"},
+		{"do": "replace", "from": [-19, 5, -16], "to": [-19, 5, -16], "old_material": "air", "material": "stone"}])
+	_expect(_is(-20, 5, -20, "cube", "brick") and _is(-20, 5, -16, "cube", "asphalt") and _is(-19, 5, -16, "cube", "brick"),
+		"it is replaced, replaces, and is not taken for air")
+	await _edit([{"do": "replace", "from": [-20, 5, -16], "to": [-20, 5, -16], "material": "air"}])
+	_expect(_is(-20, 5, -16, "air"), "air replaces")
+	await _edit([{"do": "tunnel", "path": [[-10, -20, -10], [0, -20, -10]], "floor": "asphalt"}])
+	_expect(_is(-5, -21, -10, "cube", "asphalt"), "a tunnel has a floor of it")
+	var listed: String = JSON.stringify(await _ask("list_blocks"))
+	_expect("asphalt" in listed, "and it is listed")
+
+## The game opens a map with blocks it has not got, draws them, says so and saves them.
+func _check_move() -> void:
+	await _edit([{"do": "ground", "from": [-24, 4], "to": [-8, 20], "y": -1, "material": "stone"},
+		{"do": "box", "from": [-20, 0, 8], "to": [-20, 2, 8], "material": "stone"},
+		{"do": "cells", "at": [[-18, 0, 8]], "material": "stone", "shape": "slab-half"},
+		{"do": "cells", "at": [[-16, 0, 8]], "material": "stone", "shape": "stairs-4", "rises": "north"},
+		{"do": "cells", "at": [[-14, 1, 8]], "material": "stone"}])
+	_link._modes.set_mode(2)
+	var feet := func() -> Vector3: return _player.global_position + Vector3.UP * _player._feet_height()
+	var got: Dictionary = await _ask("move_player", {"at": [-12, 0, 12], "look_at": [-12, 0, 8]})
+	_expect(got["ok"] and "Explore" in got["text"] and _player.control_enabled, "moved out of God mode, into Explore")
+	for i in 30:
+		await physics_frame
+	_expect(feet.call().distance_to(Vector3(-12, 0, 12)) < 0.1, "the player stands there, and stays (%.2v)" % feet.call())
+	_expect((-_player.global_basis.z).dot(Vector3.FORWARD) > 0.99 and _player._fps_pitch < 0.0, "and looks at it, down and north")
+	got = await _ask("move_player", {"at": [-18, 0, 8]})
+	_expect(got["ok"] and absf(feet.call().y - 0.5) < 0.12 and (-_player.global_basis.z).dot(Vector3.FORWARD) > 0.99, "on a slab, still facing that way")
+	_expect((await _ask("move_player", {"at": [-16, 0, 8]}))["ok"], "on stairs")
+	_player.stand_at(Vector3(-12, 0, 12), Vector3(-12, 0, 8))
+	var was := _player.global_position
+	for wrong: Array in [[[-20, 1, 8], "in a wall"], [[-12, 5, 12], "in midair"], [[-14, 0, 8], "under a low block"], [[1], "nowhere"]]:
+		got = await _ask("move_player", {"at": wrong[0]})
+		_expect(not got["ok"] and _player.global_position.distance_to(was) < 0.1, "not %s" % wrong[1])
+	await _edit([{"do": "box", "from": [-22, 3, 16], "to": [-20, 3, 18], "material": "stone"}])
+	_expect((await _ask("move_player", {"at": [-21, 4, 17]}))["ok"], "on what was built just before")
+
+## A click in God mode changes nothing until a tool is picked.
+func _check_no_tool() -> void:
+	await _ask("show_place", {"at": [-12, 0, 12]})
+	var god: Node = _link._modes._god
+	for i in 3:
+		await physics_frame
+	var steps: int = _world.history.get_version()
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	god._unhandled_input(click)
+	_expect(god._tool_idx == god.NONE and _world.history.get_version() == steps, "in God mode a click does nothing at first")
+	god._tool_buttons[0].pressed.emit()
+	var stone := Vector3(-12, 0, 12)
+	god._tools[god._tool_idx].on_primary({"position": stone, "normal": Vector3.UP})
+	_expect(god._tool_buttons[0].button_pressed and _world.history.get_version() != steps, "with the brush picked it does")
+	_world.history.undo()
+	god._tool_buttons[0].pressed.emit()
+	_expect(god._tool_idx == god.NONE and not god._tool_buttons[0].button_pressed, "picked again, it is put away")
+	god._tool_buttons[0].pressed.emit()
+	_link._modes.set_mode(0)
+	_link._modes.set_mode(2)
+	_expect(god._tool_idx == god.NONE, "and put away on leaving")
+
+func _check_missing() -> void:
+	_world.new_map(24)
+	_world.edit("A wall", {Vector3i(3, 0, 3): Vector3i(ShapeRegistry.get_id("cube"), MaterialRegistry.get_id("brick"), 0),
+		Vector3i(4, 0, 3): Vector3i(ShapeRegistry.get_id("slab-half"), MaterialRegistry.get_id("stone"), 1)})
+	_world.save_map(FILE)
+	var saved := VoxelSave.read(FILE)
+	saved["mat_palette"][saved["mat_palette"].find("brick")] = "gone-brick"
+	saved["shape_palette"][saved["shape_palette"].find("slab-half")] = "gone-slab"
+	var file := FileAccess.open_compressed(FILE, FileAccess.WRITE, VoxelSave.COMPRESSION)
+	file.store_var(saved)
+	file.close()
+	print("  (two warnings about blocks that are missing belong here)")
+	_expect(_world.load_map(FILE) == OK and _world.missing == {"cube in gone-brick": 1, "gone-slab in stone": 1}, "a map with missing blocks opens")
+	for i in 3:
+		await process_frame
+	var hit: Dictionary = _world.get_world_3d().direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(Vector3(4, 5, 3), Vector3(4, -5, 3)))
+	_expect(not hit.is_empty() and absf(hit["position"].y - 1.0) < 0.01, "one without a shape is as solid as a cube")
+	_expect("gone-brick" in JSON.stringify(await _ask("map_info")) and not "gone-brick" in JSON.stringify(await _ask("list_blocks")),
+		"Claude is told of them, and not offered them")
+	await _edit([{"do": "copy", "from": [3, 0, 3], "to": [4, 0, 3], "to_corner": [3, 0, 6]}])
+	_world.save_current()
+	var again := VoxelSave.read(FILE)
+	_expect("gone-brick" in again["mat_palette"] and _is(3, 0, 6, "cube", "gone-brick") and _is(4, 0, 6, "gone-slab", "stone", 1),
+		"they can be copied, and are saved by name")
+	await _edit([{"do": "replace", "from": [0, 0, 0], "to": [8, 2, 8], "old_material": "gone-brick", "material": "brick"}])
+	_expect(_is(3, 0, 3, "cube", "brick") and _is(3, 0, 6, "cube", "brick"), "and replaced by another")
+	var menu := root.find_children("*", "AcceptDialog", true, false).filter(func(one: Node) -> bool: return one.title == "Missing Blocks")
+	_expect(menu.is_empty(), "nothing is said but on File > Open")
+	_world.new_map(24)
+	_expect(_world.missing.is_empty(), "a new map misses nothing")
+	DirAccess.remove_absolute(FILE)
+
 func _check_mistakes() -> void:
 	var steps_before: int = _world.history.get_history_count()
 	var good := {"do": "box", "from": [0, 0, 0], "to": [1, 1, 1], "material": "ice"}
@@ -206,7 +316,15 @@ func _check_marks() -> void:
 	var text: String = (await _ask("list_marks"))["text"]
 	_expect("1, put by the person: block [3, -1, 3], which is oak-plank cube" in text and "2 \"Well\"" in text and "3 \"Here?\", put by you" in text, "marks, the owner's and Claude's")
 	var answer: Dictionary = await _ask("remove_mark", {"number": 1})
-	_expect(not answer["ok"] and _world.marks.has(1), "it does not take away the owner's")
+	_expect(not answer["ok"] and _world.marks.has(1), "it does not take away the owner's unasked")
+	_world.toggle_mark(Vector3i(9, -1, 9))
+	_world.toggle_mark(Vector3i(11, -1, 11))
+	var two: Array = _world.marks.keys().filter(func(id: int) -> bool: return _world.marks[id]["at"].x in [9, 11])
+	var before: int = _world.marks.size()
+	answer = await _ask("remove_mark", {"numbers": two + [99], "person_asked": true})
+	_expect(not answer["ok"] and _world.marks.size() == before, "nor any, if one of them is not there")
+	answer = await _ask("remove_mark", {"numbers": two, "person_asked": true})
+	_expect(answer["ok"] and two.size() == 2 and _world.marks.size() == before - 2 and _world.marks.has(1), "asked to, it does, and only those")
 	_world.toggle_mark(Vector3i(3, -1, 3))
 	_expect(not _world.marks.has(1) and _world.marks.size() == 2, "marked again, a mark is gone")
 	_world.save_map(FILE)

@@ -1,6 +1,8 @@
 extends Node
 ## Block editing for Build mode (first person, screen-center aim; also works
-## with mouse aim). Two explicit tools chosen via the Tab block selector:
+## with mouse aim). Explicit tools, chosen via the Tab block selector:
+##   LOOK   — what the mode starts with, and right-click goes back to. LMB tells
+##            which block that is and where, outlines it, and changes nothing.
 ##   PLACE  — LMB places the selected block; a full-color translucent ghost
 ##            previews the exact cell and rotation before you click.
 ##   DELETE — LMB removes the targeted block, which is shown with a bright
@@ -11,7 +13,7 @@ extends Node
 ## The selector has objects too (ObjectRegistry). One stands upright, so R only turns it; and
 ## against a wall it turns its back to that. Where there is no room its ghost is dark.
 
-enum Tool { PLACE, DELETE }
+enum Tool { PLACE, DELETE, LOOK }
 
 @export var voxel_world_path: NodePath
 @export var camera_path: NodePath
@@ -20,7 +22,9 @@ enum Tool { PLACE, DELETE }
 var active := false
 ## Aim from the screen center (first person) instead of the mouse cursor.
 var aim_from_center := false
-var tool: int = Tool.PLACE
+var tool: int = Tool.LOOK
+var _looked: Variant = null                          ## the cell that was clicked with LOOK, or null
+var _looked_text := ""
 var selected := Blocks.AIR
 var selected_palette := ""                           ## of that object; "": its usual one
 var selected_object := ""                            ## placed instead of the block, if there is one
@@ -70,6 +74,7 @@ signal editor_toggled(is_active: bool)
 signal block_selected(block: Vector2i)
 signal tool_changed(tool: int)
 signal selector_requested
+signal looked_changed
 signal fits_changed                                   ## whether the object has room where it is aimed
 
 func _ready() -> void:
@@ -111,6 +116,7 @@ func set_active(v: bool) -> void:
 	if active == v:
 		return
 	active = v
+	set_tool(Tool.LOOK)
 	if not active:
 		if _ghost:
 			_ghost.visible = false
@@ -121,6 +127,11 @@ func set_active(v: bool) -> void:
 		_close_picker()
 		_close_copy()
 	editor_toggled.emit(active)
+
+## Whether the middle of the view is what a click or K would act on.
+func aiming() -> bool:
+	return active and aim_from_center and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED \
+		and not _picker_open and not _copy_open
 
 func set_camera(cam: Camera3D) -> void:
 	_camera = cam
@@ -159,6 +170,7 @@ func select_block(block: Vector2i) -> void:
 func set_tool(t: int) -> void:
 	if tool == t:
 		return
+	_look_at(null)
 	tool = t
 	tool_changed.emit(tool)
 
@@ -168,7 +180,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not active:
 		return
 
-	if event.is_action_pressed("editor_rotate") and not event.is_echo():
+	if event.is_action_pressed("editor_rotate") and not event.is_echo() and tool != Tool.LOOK:
 		_rotate_held = true
 		_rotate_hold_time = 0.0
 		get_viewport().set_input_as_handled()
@@ -244,6 +256,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_rotate_held = false
 			get_viewport().set_input_as_handled()
 			return
+		if aim_from_center and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			return
+		set_tool(Tool.LOOK)
+		get_viewport().set_input_as_handled()
+		return
 
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if _picker_open or _copy_open:
@@ -254,6 +271,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if tool == Tool.PLACE:
 			_place_block()
+		elif tool == Tool.LOOK:
+			var found := _raycast_cursor()
+			_look_at(null if found.is_empty() else _get_remove_position(found))
 		else:
 			_delete_block()
 		get_viewport().set_input_as_handled()
@@ -288,23 +308,50 @@ func _process(delta: float) -> void:
 		var pos := _get_place_position(result)
 		_ghost.transform = Orientations.block_transform(cursor_rot, Vector3(pos))
 		_ghost.visible = true
+	elif tool == Tool.LOOK:
+		_ghost.visible = false
+		if _looked == null:
+			_outline.visible = false
+		elif _is_air(_looked):                         # it was taken away since
+			_look_at(null)
+		else:
+			_outline_cell(_looked)
 	else:
 		_ghost.visible = false
-		if result.is_empty():
+		if result.is_empty() or _is_air(_get_remove_position(result)):
 			_outline.visible = false
 			return
-		var pos := _get_remove_position(result)
-		var object: Variant = _world.object_at(pos)
-		if object == null and _world.get_block(pos.x, pos.y, pos.z) == Blocks.AIR:
-			_outline.visible = false
-			return
-		_outline.position = Vector3(pos)
-		_outline.scale = Vector3.ONE
-		if object != null:                            # around all of it
-			var size := ObjectRegistry.size_of(_world.objects[object]["id"], _world.objects[object]["turn"])
-			_outline.scale = Vector3(size)
-			_outline.position = Vector3(object) + Vector3(size.x - 1, 0, size.z - 1) * 0.5
-		_outline.visible = true
+		_outline_cell(_get_remove_position(result))
+
+func _is_air(at: Vector3i) -> bool:
+	return _world.object_at(at) == null and _world.get_block(at.x, at.y, at.z) == Blocks.AIR
+
+func _outline_cell(pos: Vector3i) -> void:
+	var object: Variant = _world.object_at(pos)
+	_outline.position = Vector3(pos)
+	_outline.scale = Vector3.ONE
+	if object != null:                            # around all of it
+		var size := ObjectRegistry.size_of(_world.objects[object]["id"], _world.objects[object]["turn"])
+		_outline.scale = Vector3(size)
+		_outline.position = Vector3(object) + Vector3(size.x - 1, 0, size.z - 1) * 0.5
+	_outline.visible = true
+
+# --- looking -------------------------------------------------------------
+
+## For the panel: what was clicked and where. "" for nothing.
+func looked_text() -> String:
+	return _looked_text
+
+func _look_at(at: Variant) -> void:
+	_looked = null if at == null or _is_air(at) else at
+	_looked_text = ""
+	if _looked != null:
+		var object: Variant = _world.object_at(_looked)
+		_looked_text = "[%d, %d, %d]   %s" % [_looked.x, _looked.y, _looked.z, Blocks.label(_world.get_block(_looked.x, _looked.y, _looked.z))
+			if object == null else ObjectRegistry.label(_world.objects[object]["id"])]
+	elif _outline:
+		_outline.visible = false
+	looked_changed.emit()
 
 # --- editing -------------------------------------------------------------
 
@@ -351,6 +398,9 @@ func _object_place(result: Dictionary) -> Array:
 	var turn := object_turn
 	if out.y == 0:
 		turn = {Vector3i.FORWARD: 0, Vector3i.LEFT: 1, Vector3i.BACK: 2, Vector3i.RIGHT: 3}[out]
+	var beside: Variant = _world.object_at(_get_remove_position(result))
+	if beside != null and ObjectRegistry.is_board(selected_object) and ObjectRegistry.is_board(_world.objects[beside]["id"]):
+		turn = _world.objects[beside]["turn"]          # to go on with that sign
 	var size := ObjectRegistry.size_of(selected_object, turn)
 	for axis: int in [0, 2]:
 		if out[axis] == 0:
@@ -446,7 +496,7 @@ func _get_place_position(result: Dictionary) -> Vector3i:
 ## Ghost = the real shape in its real material, drawn with the see-through ghost shader.
 func _refresh_ghost_mesh() -> void:
 	_ghost.multimesh.mesh = ShapeRegistry.get_mesh(selected.x)
-	_ghost.multimesh.set_instance_custom_data(0, Color(selected.y, 0.0, 0.0, 0.0))
+	_ghost.multimesh.set_instance_custom_data(0, Color(Blocks.drawn_as(selected), 0.0, 0.0, 0.0))
 
 func _set_ghost_alpha(a: float) -> void:
 	(_ghost.material_override as ShaderMaterial).set_shader_parameter("alpha", a)

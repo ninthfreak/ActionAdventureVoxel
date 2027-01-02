@@ -58,6 +58,14 @@
     },
     {
       "collides": true,
+      "name": "cloth-gray",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
       "name": "cobble",
       "pass": "opaque",
       "uv_mode": "world",
@@ -203,6 +211,22 @@
     {
       "collides": true,
       "name": "red-sand",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.0,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "rope",
+      "pass": "opaque",
+      "uv_mode": "world",
+      "variation": 0.15,
+      "world_size": 4.0
+    },
+    {
+      "collides": true,
+      "name": "rubber-black",
       "pass": "opaque",
       "uv_mode": "world",
       "variation": 0.0,

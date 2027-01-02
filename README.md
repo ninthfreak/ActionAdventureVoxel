@@ -32,6 +32,9 @@ Switch with the keys, or in the **Mode** menu.
 | Draw what is at the left hip (or on the back), or put it back (the flashlight, to start) | F | Top button (Y) |
 | Inventory: open or close | I | |
 | Open or close a door | E | Left button (X) |
+| Start or stop an engine | E | Left button (X) |
+| Connect a belt from a belt wheel, or take it off | E | Left button (X) |
+| Change the pictures on a sweep board | E | Left button (X) |
 | Turn the camera (Explore) | | Right stick |
 | Camera Tuner: angle, zoom, sun | L | |
 | Movement sliders: speed, turning, jump | M | |
@@ -40,11 +43,14 @@ Switch with the keys, or in the **Mode** menu.
 
 | | |
 |---|---|
+| See which block that is, and where (the Look tool, which the mode starts with) | Left click |
+| Choose a block or an object to place, or the Delete tool | Tab |
 | Place or remove a block | Left click |
-| Choose a block or an object, or the Delete tool | Tab |
+| Put that away, back to the Look tool | Right click |
 | Copy the block or object you look at | Hold Tab |
 | Turn the block | R |
 | Choose which way is up | Hold R, then the arrow keys |
+| Start an engine, connect a belt or take it off | Point at it and press E |
 | Start or stop flying | Double-tap Space (gamepad: A) |
 | Up / down, while flying | Hold Space / C (gamepad: A / B) |
 | Faster, while flying | Hold Shift |
@@ -81,6 +87,8 @@ After that:
 
 - Your marks are blue. Claude's are yellow and say "Claude".
 - God mode's **Marks** tool lists them: name one, fly to it, or take it away.
+- Say "remove my marks" and they are gone. This has no undo.
+- Say "take me to mark 4" and Claude stands your character there.
 - Ctrl+Z takes back what Claude did. Claude cannot save: Ctrl+S is yours.
 - It can stand objects there too: "Put a telephone on the table at mark 4".
 - The ground is solid stone down to y -128. Say "dig a mine entrance at mark 1", then "take it deeper and end in a T".

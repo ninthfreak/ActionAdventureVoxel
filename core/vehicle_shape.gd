@@ -582,7 +582,7 @@ func _hitch() -> void:
 ## Where the end of an engine's shaft comes, in meters.
 func _shaft_end() -> Vector3:
 	var size: String = FRAME[v["frame"]]["engine"]
-	var y := rail + (0.1 if size != "large" else 0.25)
+	var y := rail + (0.1 if size != "large" else 0.25 if v["hood"] == "open" else 0.16)
 	if v["hood"] == "open":                               # to be seen
 		y += 0.16
 	if v["frame"] == "tiny":

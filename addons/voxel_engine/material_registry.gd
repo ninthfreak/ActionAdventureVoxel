@@ -4,15 +4,22 @@ class_name MaterialRegistry
 ## any material share a draw (shaders/voxel_blocks.gdshaderinc). A PNG that
 ## materials.json does not name gets the default settings.
 ## Ids are given in the names' order each time the game starts; a saved map keeps names.
+## A material a map has and materials/ does not gets an id after those (stand_in), so that the
+## map keeps it: solid, checkered, and never offered to build with.
 
 const FOLDER := "res://materials"
 const MOST := 128                                    ## MAX_MATERIALS in the shader
 const SIZES: Array[float] = [1.0, 2.0, 4.0, 8.0, 16.0]   ## meters a repeat: chunks are 16 across
+## Drawn for what is missing: the last layer of the array, which every number past it shows too
+## (a layer's number is clamped). No material has this number.
+const CHECKERED := MOST - 1
 enum Pass { SOLID, CUTOUT, SEE_THROUGH }
+const MISSING := {"world_size": 1.0, "on_block": false, "pass": Pass.SOLID, "variation": 0.0, "collides": true}
 const PASS_NAMES := {"opaque": Pass.SOLID, "cutout": Pass.CUTOUT, "transparent": Pass.SEE_THROUGH}
 
 static var _names: Array[String] = []                ## by id
 static var _ids := {}
+static var _known := 0                               ## how many are in materials/; stand-ins come after
 static var _settings: Array[Dictionary] = []         ## by id: world_size, on_block, pass, variation, collides
 static var _tables := {}                             ## tables()
 static var _icons: Array[Texture2D] = []             ## by id
@@ -34,9 +41,9 @@ static func _ready_up() -> void:
 			listed[picture] = {}
 	var names := listed.keys()
 	names.sort()
-	if names.size() > MOST:
-		push_error("%d materials: the block shader has room for %d, the rest are left out" % [names.size(), MOST])
-		names.resize(MOST)
+	if names.size() > CHECKERED:
+		push_error("%d materials: the block shader has room for %d, the rest are left out" % [names.size(), CHECKERED])
+		names.resize(CHECKERED)
 	var side := int(file.get("texture_resolution", 512))
 	var layers: Array[Image] = []
 	for material_name: String in names:
@@ -47,6 +54,8 @@ static func _ready_up() -> void:
 		var icon := layers[-1].duplicate() as Image
 		icon.resize(128, 128, Image.INTERPOLATE_LANCZOS)
 		_icons.append(ImageTexture.create_from_image(icon))
+	_known = _names.size()
+	layers.append(_checkers(side))
 	_uniforms = _make_uniforms(layers)
 
 static func _checked(material_name: String, entry: Dictionary) -> Dictionary:
@@ -78,6 +87,18 @@ static func _picture(material_name: String, side: int) -> Image:
 	img.generate_mipmaps()
 	return img
 
+## Black and magenta squares, 4 to a meter: told from any material by their pattern, not by color alone.
+static func _checkers(side: int) -> Image:
+	var img := Image.create(side, side, false, Image.FORMAT_RGBA8)
+	img.fill(Color.BLACK)
+	var square := side / 4
+	for x in 4:
+		for y in 4:
+			if (x + y) % 2:
+				img.fill_rect(Rect2i(x * square, y * square, square, square), Color.MAGENTA)
+	img.generate_mipmaps()
+	return img
+
 static func _make_uniforms(layers: Array[Image]) -> Dictionary:
 	var array := Texture2DArray.new()
 	array.create_from_images(layers)
@@ -86,15 +107,35 @@ static func _make_uniforms(layers: Array[Image]) -> Dictionary:
 	var variation := PackedFloat32Array()
 	for list: PackedFloat32Array in [scale, on_block, variation]:
 		list.resize(MOST)
+	scale.fill(1.0)
 	for id in _settings.size():
 		scale[id] = 1.0 / _settings[id]["world_size"]
 		on_block[id] = 1.0 if _settings[id]["on_block"] else 0.0
 		variation[id] = _settings[id]["variation"]
 	return {"mat_albedo": array, "mat_uv_scale": scale, "mat_uv_object": on_block, "mat_variation": variation}
 
+## How many ids there are, the stand-ins' included.
 static func count() -> int:
 	_ready_up()
 	return _names.size()
+
+## How many of them there are materials for: what there is to build with.
+static func known() -> int:
+	_ready_up()
+	return _known
+
+static func is_missing(id: int) -> bool:
+	return id >= known()
+
+## The id of a material there is no picture for.
+static func stand_in(material_name: String) -> int:
+	_ready_up()
+	if not _ids.has(material_name):
+		_ids[material_name] = _names.size()
+		_names.append(material_name)
+		_settings.append(MISSING)
+		_tables = {}
+	return _ids[material_name]
 
 ## -1 when there is no such material.
 static func get_id(material_name: String) -> int:
@@ -107,7 +148,7 @@ static func get_name_of(id: int) -> String:
 
 ## For people: "Stone Block".
 static func label(id: int) -> String:
-	return get_name_of(id).capitalize()
+	return get_name_of(id).capitalize() + (" (missing)" if is_missing(id) else "")
 
 ## What a chunk asks of every block, as tables by id: each material's pass, 1 for one that
 ## is solid to the touch, and 1 for one a full cube of which hides what is behind it.
@@ -128,10 +169,9 @@ static func collides(id: int) -> bool:
 	_ready_up()
 	return _settings[id]["collides"]
 
-## Its picture, small, for a button.
+## Its picture, small, for a button. None for a stand-in.
 static func get_icon(id: int) -> Texture2D:
-	_ready_up()
-	return _icons[id]
+	return null if is_missing(id) else _icons[id]
 
 # --- drawing ----------------------------------------------------------------
 

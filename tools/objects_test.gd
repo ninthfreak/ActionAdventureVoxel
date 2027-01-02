@@ -287,6 +287,8 @@ func _check_picker(main: Node) -> void:
 	selector._open()
 	await _ticks(3)
 	_expect((picker._colors.get_child(names.find("Plastic Violet")) as Button).button_pressed, "opened again, it is the one marked")
+	(picker._objects["torch"].get_parent().get_parent() as ScrollContainer).ensure_control_visible(picker._objects["torch"])
+	await _ticks(3)
 	await _click_on(picker, picker._objects["torch"])
 	_expect(not picker.visible and _editor.selected_object == "torch", "a torch, which has only one, closes it at once")
 

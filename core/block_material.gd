@@ -13,8 +13,9 @@ extends RefCounted
 ##   materials/<name>.png       one square tiling picture each, all N by N
 ##
 ## A material is a flat color (one of the game's 64, by name: written as a plain picture of it) or a texture (a PNG
-## brought in, kept in the game file's ZIP). Its id is its name in the game, and the name of its picture; the game's
-## saved maps hold it, so a material renamed after maps use it is lost to them (they load it as air).
+## brought in, kept in the game file's ZIP). Its id is what the game calls it ("name" in materials.json), and its picture's
+## file there; the game's saved maps hold it, so it stays as it is once the game can have seen it
+## (GameFile.rename_material). Its name is what the editor shows, and can change at any time.
 
 ## How many meters one repeat of the picture spans. The game needs a power of two, 16 at most (its section 6.4).
 const SIZES: Array[int] = [1, 2, 4, 8, 16]
@@ -86,6 +87,8 @@ const FORMER_STARTERS := {"stone": "cool gray 3", "grass": "green 3", "wood": "b
 static var _starter_pictures := {}
 
 var id := ""
+## What the editor shows; the id until it is given another.
+var name := ""
 ## One of the game's 64 colors by name, for a flat color; "" for a texture.
 var color := ""
 ## The key of its picture in the game file (GameFile.textures), for a texture; "" for a flat color.
@@ -101,6 +104,7 @@ var collides := true
 static func make(p_id: String, p_color: String) -> BlockMaterial:
 	var m := BlockMaterial.new()
 	m.id = p_id
+	m.name = p_id
 	m.color = p_color
 	return m
 
@@ -111,11 +115,12 @@ func is_texture() -> bool:
 
 func duplicate_as(new_id: String) -> BlockMaterial:
 	var m := BlockMaterial.from_json(new_id, to_json())
+	m.name = new_id
 	return m
 
 
 func to_json() -> Dictionary:
-	var out := {"world_size": world_size, "uv_mode": "object" if by_block else "world", "pass": kind,
+	var out := {"name": name, "world_size": world_size, "uv_mode": "object" if by_block else "world", "pass": kind,
 		"variation": variation, "collides": collides}
 	if is_texture():
 		out["texture"] = texture
@@ -127,6 +132,7 @@ func to_json() -> Dictionary:
 static func from_json(p_id: String, data: Dictionary) -> BlockMaterial:
 	var m := BlockMaterial.new()
 	m.id = p_id
+	m.name = str(data.get("name", p_id))                     # version 63; before, the id was the name
 	m.texture = String(data.get("texture", ""))
 	m.color = "" if m.is_texture() else String(data.get("color", GameColors.DEFAULT))
 	m.world_size = int(data.get("world_size", 1)) if int(data.get("world_size", 1)) in SIZES else 1
@@ -252,6 +258,7 @@ static func export_all(game: GameFile, folder: String) -> Dictionary:
 	DirAccess.make_dir_recursive_absolute(into)
 	var side := MIN_RESOLUTION
 	var ids := game.material_ids()
+	game.settle_materials()                                  # the game has these ids from now on
 	for id in ids:
 		var img := (game.materials[id] as BlockMaterial).image(game)
 		if img != null and (game.materials[id] as BlockMaterial).is_texture():
@@ -264,13 +271,13 @@ static func export_all(game: GameFile, folder: String) -> Dictionary:
 		var m: BlockMaterial = game.materials[id]
 		var img := m.image(game, side)
 		if img == null:
-			refused.append("%s: its picture is missing from the game file" % id)
+			refused.append("%s: its picture is missing from the game file" % m.name)
 			continue
 		if img.get_width() != side:
 			img.resize(side, side, Image.INTERPOLATE_NEAREST)
 		var err := img.save_png(into.path_join(id + ".png"))
 		if err != OK:
-			refused.append("%s: could not write its picture (%s)" % [id, error_string(err)])
+			refused.append("%s: could not write its picture (%s)" % [m.name, error_string(err)])
 			continue
 		written.append(id + ".png")
 		pictures.append(id + ".png")

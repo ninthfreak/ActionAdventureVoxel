@@ -29,9 +29,11 @@ func _run() -> void:
 	_world.regenerate(7)                             # the same town always, not the map last saved
 	await _come(main.get_node("Walkable"))
 	await _walk_about()
+	await _arrive(main.get_node("Walkable"))
 	await _meet_player()
 	await _round_a_hole(main.get_node("Walkable"))
 	await _world_changes(main.get_node("Walkable"))
+	await _of_the_game_file(main.get_node("Walkable"))
 	print("townsfolk: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
 	quit(mini(_failed, 1))
 
@@ -94,6 +96,53 @@ func _ground_at(at: Vector3) -> float:
 	var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.8, at + Vector3.DOWN * 3.0, 1, [_player.get_rid()])
 	var hit: Dictionary = _world.get_world_3d().direct_space_state.intersect_ray(query)
 	return hit.position.y if hit else -INF
+
+## Beside a curb the walking map is up to 0.8 m over the ground, and at a wall it can lead where nobody gets: who is sent
+## to such a place stops, and does not walk on the spot.
+func _arrive(walkable: Walkable) -> void:
+	var slab := Blocks.of("slab-quarter", "concrete")
+	var curb := {}
+	for x in range(-10, 11):
+		for z: int in [3, 4]:
+			if _world.get_block(x, 0, z) == Blocks.AIR:
+				curb[Vector3i(x, 0, z)] = Vector3i(slab.x, slab.y, 0)
+	_world.edit("a curb", curb)
+	await walkable.ready_to_walk
+	var over_ground := _place_over_ground(0.6, 0.95, true)
+	_expect(over_ground != Vector3.INF and await _stops(over_ground, true), "sent to a place over the ground, they stop there (%.1v)" % over_ground)
+	var behind_wall := _place_over_ground(1.4, 1.6, false)
+	_expect(behind_wall != Vector3.INF and await _stops(behind_wall, false), "sent where a wall is in the way, they give up (%.1v)" % behind_wall)
+	_world.history.undo()
+	await walkable.ready_to_walk
+
+## A place on the walking map that is this far over the ground under it; one they can get to, or any.
+func _place_over_ground(least: float, most: float, in_reach: bool) -> Vector3:
+	var map := _folk.get_world_3d().navigation_map
+	for x in range(-90, 91):
+		for z in 90:
+			var near := Vector3(x * 0.1 + 0.03, 0.5, z * 0.1 + 0.03)      # not along the seams of blocks
+			var at := NavigationServer3D.map_get_closest_point(map, near)
+			if Vector2(at.x - near.x, at.z - near.z).length() > 0.02:
+				continue
+			var ground := _folk.people[0]._ray(at + Vector3.UP * 0.3, at + Vector3.DOWN * 3.0)
+			if ground and absf(ground.position.y) < 0.01 and at.y > least and at.y < most and (not in_reach or _folk._can_reach(at)):
+				return at
+	return Vector3.INF
+
+## Whether somebody sent there from near by is standing still after 8 seconds at most, and there if `at_it`.
+func _stops(at: Vector3, at_it: bool) -> bool:
+	var who := _folk.people[2]
+	var places := who.next_place
+	who.put(NavigationServer3D.map_get_closest_point(_folk.get_world_3d().navigation_map, at + Vector3(2.5, 0.0, 0.0)))
+	who.next_place = func(_from: Vector3) -> Vector3: return at
+	who._stand = 0.01
+	await _ticks(5)
+	var ticks := 0
+	while not who.is_standing() and ticks < 480:
+		await _ticks(1)
+		ticks += 1
+	who.next_place = places
+	return ticks < 480 and (not at_it or Vector2(who.global_position.x - at.x, who.global_position.z - at.z).length() < 1.0)
 
 ## Somebody sent straight at the player, who stands still; and the player run at somebody.
 func _meet_player() -> void:
@@ -202,3 +251,59 @@ func _world_changes(walkable: Walkable) -> void:
 	var wrong := _folk.people.filter(func(each: Townsperson) -> bool:
 		return _in_wall(each.global_position) or absf(_ground_at(each.global_position) - each.global_position.y) > 0.3)
 	_expect(wrong.is_empty() and _folk.people.size() == _folk.count, "in another town, all on the ground (%d not)" % wrong.size())
+
+## On a map of a shared game file they are as that file says, and change when it does.
+func _of_the_game_file(walkable: Walkable) -> void:
+	var file := ProjectSettings.globalize_path("user://townsfolk_test.chargame")
+	var editor := GameFile.create_default()
+	editor.add_policy(CharacterPolicy.from_json("blue", {"name": "Blue hair", "people": {"hair_color": [["blue 1", 4]]}}))
+	editor.archetype("villager")["links"].push_front({"policy": "blue"})
+	_expect(editor.save_to(file) == "", "(a game file)")
+	var hair := func() -> Array:
+		return _folk.people.map(func(who: Townsperson) -> String: return who._character.definition.hair_color)
+	var all_are := func(color: String) -> bool: return hair.call().all(func(one: String) -> bool: return one == color)
+	_expect(not all_are.call("blue 1"), "on a map of no game file they are the built-in ones")
+	var moves: Dictionary = Animations.clip("walking")
+	_expect(_world.save_map(GamePackage.path_of(file, "town"), "Town"), "(a map in it)")
+	_expect(_world.load_map(GamePackage.path_of(file, "town")) == OK, "(and that opened)")
+	await walkable.ready_to_walk
+	await process_frame
+	_expect(all_are.call("blue 1") and _folk.people.size() == _folk.count, "on a map in a game file they are of that file")
+	_expect(Animations.clip("walking").hash() == moves.hash(), "and the clips are as they were, for the player")
+	await _wait_for_all()
+	_expect(_folk.people.all(_is_here), "they are all there to see")
+
+	var were := _folk.people.duplicate()
+	_world.save_current()
+	_folk.look_again()
+	_expect(_folk.people == were, "a saved map leaves them be")
+	var numbers := were.map(func(who: Townsperson) -> int: return who.number)
+	var places := were.map(func(who: Townsperson) -> Vector3: return who.global_position)
+	editor = GameFile.load_from(file)
+	editor.policy("blue").people["hair_color"] = [["red 1", 4]]
+	editor.save_to()
+	root.propagate_notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)      # as Godot does it: no child can be added meanwhile
+	await process_frame
+	_expect(_folk.people.all(func(who: Townsperson) -> bool: return who.is_inside_tree()), "clicked away and back, they are all in the game")
+	_expect(all_are.call("red 1"), "what the editor saved shows as the game comes to the front")
+	_expect(_folk.people.map(func(who: Townsperson) -> int: return who.number) == numbers
+		and _folk.people.map(func(who: Townsperson) -> Vector3: return who.global_position) == places, "on the same people, where they were")
+
+	var link: MapLink = _folk.get_parent().get_node("MapLink")
+	await link.answer_to("set_policy", {"id": "blue", "values": {"people": {"hair_color": [["green 1", 4]]}}})
+	var saved: Dictionary = await link.answer_to("save_people", {})
+	_expect(saved["ok"] and all_are.call("green 1"), "and so does what Claude saved")
+	await _wait_for_all()
+	_expect(_folk.people.all(_is_here) and _folk.get_children().size() == _folk.count, "nobody is left over")
+	editor = GameFile.load_from(file)
+	editor.remove_archetype("villager")
+	editor.save_to()
+	_folk.look_again()
+	_expect(not all_are.call("green 1") and _folk.people.size() == _folk.count, "without their kind in it they are the built-in ones")
+	_world.regenerate(7)
+	DirAccess.remove_absolute(file)
+
+func _wait_for_all() -> void:
+	var from := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - from < 20000 and not _folk.people.all(_is_here):
+		await process_frame

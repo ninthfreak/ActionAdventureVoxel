@@ -90,13 +90,14 @@ var brow_hair: String = ""
 var lids: String = EyeLids.DEFAULT
 var mouth: String = Mouths.DEFAULT
 ## Hair: the character's own values (HairSettings), in its hair color: there is no hair item. The cut is how long
-## the hair is on each of four areas of the scalp; then a front, what is behind, and what stands on top. hair_tie is
+## the hair is on each of four areas of the scalp; then a front, locks beside the face, what is behind, and what stands on top. hair_tie is
 ## the color of a ponytail's tie (one of the game's colors, by name).
 var cut_top: String = HairSettings.NONE
 var cut_sides: String = HairSettings.NONE
 var cut_back: String = HairSettings.NONE
 var cut_nape: String = HairSettings.NONE
 var hair_front: String = HairSettings.NONE
+var hair_locks: String = HairSettings.NONE
 var hair_back: String = HairSettings.NONE
 var hair_on_top: String = HairSettings.NONE
 var hair_tie: String = HairSettings.DEFAULT_TIE
@@ -132,7 +133,8 @@ var mask: String = MaskSettings.NONE
 var mask_texture: String = MaskSettings.DEFAULT_TEXTURE
 var mask_color: String = MaskSettings.DEFAULT_COLOR
 var mask_palette: String = ""
-## Clothing worn: Array of {"item": id, "palette": name}, in the order put on.
+## Clothing worn: Array of {"item": id, "palette": name, "symbols": {place: icon}, "open": how it is worn}, in the order
+## put on ("symbols" and "open" only where it has some: ClothSymbols.entry).
 var worn: Array = []
 ## What it holds in each hand: a held item's id ("" = nothing) and its palette ("" = the item's first).
 var right_hand_id: String = ""
@@ -151,7 +153,7 @@ var back_palette: String = ""
 ## values (body_type, body_build, body_short, body_child: two numbers and two yes or nos), its scale and eye size
 ## (numbers), whether it has long lashes (a yes or no), its beard's hang and tip (numbers) and what is worn (a list).
 const FIELDS: Array[String] = ["name", "head_shape", "ears", "skin_tone", "hair_color", "eye_color", "age_lines", "muscle", "genitals", "eye_set_id", "eye_palette",
-	"brow_hair", "lids", "mouth", "cut_top", "cut_sides", "cut_back", "cut_nape", "hair_front", "hair_back", "hair_on_top",
+	"brow_hair", "lids", "mouth", "cut_top", "cut_sides", "cut_back", "cut_nape", "hair_front", "hair_locks", "hair_back", "hair_on_top",
 	"hair_tie", "mustache", "mustache_shape", "sideburns", "goatee", "cheeks", "accessory_id",
 	"accessory_palette", "right_hand_id", "right_hand_palette", "left_hand_id", "left_hand_palette", "left_hip_id",
 	"left_hip_palette", "right_hip_id", "right_hip_palette", "back_id", "back_palette", "glasses", "glasses_thickness",
@@ -383,7 +385,8 @@ func live_worn(game_file: GameFile) -> Array:
 		if it == null or it.is_feature():
 			continue
 		var wanted := String(e.get("palette", ""))
-		out.append({"item": it.id, "palette": wanted if it.has_palette(wanted) else it.first_palette()})
+		out.append(ClothSymbols.entry(it.id, wanted if it.has_palette(wanted) else it.first_palette(), ClothSymbols.placed_on(it, e.get("symbols")), ClothWear.way_of(it.in_version(String(e.get("version", ""))), e.get("open")),
+			it.version_worn(e)))
 	return out
 
 
@@ -455,7 +458,7 @@ func to_json() -> Dictionary:
 	var clothes: Array = []
 	for entry in worn:
 		var e: Dictionary = entry
-		clothes.append({"item": String(e.get("item", "")), "palette": String(e.get("palette", ""))})
+		clothes.append(ClothSymbols.entry(String(e.get("item", "")), String(e.get("palette", "")), e.get("symbols"), e.get("open"), e.get("version")))
 	out["worn"] = clothes
 	return out
 
@@ -496,8 +499,8 @@ static func from_json(p_id: String, data: Dictionary) -> CharacterDef:
 	if clothes is Array:
 		for entry in clothes:
 			if entry is Dictionary:
-				c.worn.append({"item": String((entry as Dictionary).get("item", "")),
-					"palette": String((entry as Dictionary).get("palette", ""))})
+				c.worn.append(ClothSymbols.entry(String((entry as Dictionary).get("item", "")), String((entry as Dictionary).get("palette", "")),
+					(entry as Dictionary).get("symbols"), (entry as Dictionary).get("open"), (entry as Dictionary).get("version")))
 	return c
 
 

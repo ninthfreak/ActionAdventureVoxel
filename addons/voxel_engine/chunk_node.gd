@@ -107,15 +107,16 @@ func _hiding_side(other: Variant, side: int, cube: int, hiding: PackedByteArray)
 	return out
 
 func _draw_blocks(shape: int, kind: MaterialRegistry.Pass, rot: int, cells: PackedInt32Array) -> void:
-	var drawn := _draw_many(ShapeRegistry.get_mesh(shape), Orientations.block_transform(rot, Vector3.ZERO), cells)
+	var drawn := _draw_many(ShapeRegistry.get_mesh(shape), Orientations.block_transform(rot, Vector3.ZERO), cells,
+		ShapeRegistry.is_missing(shape))
 	drawn.material_override = MaterialRegistry.pass_material(kind)
 	if kind == MaterialRegistry.Pass.SEE_THROUGH:
 		drawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 ## The same mesh in each cell, all turned and moved by `t` first. Only the place and the
 ## material change from one to the next. MultiMesh.buffer holds each transform as three
-## rows of four, then the custom data, whose first number is the material.
-func _draw_many(mesh: Mesh, t: Transform3D, cells: PackedInt32Array) -> MultiMeshInstance3D:
+## rows of four, then the custom data, whose first number is the material (Blocks.drawn_as).
+func _draw_many(mesh: Mesh, t: Transform3D, cells: PackedInt32Array, missing := false) -> MultiMeshInstance3D:
 	var one := PackedFloat32Array([
 		t.basis.x.x, t.basis.y.x, t.basis.z.x, 0.0,
 		t.basis.x.y, t.basis.y.y, t.basis.z.y, 0.0,
@@ -128,7 +129,7 @@ func _draw_many(mesh: Mesh, t: Transform3D, cells: PackedInt32Array) -> MultiMes
 		one[3] = t.origin.x + (i & 15)                # x, then z, then y (ChunkData's order)
 		one[7] = t.origin.y + (i >> 8)
 		one[11] = t.origin.z + ((i >> 4) & 15)
-		one[12] = mats[i]
+		one[12] = MaterialRegistry.CHECKERED if missing else mats[i]
 		buffer.append_array(one)
 
 	var mm := MultiMesh.new()

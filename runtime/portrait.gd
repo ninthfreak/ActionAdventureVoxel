@@ -182,7 +182,7 @@ static func why_not(game: GameFile, who: Dictionary) -> String:
 	if who.has("character"):
 		return "" if game.character(String(who["character"])) != null else "no character '%s' in the game file" % who["character"]
 	if who.has("archetype"):
-		return "" if game.archetype(String(who["archetype"])) != null else "no archetype '%s' in the game file" % who["archetype"]
+		return "" if game.archetypes.has(String(who["archetype"])) else "no archetype '%s' in the game file" % who["archetype"]
 	return "nobody is chosen"
 
 

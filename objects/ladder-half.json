@@ -1,0 +1,63 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "ladder_half",
+	"name": "Ladder, half height",
+	"size": {
+		"across": 1,
+		"deep": 1,
+		"tall": 1
+	},
+	"roles": [
+		"rails",
+		"rungs"
+	],
+	"first_palette": "rust",
+	"palettes": {
+		"rust": {
+			"rails": {
+				"color": "red 1",
+				"value": "#6e2727"
+			},
+			"rungs": {
+				"color": "brown 2",
+				"value": "#9e4539"
+			}
+		},
+		"steel": {
+			"rails": {
+				"color": "warm gray 2",
+				"value": "#3e3546"
+			},
+			"rungs": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			}
+		},
+		"wood": {
+			"rails": {
+				"color": "olive 1",
+				"value": "#4c3e24"
+			},
+			"rungs": {
+				"color": "warm gray 5",
+				"value": "#ab947a"
+			}
+		}
+	},
+	"pieces": [],
+	"spots": [
+		{
+			"name": "Climb",
+			"kind": "stand",
+			"on": "",
+			"path": "Climb",
+			"place": [
+				0.0,
+				0.0,
+				-0.083333
+			],
+			"facing": 180.0
+		}
+	],
+	"clips": []
+}

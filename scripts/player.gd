@@ -813,6 +813,15 @@ func get_out(at: Vector3, facing: float) -> void:
 	rotation.y = facing
 	_put_at(at)
 
+## Stood here, and turned to look at a place.
+func stand_at(feet: Vector3, toward: Vector3) -> void:
+	_put_at(feet)
+	var way := toward - (global_position + _eyes)
+	if Vector2(way.x, way.z).length() > 0.1:
+		rotation.y = atan2(-way.x, -way.z)
+		_fps_pitch = clampf(atan2(way.y, Vector2(way.x, way.z).length()), -1.4, 1.4)
+		reset_physics_interpolation()
+
 func _put_feet(at: Vector3) -> void:
 	global_position = at - Vector3.UP * _feet_height()
 

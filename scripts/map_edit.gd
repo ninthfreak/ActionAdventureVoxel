@@ -16,6 +16,9 @@ const SIDES: Array[String] = ["east", "north", "west", "south"]   # the turns 0 
 
 var cells := {}                                       ## where -> Vector3i(shape, material, rot)
 var objects := {}                                     ## the new ones: as VoxelWorld.objects
+var joined := {}                                      ## those there already that get a belt or pictures, or lose them: the same
+var belts := 0                                        ## how many belts were put on or taken off
+var signs := 0                                        ## how many signs got other pictures
 var error := ""                                       ## what was wrong, if something was
 var _world: Node
 var _turn := 0                                        # what is put is turned so, about (0, 0),
@@ -44,6 +47,9 @@ func run(steps: Array) -> bool:
 	for at: Vector3i in objects.keys():
 		if not _is_whole(at):                            # a later step built over it
 			objects.erase(at)
+	for at: Vector3i in joined.keys():
+		if not _stays(at):
+			joined.erase(at)
 	for at: Vector3i in cells:
 		if cells[at] == TAKEN:
 			cells[at] = Vector3i.ZERO
@@ -67,7 +73,9 @@ func _step(step: Dictionary) -> void:
 		"cave": _do_cave(step)
 		"trees": _do_trees(step)
 		"object": _do_object(step)
-		_: error = "is no kind of step: use box, cells, wall, cylinder, replace, copy, ground, hill, house, trees, tunnel, cave or object"
+		"belt": _do_belt(step)
+		"sign": _do_sign(step)
+		_: error = "is no kind of step: use box, cells, wall, cylinder, replace, copy, ground, hill, house, trees, tunnel, cave, object, belt or sign"
 
 # --- What the generator asks of a world ---------------------------------------
 
@@ -171,7 +179,7 @@ func _do_replace(step: Dictionary) -> void:
 	var old_mat := _id(step, "old_material", MaterialRegistry.get_id, _materials)
 	var shape := _id(step, "shape", ShapeRegistry.get_id, _shapes)
 	var mat := _id(step, "material", MaterialRegistry.get_id, _materials)
-	if not error and shape < 0 and mat < 0:
+	if not error and shape == NOT_SENT and mat == NOT_SENT:
 		error = "needs a new material, a new shape or both"
 	if error:
 		return
@@ -180,9 +188,9 @@ func _do_replace(step: Dictionary) -> void:
 			for z in range(box.position.z, box.end.z):
 				var at := Vector3i(x, y, z)
 				var was := _at(at)
-				if was.x == ShapeRegistry.AIR or old_shape >= 0 and was.x != old_shape or old_mat >= 0 and was.y != old_mat:
+				if was.x == ShapeRegistry.AIR or old_shape != NOT_SENT and was.x != old_shape or old_mat != NOT_SENT and was.y != old_mat:
 					continue
-				cells[at] = Vector3i(0, 0, 0) if mat == 0 else Vector3i(shape if shape >= 0 else was.x, mat if mat >= 0 else was.y, was.z)
+				cells[at] = Vector3i.ZERO if NO_BLOCK in [shape, mat] else Vector3i(shape if shape >= 0 else was.x, mat if mat >= 0 else was.y, was.z)
 
 func _do_copy(step: Dictionary) -> void:
 	var box := _box_of(step)
@@ -202,19 +210,31 @@ func _do_copy(step: Dictionary) -> void:
 		for at: Vector3i in list:
 			if ObjectRegistry.cells_of(at, list[at]).all(func(cell: Vector3i) -> bool:
 					return box.has(cell) and (cells.get(cell) == TAKEN if list == objects else not cells.has(cell))):
-				also[at] = list[at]
+				also[at] = joined.get(at, list[at])
 	_place_at(box.size, to, turns)
 	for at: Vector3i in taken:
 		var put: Vector3i = taken[at]
 		set_block_no_rebuild(at.x, at.y, at.z, Vector2i(put.x, put.y), put.z)
+	var now_at := {}
 	for at: Vector3i in also:
 		var object := {"id": also[at]["id"], "turn": (also[at]["turn"] + turns) % 4}
 		if also[at].has("palette"):
 			object["palette"] = also[at]["palette"]
 		if also[at].has("engines"):
 			object["engines"] = also[at]["engines"]
+		if also[at].has("runs"):
+			object["runs"] = true
+		if also[at].has("pictures"):
+			object["pictures"] = also[at]["pictures"]
+		if also[at].has("loop"):
+			object["loop"] = also[at]["loop"]
 		var far := at + ObjectRegistry.size_of(also[at]["id"], also[at]["turn"]) - Vector3i.ONE
-		_stand(_placed(at - box.position).min(_placed(far - box.position)), object)
+		now_at[at] = _placed(at - box.position).min(_placed(far - box.position))
+		_stand(now_at[at], object)
+	for at: Vector3i in now_at:                         # a belt is copied with both its wheels
+		var other: Variant = also[at].get("belt")
+		if not error and now_at.has(other):
+			objects[now_at[at]] = Belts.with(objects[now_at[at]], now_at[other])
 	_place_at(Vector3i.ONE, Vector3i.ZERO, 0)
 
 ## From here on, what is put at (0, 0, 0) and up is turned, with its lowest corner at `to`.
@@ -227,7 +247,7 @@ func _do_ground(step: Dictionary) -> void:
 	var from := _column_of(step.get("from"), "from")
 	var top := _id(step, "material", MaterialRegistry.get_id, _materials, "grass")
 	var under := _id(step, "under", MaterialRegistry.get_id, _materials, "dirt")
-	if not error and (top <= 0 or under <= 0):
+	if not error and (top < 0 or under < 0):
 		error = "needs materials other than air"
 	if error:
 		return
@@ -329,12 +349,16 @@ func _do_object(step: Dictionary) -> void:
 	var id := str(step.get("object", ""))
 	var turn := ObjectRegistry.FACES.find(str(step.get("faces", "south")))
 	if not error and not ObjectRegistry.has(id):
-		error = "needs an object there is: %s" % (", ".join(ObjectRegistry.names()) if ObjectRegistry.names() else "there are none yet")
+		error = "has no such engine: %s" % id if id.begins_with(EngineShape.CODE) else "needs an object there is: %s" % (", ".join(ObjectRegistry.names()) if ObjectRegistry.names() else "there are none yet")
 	if not error and turn < 0:
 		error = "faces north, west, south or east, not %s" % step.get("faces")
 	var palette := str(step.get("palette", ""))
-	if not error and palette and not palette in ObjectRegistry.palettes_of(id):
-		error = "has no palette %s for the %s: use %s" % [palette, id, ", ".join(ObjectRegistry.palettes_of(id))]
+	if not error and palette and not ObjectRegistry.is_palette(id, palette):
+		error = "has no palette %s for the %s: use %s" % [palette, id, "one material for all of it, or three: top/frame/legs"
+			if ObjectRegistry.is_table(id) else ", ".join(ObjectRegistry.palettes_of(id))]
+	var runs: bool = step.get("runs", false) == true
+	if not error and runs and not ObjectRegistry.facts(id).has("engine"):
+		error = "has \"runs\", which is for an engine: the %s is none" % id
 	if error:
 		return
 	var places := ObjectRegistry.places_of(id)
@@ -354,15 +378,136 @@ func _do_object(step: Dictionary) -> void:
 	var object := {"id": id, "turn": turn}
 	if palette:
 		object["palette"] = palette
+	if runs:
+		object["runs"] = true
 	_stand(at - Vector3i((size.x - 1) / 2, 0, (size.z - 1) / 2), object)
+
+## A belt between two wheels, or none any more on one.
+func _do_belt(step: Dictionary) -> void:
+	var ends: Array = [step.get("remove")] if step.has("remove") else _list_of(step, "between")
+	if not error and not step.has("remove") and ends.size() != 2:
+		error = "needs between as two wheels' cells, or remove as one"
+	var wheels: Array[Vector3i] = []
+	for one: Variant in ends:
+		var cell := _spot(one, "remove" if step.has("remove") else "between")
+		if error:
+			return
+		var found := _object_in(cell)
+		if found.is_empty() or not Belts.is_wheel(found[1]["id"]):
+			error = "needs a belt wheel in %s (%s)" % [cell, ", ".join(Belts.WHEELS.keys())]
+			return
+		wheels.append(found[0])
+	if error:
+		return
+	if step.has("remove"):
+		var other: Variant = _object_in(wheels[0])[1].get("belt")
+		if other == null:
+			error = "has no belt to remove there"
+			return
+		for at: Vector3i in [wheels[0], other]:
+			if _object_in(at):
+				_set_object(at, Belts.without(_object_in(at)[1]))
+	else:
+		var one: Dictionary = _object_in(wheels[0])[1]
+		var other: Dictionary = _object_in(wheels[1])[1]
+		var why := Belts.trouble(wheels[0], one, wheels[1], other, _at, _object_in)
+		if why:
+			error = "cannot join %s and %s: %s" % [wheels[0], wheels[1], why]
+			return
+		_set_object(wheels[0], Belts.with(one, wheels[1]))
+		_set_object(wheels[1], Belts.with(other, wheels[0]))
+	belts += 1
+
+## What is on the sweep board that the one in `at` is part of, all of it.
+func _do_sign(step: Dictionary) -> void:
+	var at := _spot(step.get("at"), "at")
+	if error:
+		return
+	var all := {}                                       # the objects as the steps so far leave them
+	for list: Dictionary in [_world.objects, objects]:
+		for each: Vector3i in list:
+			if ObjectRegistry.is_board(list[each]["id"]) and _object_in(each):
+				all[each] = _object_in(each)[1]
+	var sign_cells := SweepBoards.sign_at(all, at)
+	if sign_cells.is_empty():
+		error = "needs a sweep-board in %s" % at
+		return
+	if not step.has("loop"):
+		var shown := _pictures_in(step, sign_cells.size())
+		if not error:
+			for i in sign_cells.size():
+				_set_object(sign_cells[i], SweepBoards.with(all[sign_cells[i]], shown[i]))
+			signs += 1
+		return
+	var loop := _list_of(step, "loop")
+	if not error and (loop.is_empty() or loop.size() > SweepBoards.LOOP_MOST):
+		error = "needs 1 to %d in its loop" % SweepBoards.LOOP_MOST
+	var loops := sign_cells.map(func(_at: Vector3i) -> Array: return [])
+	for each: Variant in loop:
+		if error:
+			return
+		if not each is Dictionary:
+			error = "has something in its loop that is not {icons, seconds}"
+			return
+		var seconds: Variant = each.get("seconds")
+		if not (seconds is float or seconds is int) or seconds < SweepBoards.SECONDS_LEAST or seconds > SweepBoards.SECONDS_MOST:
+			error = "needs seconds from %d to %d for each in its loop" % [SweepBoards.SECONDS_LEAST, SweepBoards.SECONDS_MOST]
+			return
+		var shown := _pictures_in({"size": step.get("size", SweepIcons.SMALL)}.merged(each, true), sign_cells.size())
+		for i in shown.size():
+			loops[i].append(shown[i].merged({"seconds": float(seconds)}))
+	if error:
+		return
+	for i in sign_cells.size():
+		_set_object(sign_cells[i], SweepBoards.with_loop(all[sign_cells[i]], loops[i]))
+	signs += 1
+
+## Icons for a whole sign, as each of its blocks has them (SweepBoards). [] if there is something wrong.
+func _pictures_in(step: Dictionary, blocks: int) -> Array:
+	var size := str(step.get("size", SweepIcons.SMALL))
+	var icons := _list_of(step, "icons").duplicate()
+	if not error and not size in [SweepIcons.SMALL, SweepIcons.LARGE]:
+		error = "has a size that is not small or large"
+	for icon: Variant in icons:
+		if not error and not (icon is String and (icon == SweepBoards.BLANK or icon in SweepBoards.icons())):
+			error = "has no icon %s: use %s, or \"\" for none" % [icon, ", ".join(SweepBoards.icons())]
+	var slots := SweepIcons.slots(size, blocks)
+	if not error and icons.size() > slots:
+		error = "has %d icons, and that sign, %d blocks long, holds %d" % [icons.size(), blocks, slots]
+	if error:
+		return []
+	while icons.size() < slots:
+		icons.append(SweepBoards.BLANK)
+	var row := blocks * 2
+	return range(blocks).map(func(i: int) -> Dictionary:
+		return {"size": size, "icons": [icons[i]] if size == SweepIcons.LARGE else
+			[icons[i * 2], icons[i * 2 + 1], icons[row + i * 2], icons[row + i * 2 + 1]]})
+
+## [where the object in this cell is, the object] as the steps so far leave it, or [].
+func _object_in(cell: Vector3i) -> Array:
+	if cells.get(cell) == TAKEN:
+		for at: Vector3i in objects:
+			if _is_whole(at) and cell in ObjectRegistry.cells_of(at, objects[at]):
+				return [at, objects[at]]
+		return []
+	var there: Variant = _world.object_at(cell)
+	return [there, joined.get(there, _world.objects[there])] if there != null and _stays(there) else []
+
+func _set_object(at: Vector3i, object: Dictionary) -> void:
+	if objects.has(at):
+		objects[at] = object
+	else:
+		joined[at] = object
+
+## Whether no step so far put anything where this object of the world is.
+func _stays(at: Vector3i) -> bool:
+	return ObjectRegistry.cells_of(at, _world.objects[at]).all(func(each: Vector3i) -> bool: return not cells.has(each))
 
 func _stand(at: Vector3i, object: Dictionary) -> void:
 	var its := ObjectRegistry.cells_of(at, object)
 	for cell in its:
 		var there: Variant = _world.object_at(cell)
-		var stays: bool = there != null and ObjectRegistry.cells_of(there, _world.objects[there]).all(
-			func(each: Vector3i) -> bool: return not cells.has(each))
-		if stays or cells.get(cell) == TAKEN or _at(cell).x != ShapeRegistry.AIR or cell.y < LOWEST:
+		if there != null and _stays(there) or cells.get(cell) == TAKEN or _at(cell).x != ShapeRegistry.AIR or cell.y < LOWEST:
 			error = "has no room for the %s, which is %d x %d x %d (x, y, z) there: %s is taken" % [object["id"],
 				ObjectRegistry.size_of(object["id"], object["turn"]).x, ObjectRegistry.size_of(object["id"], object["turn"]).y,
 				ObjectRegistry.size_of(object["id"], object["turn"]).z, cell]
@@ -431,7 +576,7 @@ func _do_tunnel(step: Dictionary) -> void:
 					var up_way := way * rise
 					put[foot] = Vector3i(stairs.x, stairs.y, SIDES.find(["north", "west", "", "east", "south"][up_way.x + up_way.z * 2 + 2]))
 				var under := foot + Vector3i.DOWN
-				if floor_mat > 0:
+				if floor_mat >= 0:
 					put[under] = Vector3i(ShapeRegistry.get_id("cube"), floor_mat, 0)
 				elif not Blocks.is_solid(_block_at(under)):
 					put[under] = Vector3i(ShapeRegistry.get_id("cube"), MaterialRegistry.get_id("stone"), 0)
@@ -557,25 +702,29 @@ func _block_of(step: Dictionary) -> Vector3i:
 		rot = SIDES.find(str(step["rises"]))
 		if rot < 0 and not error:
 			error = "has a rises that is not north, east, south or west"
-	return Vector3i.ZERO if mat <= 0 or shape <= 0 else Vector3i(shape, mat, rot)
+	return Vector3i.ZERO if mat < 0 or shape < 0 else Vector3i(shape, mat, rot)
 
-## A name's number, 0 for "air"; -1 for none sent, and `otherwise` is none either.
+const NOT_SENT := -1
+const NO_BLOCK := -2
+
+## A name's number; NO_BLOCK for "air", which is no number of a material (0 is the first of them);
+## NOT_SENT for none sent, and `otherwise` is none either.
 func _id(step: Dictionary, what: String, finder: Callable, names: Callable, otherwise: String = "") -> int:
 	var sent: String = str(step.get(what, otherwise))
 	if sent.is_empty():
-		return -1
+		return NOT_SENT
 	if sent == "air":
-		return 0
+		return NO_BLOCK
 	var id: int = finder.call(sent)
 	if id < 0 and not error:
 		error = "has no such %s as \"%s\": there are %s" % [what.trim_prefix("old_"), sent, ", ".join(names.call())]
 	return id
 
 static func _shapes() -> Array:
-	return range(1, ShapeRegistry.count()).map(ShapeRegistry.get_name_of)
+	return range(1, ShapeRegistry.known()).map(ShapeRegistry.get_name_of)
 
 static func _materials() -> Array:
-	return range(1, MaterialRegistry.count()).map(MaterialRegistry.get_name_of)
+	return range(MaterialRegistry.known()).map(MaterialRegistry.get_name_of)
 
 ## A box of whole blocks between two corners, both in it, whichever way they are given.
 class AABB3i:

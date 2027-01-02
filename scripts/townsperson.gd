@@ -15,6 +15,8 @@ const STAND := Vector2(2.0, 8.0)
 const POLITE := 0.85
 ## Seconds without getting on before they go somewhere else.
 const PATIENCE := 2.5
+## Meters that count as getting on: stepping to and fro on the spot does not.
+const PROGRESS := 0.5
 const RADIUS := 0.3
 ## Their middle keeps this far from a wall.
 const CLEAR := 0.25
@@ -23,12 +25,15 @@ const HEIGHT := 1.5
 ## Gives the next place to go: (from: Vector3) -> Vector3, or Vector3.INF for none now.
 var next_place: Callable
 var player: Node3D
+## Which of their kind: the same number is the same person.
+var number := 0
 
 var _character: GameCharacter
 var _agent: NavigationAgent3D
 var _pace := 1.2
 var _stand := 0.0
 var _stuck := 0.0
+var _got_to := Vector3.ZERO                          ## where they last had got on to
 var _speed := 0.0
 var _cycle := 0.0
 var _clip := ""
@@ -36,9 +41,10 @@ var _idle := "idle"
 var _task := -1
 var _chest := PhysicsShapeQueryParameters3D.new()
 
-static func make(game_file: GameFile, kind: String, number: int) -> Townsperson:
+static func make(game_file: GameFile, kind: String, of_number: int) -> Townsperson:
 	var who := Townsperson.new()
-	who.name = "%s%d" % [kind.capitalize(), number]
+	who.name = "%s%d" % [kind.capitalize(), of_number]
+	who.number = of_number
 	who.sync_to_physics = false
 	who.collision_layer = 1 << (LAYER - 1)
 	who.collision_mask = 0
@@ -74,7 +80,7 @@ static func make(game_file: GameFile, kind: String, number: int) -> Townsperson:
 	who._character.visible = false                   # until it is ready
 	who.add_child(who._character)
 	who._character.built.connect(who._on_built, CONNECT_ONE_SHOT)
-	who._character.setup_rolled_later(game_file, kind, number)
+	who._character.setup_rolled_later(game_file, kind, of_number)
 	var known := Animations.all_names()
 	who._idle = Array(IDLES.filter(func(id: String) -> bool: return id in known) + [Animations.IDLE])[0]
 	return who
@@ -110,6 +116,7 @@ func stop() -> void:
 	_agent.target_position = global_position
 	_stand = randf_range(STAND.x, STAND.y)
 	_stuck = 0.0
+	_got_to = global_position
 
 ## A wall was built where they are.
 func is_walled_in() -> bool:
@@ -133,7 +140,9 @@ func _physics_process(delta: float) -> void:
 			if to == Vector3.INF or _cycle <= 0.0:
 				_stand = 1.0
 			else:
-				_agent.target_position = to
+				# the baked surface can be too far over the ground to ever be near enough to
+				var ground := _ray(to + Vector3.UP * 0.5, to + Vector3.DOWN * 1.5)
+				_agent.target_position = ground["position"] if ground else to
 		return
 	if _agent.is_navigation_finished():
 		stop()
@@ -159,7 +168,10 @@ func _go(safe: Vector3) -> void:
 	if step.length() > 0.2 * delta:
 		rotation.y = lerp_angle(rotation.y, atan2(-step.x, -step.z), minf(delta * 7.0, 1.0))
 	if not is_standing():
-		_stuck = _stuck + delta if _speed < _pace * 0.3 else 0.0
+		_stuck += delta
+		if global_position.distance_to(_got_to) > PROGRESS:
+			_got_to = global_position
+			_stuck = 0.0
 		if _stuck > PATIENCE:
 			stop()
 	if _cycle > 0.0:

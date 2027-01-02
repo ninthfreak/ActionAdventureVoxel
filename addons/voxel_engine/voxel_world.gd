@@ -5,7 +5,9 @@ const SAVE_PATH := "user://maps/world.vxel"
 @export var gen_params: MapGenParams
 
 ## Absolute path of the map currently open, or "" for a never-saved new map.
+## One in the shared game file has a path too (GamePackage).
 var current_path: String = ""
+var _map_name := ""                                  ## the name of one in the shared game file
 
 ## Fired whenever the open map changes (load / new / save-as) so the menu bar
 ## can update its title. Argument is a human-readable name.
@@ -15,6 +17,9 @@ signal map_changed(display_name: String)
 ## the menu bar responds by opening its Save As dialog.
 signal save_as_requested
 
+## Fired when a save could not be made, with why. What was on disk is as it was.
+signal save_failed(why: String)
+
 ## Fired for each chunk whose blocks were put, changed or taken away.
 signal blocks_changed
 
@@ -23,6 +28,9 @@ signal marks_changed
 
 ## Fired when an object is put or taken away.
 signal objects_changed
+
+## An engine was started or stopped, and nothing else.
+signal runs_changed
 
 ## Fired when `strip` is set.
 signal strip_changed
@@ -39,9 +47,14 @@ var marks := {}
 
 ## What stands in the world and is not a block (ObjectRegistry): the cell of its lowest corner
 ## (least x, y and z) -> {id: its name, turn: 0 to 3, open: true if it is, palette, engines:
-## {mount: engine, "" for none} where they were changed}. No two share a cell, nor a block and an
+## {mount: engine, "" for none} where they were changed, belt: the cell of the wheel it is joined to (Belts), pictures: what
+## is on a sweep board, or loop: what it goes through by itself (SweepBoards)}. No two share a cell, nor a block and an
 ## object. Saved with the map; changed by edit().
 var objects := {}
+## The open map's blocks that there is no shape or no material for: "slab-half in brick" -> how many
+## there were when it was opened. They are kept, and drawn checkered.
+var missing := {}
+var _waits := false                                  ## some of `objects` cannot be drawn yet
 var _object_cells := {}                              ## each cell one is in -> where that is in `objects`
 
 ## What Undo and Redo go through (Godot's UndoRedo): the edits made in Build and God
@@ -69,6 +82,7 @@ func _ready() -> void:
 		_take_objects(VoxelSave.last_meta["objects"])
 		_take_marks(VoxelSave.last_meta["marks"])
 		strip = VoxelSave.last_meta["strip"]
+		missing = VoxelSave.last_missing
 	current_path = SAVE_PATH
 	map_changed.emit(display_name())
 
@@ -87,6 +101,8 @@ func clear_world() -> void:
 func display_name() -> String:
 	if current_path.is_empty():
 		return "Untitled"
+	if GamePackage.holds(current_path):
+		return _map_name
 	return current_path.get_file().get_basename()
 
 # --- File operations (driven by the menu bar) ---------------------------------
@@ -100,6 +116,7 @@ func generate_map(params: MapGenParams) -> void:
 	_take_objects(MapGenerator.generate(self, params))
 	strip = params.strip_enabled
 	_take_marks({})
+	missing = {}
 	current_path = ""
 	map_changed.emit(display_name())
 
@@ -110,20 +127,24 @@ func new_map(half_extent: int = 24) -> void:
 func load_map(path: String) -> Error:
 	# read the file BEFORE destroying the current world, so a corrupt or missing
 	# map leaves the open one untouched
-	if not FileAccess.file_exists(path):
+	if not VoxelSave.there_is(path):
 		return ERR_FILE_NOT_FOUND
 	var save_data := VoxelSave.read(path)
 	if save_data.is_empty():
 		return ERR_PARSE_ERROR
+	if not VoxelSave.has_room(save_data):
+		return ERR_OUT_OF_MEMORY
 	history.clear_history()
 	clear_world()
 	strip = false
 	VoxelSave.put_in(self, save_data)
 	strip = VoxelSave.last_meta["strip"]
+	missing = VoxelSave.last_missing
 	_deepen()
 	_take_objects(VoxelSave.last_meta["objects"])
 	_take_marks(VoxelSave.last_meta["marks"])
 	current_path = path
+	_map_name = GamePackage.name_of(path) if GamePackage.holds(path) else ""
 	map_changed.emit(display_name())
 	return OK
 
@@ -131,16 +152,20 @@ func load_map(path: String) -> Error:
 func save_current() -> bool:
 	if current_path.is_empty():
 		return false
-	_save_to(current_path)
+	_save_to(current_path, _map_name)
 	return true
 
-func save_map(path: String) -> void:
-	_save_to(path)
+## Save as another map; one in the shared game file has a name too. Whether it was saved.
+func save_map(path: String, map_name := "") -> bool:
+	if not _save_to(path, map_name):
+		return false
 	current_path = path
+	_map_name = map_name
 	map_changed.emit(display_name())
+	return true
 
-func _save_to(path: String) -> void:
-	VoxelSave.save_world(self, path, {
+func _save_to(path: String, map_name := "") -> bool:
+	var save_data := VoxelSave.data_of(self, {
 		"gen_version": MapGenerator.GEN_VERSION,
 		"params_hash": _get_params().hash_value(),
 		"marks": marks,
@@ -148,6 +173,17 @@ func _save_to(path: String) -> void:
 		"depth": Floors.LOWEST_Y,
 		"strip": strip,
 	})
+	var why := ""
+	if GamePackage.holds(path):
+		why = GamePackage.save_map(path, map_name, save_data)
+	else:
+		var err := VoxelSave.write(path, save_data)
+		if err != OK:
+			why = "%s could not be written (%s)." % [path.get_file(), error_string(err)]
+	if why:
+		push_error("map not saved: " + why)
+		save_failed.emit(why)
+	return not why
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("editor_save"):
@@ -273,10 +309,22 @@ func toggle_mark(at: Vector3i) -> void:
 
 # --- Objects ------------------------------------------------------------------
 
+func _exit_tree() -> void:
+	ObjectRegistry.stop_building()
+
+func _process(_delta: float) -> void:
+	if _waits and objects.values().all(ObjectRegistry.is_ready):
+		_take_objects(objects)
+
 func _take_objects(now: Dictionary) -> void:
 	objects = now
 	_object_cells = {}
+	_waits = false
 	for at: Vector3i in objects:
+		if is_inside_tree() and not ObjectRegistry.is_ready(objects[at]):
+			_waits = true                             # for an engine that is being built: until then there is nothing there
+			if ObjectRegistry.is_coded(objects[at]["id"]):
+				continue
 		for cell in ObjectRegistry.cells_of(at, objects[at]):
 			_object_cells[cell] = at
 	objects_changed.emit()
@@ -284,6 +332,11 @@ func _take_objects(now: Dictionary) -> void:
 ## Where the object in this cell is in `objects`, or null.
 func object_at(cell: Vector3i) -> Variant:
 	return _object_cells.get(cell)
+
+## The same with the object, [where, it], or [].
+func object_in(cell: Vector3i) -> Array:
+	var at: Variant = object_at(cell)
+	return [] if at == null else [at, objects[at]]
 
 ## Whether there is nothing where an object would be.
 func has_room(at: Vector3i, object: Dictionary) -> bool:
@@ -298,15 +351,55 @@ func set_open(at: Vector3i, open: bool) -> void:
 	else:
 		objects[at].erase("open")
 
+## Start or stop an engine that stands by itself (`runs` in `objects`). Saved, and no step of the history, as doors are.
+func set_runs(at: Vector3i, runs: bool) -> void:
+	if runs:
+		objects[at]["runs"] = true
+	else:
+		objects[at].erase("runs")
+	runs_changed.emit()
+
 ## Another engine at a mount, or "" for none: saved with the map, and no step of the history either.
 func set_engine(at: Vector3i, mount: String, engine: String) -> void:
 	var engines: Dictionary = objects[at].get("engines", {}).duplicate()
 	engines[mount] = engine
 	objects[at]["engines"] = engines
+	_take_objects(objects)
+
+## What is on sweep boards: a cell -> as SweepBoards has it. No step of the history either.
+func set_pictures(now: Dictionary) -> void:
+	for at: Vector3i in now:
+		objects[at] = SweepBoards.with(objects[at], now[at])
 	objects_changed.emit()
 
 func remove_object(step_name: String, at: Vector3i) -> void:
 	edit(step_name, {}, {at: {}})
+
+## Why there can be no belt between the wheels at these two places of `objects`, or "".
+func belt_trouble(a: Vector3i, b: Vector3i) -> String:
+	return Belts.trouble(a, objects[a], b, objects[b], func(cell: Vector3i) -> Vector3i:
+		var block := get_block(cell.x, cell.y, cell.z)
+		return Vector3i(block.x, block.y, get_rot(cell.x, cell.y, cell.z)), object_in)
+
+## The wheels within reach of one, those it can be joined to and those it cannot, the nearest first:
+## [{"at", "far": meters, "trouble": why not, or ""}, ...].
+func belts_from(at: Vector3i) -> Array:
+	var out := []
+	var from := Belts.middle_of(at, objects[at])
+	for other: Vector3i in objects:
+		if other != at and Belts.is_wheel(objects[other]["id"]):
+			var far := from.distance_to(Belts.middle_of(other, objects[other]))
+			if far <= Belts.REACH + 0.01:
+				out.append({"at": other, "far": far, "trouble": belt_trouble(at, other)})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["far"] < b["far"])
+	return out
+
+## Join two wheels. Whether they can be is asked before (belt_trouble).
+func add_belt(step_name: String, a: Vector3i, b: Vector3i) -> void:
+	edit(step_name, {}, {a: Belts.with(objects[a], b), b: Belts.with(objects[b], a)})
+
+func remove_belt(step_name: String, at: Vector3i) -> void:
+	edit(step_name, {}, {at: Belts.without(objects[at])})
 
 # --- Edits that Undo takes back -----------------------------------------------
 
@@ -323,6 +416,7 @@ func edit(step_name: String, cells: Dictionary, new_objects: Dictionary = {}) ->
 		objects_after.erase(at)
 		if new_objects[at]:
 			objects_after[at] = new_objects[at]
+	Belts.tidy(objects_after)
 	var before := {}
 	var after := {}
 	for at: Vector3i in cells:

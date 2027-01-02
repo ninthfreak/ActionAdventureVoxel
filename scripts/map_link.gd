@@ -1,6 +1,6 @@
 class_name MapLink
 extends Node
-## Lets Claude Desktop see and change the map of the running game. Claude Desktop starts
+## Lets Claude Desktop see and change the map of the running game, and its policies (PeopleLink). Claude Desktop starts
 ## tools/map_mcp.py, which passes each request on to here: a line of JSON over a connection
 ## within this computer only, {"tool": name, "args": {...}}, answered by a line {"ok": bool,
 ## "text": what to tell Claude, "image": a JPEG in base64, if there is one}.
@@ -28,10 +28,12 @@ var _marks: Marks
 var _server := TCPServer.new()
 var _peers: Array[StreamPeerTCP] = []
 var _heard := {}                                      # peer -> the bytes of a line not all here yet
+var _people := PeopleLink.new()
 var _busy := false                                    # one at a time: a picture takes a few frames
 
 func _ready() -> void:
 	_world = get_node(voxel_world_path)
+	_people.world = _world
 	_player = get_node(player_path)
 	_modes = get_node(mode_manager_path)
 	_god_camera = get_node(god_camera_path)
@@ -84,6 +86,11 @@ func _drop(peer: StreamPeerTCP) -> void:
 # --- The tools (described to Claude in tools/map_mcp.py) ----------------------
 
 func answer_to(tool: String, args: Dictionary) -> Dictionary:
+	if tool in PeopleLink.TOOLS:
+		var answer := _people.answer_to(tool, args)
+		if tool == "save_people" and answer["ok"]:
+			get_tree().call_group("of_the_game_file", "look_again")
+		return answer
 	match tool:
 		"map_info": return _good(_map_info())
 		"list_blocks": return _good(_list_blocks())
@@ -96,6 +103,7 @@ func answer_to(tool: String, args: Dictionary) -> Dictionary:
 		"put_mark": return _put_mark(args)
 		"remove_mark": return _remove_mark(args)
 		"show_place": return _show_place(args)
+		"move_player": return await _move_player(args)
 	return _bad("The game has no tool called %s. It may be older than the bridge." % tool)
 
 static func _good(text: String) -> Dictionary:
@@ -115,20 +123,40 @@ func _map_info() -> String:
 		"Map: %s" % _world.display_name(),
 		"Blocks lie between %s and %s (rounded out to 16s)." % [_text(low), _text(high)] if low != Vector3i.MAX else "The map is empty.",
 		"The player's feet are in cell %s; the view is in %s mode." % [_text(here), ["Explore", "Build", "God"][_modes.mode]],
-		_list_marks()])
+		_list_marks()] + ([] if _world.missing.is_empty() else [
+		"Blocks that are not in the game now, kept and drawn checkered (replace can change them, by these names): %s." % ", ".join(
+			_world.missing.keys().map(func(what: String) -> String: return "%d %s" % [_world.missing[what], what]))]))
 
 func _list_blocks() -> String:
 	var objects := ObjectRegistry.names().map(func(id: String) -> String:
 		var size := ObjectRegistry.size_of(id, 2)
 		var places := ObjectRegistry.places_of(id)
 		var palettes := ObjectRegistry.palettes_of(id)
-		return "%s (%d x %d x %d: x, y, z, facing south%s%s)" % [id, size.x, size.y, size.z,
+		if ObjectRegistry.is_table(id):
+			return "%s (1 x 1 x 1; those side by side of one palette are one long table; palette: any material for all of it, or three: top/frame/legs, as fiberglass/steel/steel; %s if not named)" % [
+				id, ObjectRegistry.usual_palette(id)]
+		if ObjectRegistry.is_board(id):
+			return "%s (1 x 1 x 1; those side by side that face the same way are one sign, %d blocks at most; for the step sign. Icons: %s)" % [
+				id, int(SweepBoards.setting("max_merge")), ", ".join(SweepBoards.icons())]
+		return "%s (%d x %d x %d: x, y, z, facing south%s%s%s)" % [id, size.x, size.y, size.z,
+			"; a belt wheel, its axle along x" if Belts.is_wheel(id) else "; a driveshaft, along x, joined to what meets its ends" if PowerLines.is_shaft(id) else "; a gearbox, joined to what meets any of its four sides" if id == PowerLines.GEARBOX else "",
 			"; on: %s" % " or ".join(places) if places else "",
 			"; palette: %s, or %s if not named" % [", ".join(palettes), ObjectRegistry.usual_palette(id)] if palettes.size() > 1 else ""])
-	return "Shapes: %s\nObjects, for the step object: %s\nMaterials: %s (water, and what else can be walked through: %s)" % [", ".join(MapEdit._shapes()),
-		", ".join(objects) if objects else "none yet",
-		", ".join(MapEdit._materials()), ", ".join(range(1, MaterialRegistry.count()).filter(
+	return "Shapes: %s\nObjects, for the step object: %s\n%s\nMaterials: %s (water, and what else can be walked through: %s)" % [", ".join(MapEdit._shapes()),
+		", ".join(objects) if objects else "none yet", _engine_codes(),
+		", ".join(MapEdit._materials()), ", ".join(range(MaterialRegistry.known()).filter(
 			func(id: int) -> bool: return not MaterialRegistry.collides(id)).map(MaterialRegistry.get_name_of))]
+
+static func _engine_codes() -> String:
+	var counts: Array = EngineShape.COUNTS.keys().map(func(layout: String) -> String:
+		return "%s %s" % [EngineShape.KINDS[layout], "/".join(EngineShape.COUNTS[layout])])
+	var words: Array = ["valves", "cooling", "fuel", "feed", "mount"].map(func(part: String) -> String: return "/".join(EngineShape.CHOICES[part]))
+	return "Engines by code, objects too: engine-<layout and cylinders>-<bore in mm>-<valves>-<cooling>-<fuel>-<feed>-<mount>, as %s. Layout: %s (inline, vee, flat); bore: %s; then %s. duty is always with injection; feet stands by itself, bare goes in a machine" % [
+		EngineShape.code_of({"layout": "vee", "cylinders": 8, "bore": 10.0, "cooling": "water"}), ", ".join(counts),
+		"/".join(EngineShape.BORES.map(func(bore: float) -> String: return str(roundi(bore * 10.0)))), "; ".join(words)]
+
+static func _shown(pictures: Dictionary) -> String:
+	return "%s: %s" % [pictures["size"], ", ".join(pictures["icons"].map(func(icon: String) -> String: return icon if icon else "blank"))]
 
 func _read_blocks(args: Dictionary) -> Dictionary:
 	var from := MapEdit.read_spot(args.get("from"))
@@ -166,14 +194,20 @@ func _read_blocks(args: Dictionary) -> Dictionary:
 	for what: Vector3i in signs:
 		legend.append("%s %s %s%s" % [signs[what], MaterialRegistry.get_name_of(what.y), ShapeRegistry.get_name_of(what.x),
 			"" if ShapeRegistry.is_full_cube(what.x) else " rot %d" % what.z])
+	var speeds := PowerLines.speeds(_world.objects, _world.object_in)
 	for at: Vector3i in _world.objects:
 		var object: Dictionary = _world.objects[at]
 		var its := ObjectRegistry.cells_of(at, object)
 		if its.any(box.has):
 			legend.append("object %s, in %s to %s (shown as air), faces %s" % [ObjectRegistry.chosen_as(object["id"]) +
 				(" on the %s" % ObjectRegistry.is_on(object["id"]) if ObjectRegistry.is_on(object["id"]) else ""), _text(its[0]), _text(its[-1]),
-				ObjectRegistry.FACES[object["turn"]] + (", open" if object.get("open") else "") +
-				(", palette %s" % object["palette"] if object.has("palette") else "")])
+				ObjectRegistry.FACES[object["turn"]] + (", open" if object.get("open") else "") + (", runs" if object.get("runs") else "") +
+				("" if not speeds.has(at) else ", jammed" if speeds[at] == 0.0 else "" if object.get("runs") else ", turns") +
+				(", palette %s" % object["palette"] if object.has("palette") else "") +
+				(", belt to the one at %s" % _text(object["belt"]) if object.has("belt") else "") +
+				(", shows %s" % _shown(object["pictures"]) if object.has("pictures") else "") +
+				(", goes through: %s" % "; ".join(object["loop"].map(func(each: Dictionary) -> String:
+					return "%d s %s" % [each["seconds"], _shown(each)])) if object.has("loop") else "")])
 	return _good("Each row is a z (the number before it), north at the top; its letters are x %d to %d.\n%s\n\n%s" % [
 		box.position.x, last.x, "\n".join(legend), "\n".join(layers)])
 
@@ -282,6 +316,9 @@ func _edit_map(args: Dictionary) -> Dictionary:
 	var done := edit.run(args["steps"])
 	var cells := edit.cells
 	var objects := edit.objects
+	var joined := edit.joined
+	var belts := edit.belts
+	var signs := edit.signs
 	var error := edit.error
 	edit.free()
 	if not done:
@@ -297,14 +334,18 @@ func _edit_map(args: Dictionary) -> Dictionary:
 			high = high.max(at)
 	var before: Dictionary = _world.objects
 	var step_name: String = str(args.get("name", "")).left(40)
-	_world.edit(MINE + (step_name if step_name else "Edit"), cells, objects)
+	_world.edit(MINE + (step_name if step_name else "Edit"), cells, objects.merged(joined))
 	var gone := before.keys().filter(func(at: Vector3i) -> bool: return not _world.objects.has(at)).size()
-	if changed == 0 and objects.is_empty() and gone == 0:
+	if changed == 0 and objects.is_empty() and belts == 0 and signs == 0 and gone == 0:
 		return _good("Nothing to change: the map was like that already.")
 	var freed := _free_player()
 	var what := "Changed %d blocks, between %s and %s." % [changed, _text(low), _text(high)] if changed else "Changed no blocks."
 	if objects:
 		what += " Put %d objects." % objects.size()
+	if signs:
+		what += " Set %d signs." % signs
+	if belts:
+		what += " Put on or took off %d belts." % belts
 	if gone:
 		what += " %d objects that stood there are gone." % gone
 	return _good("%s It is one step for undo_edit, and for Ctrl+Z in the game. Not saved: that is up to the person (Ctrl+S).%s" % [
@@ -356,14 +397,23 @@ func _put_mark(args: Dictionary) -> Dictionary:
 	return _good("Put mark %d at %s. The person sees it in yellow, as \"Claude\" and its number." % [
 		_world.add_mark(at, str(args.get("name", "")).left(40), "Claude"), _text(at)])
 
+## One mark, or several at once: all of them or, if something is wrong, none. The person's own only once they asked.
 func _remove_mark(args: Dictionary) -> Dictionary:
-	var id := int(args.get("number", 0)) if args.get("number", 0) is float else 0
-	if not _world.marks.has(id):
-		return _bad("There is no mark %d." % id)
-	if not _world.marks[id]["by"]:
-		return _bad("Mark %d is the person's, so it stays." % id)
-	_world.remove_mark(id)
-	return _good("Took mark %d away." % id)
+	var asked: Variant = args.get("numbers", [args.get("number")])
+	if not asked is Array or asked.is_empty():
+		return _bad("numbers has to be a list of marks' numbers.")
+	var ids: Array[int] = []
+	for number: Variant in asked:
+		var id := int(number) if number is float or number is int else 0
+		if not _world.marks.has(id):
+			return _bad("There is no mark %s. Nothing was taken away." % [id if id else number])
+		if not _world.marks[id]["by"] and args.get("person_asked") != true:
+			return _bad("Mark %d is the person's. It goes only if they asked for that: then say so with person_asked. Nothing was taken away." % id)
+		if id not in ids:
+			ids.append(id)
+	for id in ids:
+		_world.remove_mark(id)
+	return _good("Took away mark%s %s." % ["" if ids.size() == 1 else "s", ", ".join(ids.map(func(id: int) -> String: return str(id)))])
 
 func _show_place(args: Dictionary) -> Dictionary:
 	var at := MapEdit.read_spot(args.get("at"))
@@ -373,6 +423,53 @@ func _show_place(args: Dictionary) -> Dictionary:
 		_modes.set_mode(_modes.Mode.GOD)
 	_god_camera.look_at_spot(Vector3(at))
 	return _good("The game's view now looks at %s, in God mode." % _text(at))
+
+## The person's character, stood in a cell. What was just built is solid only from the next tick on.
+func _move_player(args: Dictionary) -> Dictionary:
+	var at := MapEdit.read_spot(args.get("at"))
+	if at == MapEdit.NOWHERE:
+		return _bad("at has to be [x, y, z] on the map: the cell the feet go in.")
+	var toward := MapEdit.NOWHERE
+	if args.get("look_at") != null:
+		toward = MapEdit.read_spot(args["look_at"])
+		if toward == MapEdit.NOWHERE:
+			return _bad("look_at has to be [x, y, z] on the map.")
+	if _world.strip:
+		return _bad("The driving strip is open, not a map of blocks.")
+	for i in 2:
+		await get_tree().physics_frame
+	var feet := _standing_in(at)
+	if feet == Vector3.INF:
+		return _bad("Nobody can stand in %s: it takes a floor at its bottom, and room for 1.7 m. Nothing was moved." % _text(at))
+	if _player.car:
+		_player.car.let_out()
+	if _modes.mode == _modes.Mode.GOD:
+		_modes.set_mode(_modes.Mode.EXPLORE)
+	_player.stand_at(feet, Vector3(toward) + Vector3.UP * 0.5 if toward != MapEdit.NOWHERE
+		else feet - _player.global_basis.z * 5.0 + _player._eyes - Vector3.UP * _player._feet_height())
+	return _good("The player stands in %s now%s, in %s mode." % [_text(at),
+		", facing %s" % _text(toward) if toward != MapEdit.NOWHERE else "", ["Explore", "Build", "God"][_modes.mode]])
+
+## Where the player's feet would be in this cell, or Vector3.INF if it cannot stand there.
+func _standing_in(at: Vector3i) -> Vector3:
+	var space := _player.get_world_3d().direct_space_state
+	var mask: int = _player.collision_mask & ~(1 << (Townsperson.LAYER - 1))      # people step aside
+	var down := PhysicsRayQueryParameters3D.create(Vector3(at) + Vector3.UP * 0.95, Vector3(at) + Vector3.DOWN * 0.1, mask, [_player.get_rid()])
+	down.hit_from_inside = true
+	var floor_hit := space.intersect_ray(down)
+	if floor_hit.is_empty() or floor_hit["normal"].y < 0.5:      # in midair, or in something
+		return Vector3.INF
+	var body: CollisionShape3D = _player.get_node("Collision")
+	var room := PhysicsShapeQueryParameters3D.new()
+	room.shape = body.shape
+	room.collision_mask = mask
+	room.exclude = [_player.get_rid()]
+	for up: float in [0.05, 0.25, 0.5]:                          # higher on stairs
+		var feet: Vector3 = floor_hit["position"] + Vector3.UP * up
+		room.transform = Transform3D(Basis.IDENTITY, feet - Vector3.UP * _player._feet_height() + body.position)
+		if space.intersect_shape(room, 1).is_empty():
+			return feet
+	return Vector3.INF
 
 static func _text(at: Vector3i) -> String:
 	return "[%d, %d, %d]" % [at.x, at.y, at.z]

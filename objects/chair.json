@@ -18,6 +18,54 @@
 				"value": "#ab947a"
 			}
 		},
+		"plastic black": {
+			"wood": {
+				"color": "sage 1",
+				"value": "#313638"
+			}
+		},
+		"plastic green": {
+			"wood": {
+				"color": "green 1",
+				"value": "#165a4c"
+			}
+		},
+		"plastic magenta": {
+			"wood": {
+				"color": "pink 1",
+				"value": "#831c5d"
+			}
+		},
+		"plastic orange": {
+			"wood": {
+				"color": "brown 3",
+				"value": "#cd683d"
+			}
+		},
+		"plastic pale blue": {
+			"wood": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			}
+		},
+		"plastic rust brown": {
+			"wood": {
+				"color": "brown 2",
+				"value": "#9e4539"
+			}
+		},
+		"plastic violet": {
+			"wood": {
+				"color": "purple 3",
+				"value": "#905ea9"
+			}
+		},
+		"steel": {
+			"wood": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			}
+		},
 		"walnut": {
 			"wood": {
 				"color": "olive 1",
@@ -28,54 +76,6 @@
 			"wood": {
 				"color": "cool gray 4",
 				"value": "#c7dcd0"
-			}
-		},
-		"steel": {
-			"wood": {
-				"color": "cool gray 3",
-				"value": "#9babb2"
-			}
-		},
-		"plastic black": {
-			"wood": {
-				"color": "sage 1",
-				"value": "#313638"
-			}
-		},
-		"plastic violet": {
-			"wood": {
-				"color": "purple 3",
-				"value": "#905ea9"
-			}
-		},
-		"plastic rust brown": {
-			"wood": {
-				"color": "brown 2",
-				"value": "#9e4539"
-			}
-		},
-		"plastic orange": {
-			"wood": {
-				"color": "brown 3",
-				"value": "#cd683d"
-			}
-		},
-		"plastic magenta": {
-			"wood": {
-				"color": "pink 1",
-				"value": "#831c5d"
-			}
-		},
-		"plastic green": {
-			"wood": {
-				"color": "green 1",
-				"value": "#165a4c"
-			}
-		},
-		"plastic pale blue": {
-			"wood": {
-				"color": "blue 5",
-				"value": "#8fd3ff"
 			}
 		}
 	},

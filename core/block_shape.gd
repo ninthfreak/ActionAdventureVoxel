@@ -26,6 +26,7 @@ extends RefCounted
 const CELL := 24.0                      ## a block, across, deep and tall, in the figure's units
 const HALF := 12.0
 const OUTSIDE_BY := 0.01                ## how far past the cell a corner may be before the block is said to reach out
+const JOIN_STEP := Vector3.ONE / 65536.0   ## corners are brought to this grid before parts are joined, so that faces meant to meet do
 const CATEGORY := "block"
 
 ## The starter blocks, as the game asks for them (their ids), with their names.
@@ -251,6 +252,103 @@ static func faces(it: GarmentItem) -> Array:
 	return out
 
 
+## The block's faces as they are exported: its parts joined into one closed shape, with nothing hidden inside and nothing
+## drawn where parts meet or overlap (the game's request, 2027-01). As faces(), but each face a triangle. The joining is
+## Godot's own (CSGCombiner3D), about a thousandth of a second a block. A block of one part is as faces() has it; so is one that
+## Godot cannot join (a drawing that crosses itself is no closed piece), which still exports, parts overlapping.
+static func joined_faces(it: GarmentItem) -> Array:
+	var plain := faces(it)
+	var pieces := {}                                         # one closed piece for each part, and for each copy of it
+	for q in HeldItemShape.polygons(it, {}):
+		var key := "%d %s %s" % [q["part"], q["mirrored"], q["turn"]]
+		var flat: PackedFloat64Array = q["pts"]
+		var pts: Array[Vector3] = []
+		for k in flat.size() / 3:
+			pts.append(godot_point(flat, 3 * k).snapped(JOIN_STEP))
+		var tris: Array = pieces.get_or_add(key, [])
+		for k in range(1, pts.size() - 1):
+			if pts[0] != pts[k] and pts[k] != pts[k + 1] and pts[k + 1] != pts[0]:
+				tris.append([pts[0], pts[k], pts[k + 1]])
+	if pieces.size() < 2:
+		return plain
+	var root := CSGCombiner3D.new()
+	var sound := true
+	for tris in pieces.values():
+		sound = sound and is_closed(tris)
+		var corners := PackedVector3Array()
+		for tri in tris:
+			corners.append_array([tri[0], tri[2], tri[1]])       # Godot's front faces turn clockwise
+		if corners.is_empty():
+			continue
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = corners
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var piece := CSGMesh3D.new()
+		piece.mesh = mesh
+		root.add_child(piece)
+	var joined: Array = []
+	if sound:
+		root.call("_update_shape")                           # Godot does this at the end of a frame: here it is wanted now
+		joined = _triangles_of(root.bake_static_mesh())
+	root.free()
+	if joined.is_empty() or not is_closed(joined):
+		return plain
+	var out: Array = []
+	for tri in joined:
+		var normal: Vector3 = (tri[1] - tri[0]).cross(tri[2] - tri[0]).normalized()
+		var best: Vector3 = normal
+		var near := -1.0
+		for f in plain:                                      # the normal of the face it was cut from: one for the whole face
+			var d := normal.dot(f["normal"])
+			if d > near + 1e-5:
+				near = d
+				best = f["normal"]
+		out.append({"pts": PackedVector3Array(tri), "normal": best})
+	return out
+
+
+## A mesh's triangles, each [a, b, c] anticlockwise seen from outside, without the pairs that lie back to back on the same
+## three corners (the joining leaves some of no area; each pair closes only itself).
+static func _triangles_of(mesh: ArrayMesh) -> Array:
+	var found := {}                                          # its corners, whichever way round -> the triangles there
+	if mesh != null:
+		for surface in mesh.get_surface_count():
+			var arrays := mesh.surface_get_arrays(surface)
+			var corners: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var order := PackedInt32Array(range(corners.size())) if arrays[Mesh.ARRAY_INDEX] == null else arrays[Mesh.ARRAY_INDEX] as PackedInt32Array
+			for k in range(0, order.size(), 3):
+				var tri := [corners[order[k]], corners[order[k + 2]], corners[order[k + 1]]]
+				var sorted := tri.duplicate()
+				sorted.sort()
+				var there: Array = found.get_or_add(sorted, [])
+				if not there.is_empty() and not _same_way(there[-1], tri):
+					there.pop_back()
+				else:
+					there.append(tri)
+	var out: Array = []
+	for there in found.values():
+		out.append_array(there)
+	return out
+
+
+static func _same_way(a: Array, b: Array) -> bool:
+	return b[(b.find(a[0]) + 1) % 3] == a[1]
+
+
+## Whether triangles make a closed shape: every edge is met by another triangle's, going the other way.
+static func is_closed(tris: Array) -> bool:
+	var edges := {}
+	for tri in tris:
+		for k in 3:
+			var a: Vector3 = tri[k]
+			var b: Vector3 = tri[(k + 1) % 3]
+			edges[[a, b]] = int(edges.get([a, b], 0)) + 1
+			edges[[b, a]] = int(edges.get([b, a], 0)) - 1
+	return not tris.is_empty() and edges.values().all(func(n: int) -> bool: return n == 0)
+
+
 ## The parts (by number) that reach outside the block's cell: a block must fit its cell to be exported.
 static func parts_outside(it: GarmentItem) -> Array:
 	var out: Array = []
@@ -284,6 +382,6 @@ static func volume(it: GarmentItem) -> float:
 ## How many triangles the block's .glb will have.
 static func triangle_count(it: GarmentItem) -> int:
 	var n := 0
-	for f in faces(it):
+	for f in joined_faces(it):
 		n += (f["pts"] as PackedVector3Array).size() - 2
 	return n

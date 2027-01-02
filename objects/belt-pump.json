@@ -1,0 +1,138 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "belt_pump",
+	"name": "Belt water pump",
+	"size": {
+		"across": 1,
+		"deep": 2,
+		"tall": 1
+	},
+	"roles": [
+		"wheel",
+		"groove",
+		"shaft",
+		"marks",
+		"stand",
+		"case",
+		"pump"
+	],
+	"first_palette": "rust",
+	"palettes": {
+		"rust": {
+			"wheel": {
+				"color": "brown 2",
+				"value": "#9e4539"
+			},
+			"groove": {
+				"color": "red 1",
+				"value": "#6e2727"
+			},
+			"shaft": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"marks": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
+			"stand": {
+				"color": "brown 2",
+				"value": "#9e4539"
+			},
+			"case": {
+				"color": "red 1",
+				"value": "#6e2727"
+			},
+			"pump": {
+				"color": "sage 2",
+				"value": "#374e4a"
+			}
+		},
+		"steel": {
+			"wheel": {
+				"color": "cool gray 2",
+				"value": "#7f708a"
+			},
+			"groove": {
+				"color": "cool gray 1",
+				"value": "#694f62"
+			},
+			"shaft": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"marks": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
+			"stand": {
+				"color": "cool gray 1",
+				"value": "#694f62"
+			},
+			"case": {
+				"color": "cool gray 2",
+				"value": "#7f708a"
+			},
+			"pump": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			}
+		}
+	},
+	"pieces": [
+		{
+			"name": "Turn",
+			"on": "",
+			"path": "Turn",
+			"pivot": [
+				0.0,
+				0.5,
+				0.5
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		},
+		{
+			"name": "Turn 2",
+			"on": "",
+			"path": "Turn 2",
+			"pivot": [
+				0.0,
+				0.708333,
+				-0.5
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		},
+		{
+			"name": "Stroke",
+			"on": "",
+			"path": "Stroke",
+			"pivot": [
+				0.0375,
+				0.708333,
+				-0.5
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				1.0,
+				0.0
+			],
+			"low": -0.166667,
+			"high": 0.166667,
+			"units": "meters"
+		}
+	],
+	"spots": [],
+	"clips": [],
+	"needs_kw": 1.0
+}

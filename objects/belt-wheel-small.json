@@ -1,0 +1,57 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "belt_wheel_small",
+	"name": "Belt wheel, small",
+	"size": {
+		"across": 1,
+		"deep": 1,
+		"tall": 1
+	},
+	"roles": [
+		"wheel",
+		"groove",
+		"shaft",
+		"marks"
+	],
+	"first_palette": "rust",
+	"palettes": {
+		"rust": {
+			"wheel": {
+				"color": "brown 2",
+				"value": "#9e4539"
+			},
+			"groove": {
+				"color": "red 1",
+				"value": "#6e2727"
+			},
+			"shaft": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"marks": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			}
+		}
+	},
+	"pieces": [
+		{
+			"name": "Turn",
+			"on": "",
+			"path": "Turn",
+			"pivot": [
+				0.0,
+				0.5,
+				0.0
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		}
+	],
+	"spots": [],
+	"clips": []
+}

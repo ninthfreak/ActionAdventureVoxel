@@ -1,0 +1,137 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "belt_washer",
+	"name": "Belt washer",
+	"size": {
+		"across": 1,
+		"deep": 2,
+		"tall": 1
+	},
+	"roles": [
+		"wheel",
+		"groove",
+		"shaft",
+		"marks",
+		"stand",
+		"case",
+		"tub",
+		"drum",
+		"cloth"
+	],
+	"first_palette": "rust",
+	"palettes": {
+		"rust": {
+			"wheel": {
+				"color": "brown 2",
+				"value": "#9e4539"
+			},
+			"groove": {
+				"color": "red 1",
+				"value": "#6e2727"
+			},
+			"shaft": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"marks": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
+			"stand": {
+				"color": "brown 2",
+				"value": "#9e4539"
+			},
+			"case": {
+				"color": "red 1",
+				"value": "#6e2727"
+			},
+			"tub": {
+				"color": "teal 2",
+				"value": "#0b8a8f"
+			},
+			"drum": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			},
+			"cloth": {
+				"color": "flame 5",
+				"value": "#f9c22b"
+			}
+		},
+		"steel": {
+			"wheel": {
+				"color": "cool gray 2",
+				"value": "#7f708a"
+			},
+			"groove": {
+				"color": "cool gray 1",
+				"value": "#694f62"
+			},
+			"shaft": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"marks": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
+			"stand": {
+				"color": "cool gray 1",
+				"value": "#694f62"
+			},
+			"case": {
+				"color": "cool gray 2",
+				"value": "#7f708a"
+			},
+			"tub": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			},
+			"drum": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"cloth": {
+				"color": "blue 4",
+				"value": "#4d9be6"
+			}
+		}
+	},
+	"pieces": [
+		{
+			"name": "Turn",
+			"on": "",
+			"path": "Turn",
+			"pivot": [
+				0.0,
+				0.5,
+				0.5
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		},
+		{
+			"name": "Turn 2",
+			"on": "",
+			"path": "Turn 2",
+			"pivot": [
+				0.0,
+				0.5,
+				-0.5
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		}
+	],
+	"spots": [],
+	"clips": [],
+	"needs_kw": 0.5
+}

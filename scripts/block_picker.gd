@@ -59,10 +59,10 @@ func _init() -> void:
 	_material_title = Label.new()
 	var material_grid := _add_side(sides, _material_title, MATERIAL_COLUMNS)
 
-	for id in range(1, ShapeRegistry.count()):
+	for id in range(1, ShapeRegistry.known()):
 		_shapes.append(_add_tile(shape_grid, SHAPE_TILE, ShapeRegistry.label(id), ShapeRegistry.get_icon(id),
 			func() -> void: _choose(Vector2i(id, block.y))))
-	for id in MaterialRegistry.count():
+	for id in MaterialRegistry.known():
 		_materials.append(_add_tile(material_grid, MATERIAL_TILE, MaterialRegistry.label(id), MaterialRegistry.get_icon(id),
 			func() -> void: _choose(Vector2i(block.x, id))))
 	set_used(true, true)
@@ -125,7 +125,7 @@ func _show_colors() -> void:
 		old.queue_free()
 	var here := ObjectRegistry.palettes_of(_object)
 	_color_title.text = "Color: choose an object first" if not _object else \
-		"Color" if here.size() > 1 else "Color: the %s has only one" % ObjectRegistry.label(_object).to_lower()
+		"Tabletop" if ObjectRegistry.is_table(_object) else "Color" if here.size() > 1 else "Color: the %s has only one" % ObjectRegistry.label(_object).to_lower()
 	if here.size() < 2:
 		return
 	for palette in here:
@@ -137,7 +137,7 @@ func _show_colors() -> void:
 		button.custom_minimum_size = COLOR
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.icon = _square_of(ObjectRegistry.color_of(_object, palette))
-		button.text = " " + palette.capitalize()
+		button.text = " " + ObjectRegistry.palette_label(_object, palette)
 		button.pressed.connect(func() -> void:
 			_palettes[_object] = palette
 			object_chosen.emit(_object, palette)

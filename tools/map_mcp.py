@@ -28,12 +28,18 @@ read_blocks: from anywhere else the ground is in the way.
 
 Marks are how you and the person point at places. They press K on a block to mark it; "at
 mark 2" means what list_marks says. To check a place, use put_mark (and show_place) and ask.
+To let them see something up close, move_player stands their character there.
 If they name a place you cannot find for sure, ask them to mark it. A mark is the block itself:
 to build on top of it, start one higher.
 
 Before changing something, look: picture, read_heights, read_blocks. After a change, take a
 picture and check it. Put everything that belongs together in one edit_map, with a short name:
-it is then one step to undo. Nothing is saved until the person presses Ctrl+S in the game.
+it is then one step to undo. The map is not saved until the person presses Ctrl+S in the game.
+
+People: the map's game file also holds the archetypes (kinds of person), the policies they are
+made of, and the facts (region, city, job). Character Maker, the editor, changes and saves the
+same ones. Begin with list_people. Changes to them wait until save_people, which puts them
+together with what the editor saved. Save only when the person asks for it.
 """
 
 
@@ -97,9 +103,46 @@ way a ramp or stairs-4 goes up ("rot", 0 to 23, for any other turning; read_bloc
     ceiling (torches and lamps, which light what is near them) takes that too:
     {"do": "object", "object": "torch", "at": [x,y,z], "on": "wall", "faces": "east"}. On a wall it
     faces away from it, and at is the air cell in front of the wall: head height is 1 above the
-    floor's air. "palette": one of its colors, as list_blocks says them. A torch lights some 5 meters, a kerosene lamp 3. Whatever is put in an object's cells later, air too, takes it away: to remove
-    one, "cells" with "material": "air" on one of them.
+    floor's air. "palette": one of its colors, as list_blocks says them. A "table" is one block of table: put several side by side, of one palette, and they are one long table. A torch lights some 5 meters, a kerosene lamp 3. Whatever is put in an object's cells later, air too, takes it away: to remove
+    one, "cells" with "material": "air" on one of them. An engine can be built from a code too, which list_blocks
+    explains; "runs": true has an engine that stands by itself turn over, and with it what its shaft is joined to: a belt
+    wheel or a driveshaft in the next block, straight on from the shaft's end, and by belts other wheels. A wheel or
+    driveshaft that faces north or south goes east and west, and the other way round. In a wall, use the
+    driveshaft-wall, which fills its block. A gearbox joins
+    driveshafts on all four of its sides: a corner, a tee or a crossing.
+{"do": "belt", "between": [[x,y,z], [x,y,z]]}  a rubber belt between two belt wheels (list_blocks says which
+    objects have one). The smaller one turns faster. Their axles point the same way and they are in line, so a wheel
+    that faces south or north joins one farther north, south, up or down, at any slant; at most 8
+    blocks from middle to middle, nothing between, and one belt to a wheel. {"do": "belt", "remove":
+    [x,y,z]} takes off the belt of the wheel there.
+{"do": "sign", "at": [x,y,z], "size": "small", "icons": ["arrow", "", "cross"]}  sets what a sweep board shows, all of
+    the sign that the "sweep-board" object there is part of. small: two rows, two to a block, listed along
+    the whole top row from the left as one reads it, then the bottom row; large: one to a block. "" is
+    blank. list_blocks names the icons. The carriage sweeps the change in. With "loop" in place of icons
+    it changes by itself: [{"seconds": 60, "icons": [...]}, ...], one after another and over again, each
+    10 to 3600 seconds, 64 at most. That is only for the look of it: nothing in the game is behind it.
 {"do": "trees", "at": [[x,z], ...], "kind": "oak"}  oak or birch, on the ground there.
+"""
+
+POLICY = """\
+Make a policy, or change one. Only the parts given change, and in people only the aspects given (null
+takes one out). It is checked first: if anything is wrong, nothing changes and you are told why. A
+policy is shared: a change is in every archetype that has it. Read one with get_policy first.
+
+name: whom it is for and what it does.
+target: whom it is for, {} for everybody. {"facts": {"job": ["miner", "guard"]}, "when": {"body_type":
+    {"from": 51}}}: all of it must hold, and a list is any of them. "when" sees only what is settled
+    before what the policy sets (list_people, about values, is in that order).
+people: {aspect: [[choice, how common], ...]}, or {"from", "to"} for a number.
+    How common: 1 rare, 2 less, 4 usual, 8 more, 16 most.
+kit: the whole list of slots: {"slot": "hat", "at": "worn", "choices": [[pieces, how common], ...]}. pieces:
+    [{"item": id, "palettes": [names]}] or [{"outfit": name}], all put on together; [] is nothing. at:
+    worn, right_hand, left_hand, left_hip, right_hip or back. Slots of one name compete.
+palettes, versions: names. What is worn comes in one of them where it has it: a division's color.
+mix: {"job": [["miner", 4]]}: how common a fact is among those the game gives none.
+limits: [{"aspect", "not": [choices]}] never; with "times" 0.1 rare, 0.33 uncommon, 0.67 less common;
+    {"aspect", "only": [choices]}; {"items": [ids]}. All that are in force count.
+Of the policies in force that set one thing, the one nearest the top of the archetype's list wins.
 """
 
 TOOLS = [
@@ -122,17 +165,49 @@ TOOLS = [
     ("list_marks", "All marks on the map, the person's and yours.", schema()),
     ("put_mark", "Mark a block, to ask the person whether it is the right one or to show them something.",
      schema(["at"], at=spot("The block"), name=say("string", "A short label, shown in the game"))),
-    ("remove_mark", "Take away one of your own marks once it has served.",
-     schema(["number"], number=say("integer", "The mark's number"))),
+    ("remove_mark", "Take away marks: your own once they have served, the person's only when they ask for it. There is no undo.",
+     schema(["numbers"], numbers=say("array", "The marks' numbers", items={"type": "integer"}, minItems=1),
+            person_asked=say("boolean", "The person asked for their own marks among these to go"))),
     ("show_place", "Move the person's view in the game to a place. It switches the game to God mode.",
      schema(["at"], at=spot("The place"))),
+    ("move_player", "Stand the person's character somewhere, when they ask for it or to let them look at something up "
+     "close. In God mode the game goes to Explore. Refused where nobody can stand.",
+     schema(["at"], at=spot("The air cell the feet go in, on top of a floor"),
+            look_at=spot("What to face. Left out: the way it faces now"))),
+    ("list_people", "The archetypes, policies and facts of the open map's game file; or what a policy can set.",
+     schema(about=say("string", "people: what there is. values: each aspect of a person and what it can be. items: clothes, "
+                      "held items and outfits, with their palettes", enum=["people", "values", "items"], default="people"))),
+    ("get_policy", "One policy in full, and the archetypes it is in.", schema(["id"], id=say("string", "Its id"))),
+    ("set_policy", POLICY,
+     schema(["values"], id=say("string", "The policy to change. Leave out to make one"),
+            values=say("object", "The parts to set"),
+            link_to=say("string", "An archetype's id: put it at the top of its list, if it is not in it"))),
+    ("set_archetype", "Make or change an archetype: its name, and which policies it has.",
+     schema(id=say("string", "The archetype to change. Leave out to make one"), name=say("string", "Its name"),
+            policies=say("array", 'The whole list, the one that wins first: ids, or {"policy": id, "off": true}'))),
+    ("set_facts", "Set the kinds of fact and their values, given whole. Keep those there are. A kind stands after the one it is in.",
+     schema(["facts"], facts=say("array", '[{"id": "city", "name": "City", "in": "region", "values": [{"id": "coco", "name": '
+                                 '"Coco", "in": "red_land", "common": 4}]}]', items={"type": "object"}),
+            anyway=say("boolean", "Take out what maps use. Only once the person was told and said yes"))),
+    ("delete_people", "Delete a policy (out of every archetype) or an archetype (its policies stay).",
+     schema(["what", "id"], what=say("string", "Which", enum=["policy", "archetype"]), id=say("string", "Its id"),
+            anyway=say("boolean", "Though maps use it. Only once the person was told and said yes"))),
+    ("roll_people", "Roll people of an archetype and count what comes up, and which policies said so. Changes nothing.",
+     schema(["id"], id=say("string", "The archetype"), count=say("integer", "How many, 1 to 500", default=100),
+            number=say("integer", "The first one's number; a number is always the same person", default=1),
+            facts=say("object", 'What is known of them, such as {"job": "miner"}'))),
+    ("save_people", "Save the policies, archetypes and facts in the game file, with what the editor saved since. Only when the "
+     "person asks. If both changed one thing, nothing is saved and you are told: ask the person, never choose yourself.",
+     schema(answers=say("object", 'What the person chose, for each mark told: {mark: "mine" or "file"}'))),
+    ("drop_people_changes", "Forget all changes to policies, archetypes and facts that are not saved.", schema()),
 ]
-READS = {"map_info", "list_blocks", "picture", "read_heights", "read_blocks", "list_marks"}
+READS = {"map_info", "list_blocks", "picture", "read_heights", "read_blocks", "list_marks", "list_people", "get_policy", "roll_people"}
+DESTROYS = {"edit_map", "delete_people", "save_people", "drop_people_changes"}
 
 
 def tool_list():
     return [{"name": name, "description": text, "inputSchema": shape,
-             "annotations": {"readOnlyHint": name in READS, "destructiveHint": name == "edit_map", "openWorldHint": False}}
+             "annotations": {"readOnlyHint": name in READS, "destructiveHint": name in DESTROYS, "openWorldHint": False}}
             for name, text, shape in TOOLS]
 
 

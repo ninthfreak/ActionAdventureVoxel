@@ -1,0 +1,458 @@
+{
+	"icons": {
+		"afternoon": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"alarm": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"ammo": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"arrow": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"bad": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"bed": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"bolt": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"book": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"boot": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"bowl": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"capsule": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"car": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"check": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"child": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"cigarette": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"circle": [
+			"stencil",
+			"painted"
+		],
+		"clock": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"closed": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"cold": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"corrosive": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"crate": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"cross": [
+			"stencil",
+			"painted"
+		],
+		"cuffs": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"currency": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"danger": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"dice": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"door": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"drink": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"drop": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"drum": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"earmuffs": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"engine": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"evening": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"explosive": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"extinguisher": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"eye": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"fast": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"flag": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"flame": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"form": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"gascloud": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"gasmask": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"gate": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"gauge": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"gears": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"good": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"gund": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"hand": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"hardhat": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"heart": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"hook": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"horn": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"hot": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"hourglass": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"house": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"info": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"jerrycan": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"key": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"ladder": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"lamp": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"less": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"lock": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"market": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"more": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"morning": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"music": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"must": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"need": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"noon": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"not": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"person": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"plus": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"rain": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"scale": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"shirt": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"shovel": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"shower": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"skull": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"stairs": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"star": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"stop": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"tent": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"today": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"toilet": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"tomorrow": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"train": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"truck": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"valve": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"weight": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"wind": [
+			"stencil",
+			"painted",
+			"crude"
+		],
+		"wrench": [
+			"stencil",
+			"painted",
+			"crude"
+		]
+	},
+	"version": 1
+}

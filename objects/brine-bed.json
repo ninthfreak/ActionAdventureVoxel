@@ -1,0 +1,130 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "brine_bed",
+	"name": "Brine bed",
+	"size": {
+		"across": 2,
+		"deep": 2,
+		"tall": 1
+	},
+	"roles": [
+		"tub",
+		"brine",
+		"seam",
+		"pipes",
+		"sheet",
+		"quilt"
+	],
+	"first_palette": "black",
+	"palettes": {
+		"black": {
+			"tub": {
+				"color": "sage 1",
+				"value": "#313638"
+			},
+			"brine": {
+				"color": "blue 4",
+				"value": "#4d9be6"
+			},
+			"seam": {
+				"color": "blue 2",
+				"value": "#484a77"
+			},
+			"pipes": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"sheet": {
+				"color": "white",
+				"value": "#ffffff"
+			},
+			"quilt": {
+				"color": "blue 2",
+				"value": "#484a77"
+			}
+		},
+		"violet": {
+			"tub": {
+				"color": "white",
+				"value": "#ffffff"
+			},
+			"brine": {
+				"color": "teal 4",
+				"value": "#30e1b9"
+			},
+			"seam": {
+				"color": "teal 2",
+				"value": "#0b8a8f"
+			},
+			"pipes": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"sheet": {
+				"color": "white",
+				"value": "#ffffff"
+			},
+			"quilt": {
+				"color": "purple 3",
+				"value": "#905ea9"
+			}
+		},
+		"white": {
+			"tub": {
+				"color": "white",
+				"value": "#ffffff"
+			},
+			"brine": {
+				"color": "teal 4",
+				"value": "#30e1b9"
+			},
+			"seam": {
+				"color": "teal 2",
+				"value": "#0b8a8f"
+			},
+			"pipes": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"sheet": {
+				"color": "white",
+				"value": "#ffffff"
+			},
+			"quilt": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			}
+		}
+	},
+	"pieces": [],
+	"spots": [
+		{
+			"name": "Left side",
+			"kind": "seat",
+			"on": "",
+			"path": "Left side",
+			"place": [
+				-0.704167,
+				0.516667,
+				0.041667
+			],
+			"facing": 90.0
+		},
+		{
+			"name": "Right side",
+			"kind": "seat",
+			"on": "",
+			"path": "Right side",
+			"place": [
+				0.704167,
+				0.516667,
+				0.041667
+			],
+			"facing": 270.0
+		}
+	],
+	"clips": [],
+	"finishes": {
+		"brine": "glass"
+	}
+}
