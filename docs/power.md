@@ -1,0 +1,45 @@
+# Power: engines, shafts and belts
+
+Owner, 2027-01-01: "I do in fact want a power transfer mechanic in the game. Part of this will involve
+animating the belt drive wheels. Belts from wheel to wheel will be one way to transfer power. Another
+will be with drive shafts." And: "Engine cranks will need to be able to connect end-to-end with a
+driveshaft, or with a belt to a wheel."
+
+## What is there now: step 1, lines that turn
+
+| File | What it does |
+|---|---|
+| `addons/voxel_engine/power_lines.gd` | What is joined to what, and how fast each part turns |
+| `scripts/placed_objects.gd` | Turns them (`_turn_lines`, `_process`) |
+| `addons/voxel_engine/belts.gd` | The belt's shape, and its steel clasps, which are seen to move (`docs/belts.md`) |
+| `tools/power_lines_test.gd` | Checks all of it |
+
+- **Shafts join by themselves** when their ends meet in a straight line: a belt wheel's, which goes
+  through its block, and an engine's, at its back. Ends may be 12 cm apart, and 8 cm to the side.
+- **A belt** turns both its wheels. Big to small goes twice as fast, small to big half as fast.
+- All that is joined is **one line**. It turns if an engine in it runs (`runs`). Nothing else does.
+- **Speed on screen:** the engine at 100 rpm, as when it is alone, and the rest by their wheels. If the
+  fastest part would go over 300, all of the line goes slower: faster looks as if it stood still.
+- Two engines on one shaft turn it one way. If they face each other, one of them goes backward.
+- An engine that is stopped is turned over by a line that turns.
+- **A jam:** two ways around that do not agree on the speed. A belt that would make one is refused. If it
+  comes about anyway, by a wheel put between, all of that line stands still, and `read_blocks` says "jammed".
+- Nothing is saved but the objects, the belts and `runs`: lines are worked out when something changes.
+- Engines' clips are played by Godot's AnimationPlayer. Wheels have no clip, and their speed is their
+  line's, so a line of script turns them: 40 wheels and 20 belts took 0.05 ms a frame, headless.
+
+## Limits
+
+- Only engines whose shaft ends in the middle of a block's side meet a wheel. Those of the size "giant" do,
+  on a base one block high. The others need a stand or a gear case.
+- Objects do not tip over, so there are no upright shafts, and no corners.
+- `belt-generator` has no piece "Turn" yet, so its wheel stands still while its belt moves.
+
+## Next, as proposed (not decided)
+
+2. **Driveshafts**, from the editor: a plain one, one on a bearing, one through a wall. They are objects, not
+   blocks: blocks are baked into the map and cannot turn. In each, what turns is a piece "Turn".
+3. **Power:** a line's engines add up what they give, its machines what they need. If that is more, the
+   whole line stops. Engines have `power_kw`; machines need a number.
+4. Starting and stopping an engine in the game.
+5. Gearboxes for corners and upright shafts.

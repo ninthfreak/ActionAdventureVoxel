@@ -31,6 +31,6 @@ The editor makes the wheels, as objects. The game makes the belts.
 
 ## Left for later
 
-- Wheels and belts that turn.
-- Power: every connection is saved, so machines could ask for it without maps being redone.
+- Power: wheels and belts turn since 2027-01-01, with an engine that runs (`docs/power.md`), but no machine
+  needs them to yet.
 - The same way of connecting two points would do for hanging wires between poles.

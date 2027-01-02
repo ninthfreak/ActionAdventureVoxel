@@ -194,6 +194,7 @@ func _read_blocks(args: Dictionary) -> Dictionary:
 	for what: Vector3i in signs:
 		legend.append("%s %s %s%s" % [signs[what], MaterialRegistry.get_name_of(what.y), ShapeRegistry.get_name_of(what.x),
 			"" if ShapeRegistry.is_full_cube(what.x) else " rot %d" % what.z])
+	var speeds := PowerLines.speeds(_world.objects, _world.object_in)
 	for at: Vector3i in _world.objects:
 		var object: Dictionary = _world.objects[at]
 		var its := ObjectRegistry.cells_of(at, object)
@@ -201,6 +202,7 @@ func _read_blocks(args: Dictionary) -> Dictionary:
 			legend.append("object %s, in %s to %s (shown as air), faces %s" % [ObjectRegistry.chosen_as(object["id"]) +
 				(" on the %s" % ObjectRegistry.is_on(object["id"]) if ObjectRegistry.is_on(object["id"]) else ""), _text(its[0]), _text(its[-1]),
 				ObjectRegistry.FACES[object["turn"]] + (", open" if object.get("open") else "") + (", runs" if object.get("runs") else "") +
+				("" if not speeds.has(at) else ", jammed" if speeds[at] == 0.0 else "" if object.get("runs") else ", turns") +
 				(", palette %s" % object["palette"] if object.has("palette") else "") +
 				(", belt to the one at %s" % _text(object["belt"]) if object.has("belt") else "") +
 				(", shows %s" % _shown(object["pictures"]) if object.has("pictures") else "") +

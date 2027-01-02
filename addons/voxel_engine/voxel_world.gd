@@ -330,6 +330,11 @@ func _take_objects(now: Dictionary) -> void:
 func object_at(cell: Vector3i) -> Variant:
 	return _object_cells.get(cell)
 
+## The same with the object, [where, it], or [].
+func object_in(cell: Vector3i) -> Array:
+	var at: Variant = object_at(cell)
+	return [] if at == null else [at, objects[at]]
+
 ## Whether there is nothing where an object would be.
 func has_room(at: Vector3i, object: Dictionary) -> bool:
 	return ObjectRegistry.cells_of(at, object).all(func(cell: Vector3i) -> bool:
@@ -363,9 +368,7 @@ func remove_object(step_name: String, at: Vector3i) -> void:
 func belt_trouble(a: Vector3i, b: Vector3i) -> String:
 	return Belts.trouble(a, objects[a], b, objects[b], func(cell: Vector3i) -> Vector3i:
 		var block := get_block(cell.x, cell.y, cell.z)
-		return Vector3i(block.x, block.y, get_rot(cell.x, cell.y, cell.z)), func(cell: Vector3i) -> Array:
-		var at: Variant = object_at(cell)
-		return [] if at == null else [at, objects[at]])
+		return Vector3i(block.x, block.y, get_rot(cell.x, cell.y, cell.z)), object_in)
 
 ## Join two wheels. Whether they can be is asked before (belt_trouble).
 func add_belt(step_name: String, a: Vector3i, b: Vector3i) -> void:

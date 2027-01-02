@@ -85,7 +85,7 @@ Owner, 2027-01-01: the game builds engines itself, rather than have all 11,880 s
   as when Claude puts it there, is built there and then.
 - **Nobody waits for that thread**: it needs the main thread to make a mesh. Quitting does see it through
   (`stop_building`), or the game would hang.
-- `"runs": true` on an object that is an engine: it stands by itself and turns over, at 100 rpm, only for looks.
+- `"runs": true` on an object that is an engine: it turns over, at 100 rpm, and whatever is joined to its shaft turns with it (`docs/power.md`).
   Saved with the map, and a step of Undo. Without it an engine stands still, as they all did.
 - `tools/coded_engine_test.gd` checks it.
 - **Left for later**: a page "Build one" in the engine window, to choose the parts of one. How it looks is the

@@ -17,6 +17,7 @@ const LOOK_EVERY := 0.25
 ## Lamps fade out this far from the camera, over this many meters.
 const FADE_FROM := 60.0
 const FADE_OVER := 15.0
+const TURN := "Turn"                                 ## the piece of an object that turns with its shaft
 
 @export var voxel_world_path: NodePath
 @export var player_path: NodePath
@@ -31,6 +32,9 @@ var _opens := {}                                     ## cell -> what of it moves
 var _moving := {}                                    ## those whose moving pieces are not in the way just now
 var _lights: Array[Light3D] = []
 var _look_in := 0.0
+var _speeds := {}                                    ## cell -> rpm, of all that turns (PowerLines)
+var _wheels := []                                    ## [[what turns of a belt wheel, its rpm about its own x], ...]
+var _moving_belts := []                              ## [[its node, meters a second], ...]
 static var _collisions := {}                         ## name -> [Shape3D, is it large]
 
 func _ready() -> void:
@@ -69,8 +73,6 @@ func _put_up() -> void:
 			engine.add_child(_body(id, _shape_of(engine)))
 		add_child(one)
 		Running.start(one, ObjectRegistry.facts(id))
-		if _world.objects[at].get("runs", false):
-			_run_alone(one, ObjectRegistry.facts(id))
 		if not ObjectRegistry.is_vehicle(id):           # parked
 			EngineMount.start(one, ObjectRegistry.facts(id))
 		for light: Light3D in one.find_children("*", "Light3D", true, false):
@@ -82,6 +84,7 @@ func _put_up() -> void:
 		var open: bool = _world.objects[at].get("open", false)
 		if Openable.is_open(_nodes[at][2]) != open:
 			Openable.set_open(_nodes[at][2], open, true)
+	_turn_lines()
 	_lights.clear()
 	for at: Vector3i in _nodes:
 		for light: Light3D in _nodes[at][2].find_children("*", "Light3D", true, false):
@@ -183,6 +186,10 @@ func _put_up_belts() -> void:
 
 func _process(delta: float) -> void:
 	SweepBoards.clock += delta
+	for wheel: Array in _wheels:
+		wheel[0].rotation.x = fposmod(wheel[0].rotation.x + wheel[1] * TAU / 60.0 * delta, TAU)
+	for belt: Array in _moving_belts:
+		Belts.move(belt[0], belt[1] * delta)
 	_look_in -= delta
 	if _look_in > 0.0:
 		return
@@ -201,10 +208,56 @@ func _process(delta: float) -> void:
 
 # --- Engines ------------------------------------------------------------------
 
-## An engine that stands by itself turns over, for the look of it: at the speed its clip is made in, 100 rpm.
-static func _run_alone(engine: Node3D, facts: Dictionary) -> void:
+## Set what turns turning: engines, wheels and belts, each as fast as its line has it. The engines' clips are played by
+## Godot's AnimationPlayer. Wheels have no clip: a wheel's speed is its line's, so each is turned a little every frame.
+func _turn_lines() -> void:
+	var was := _speeds
+	_speeds = PowerLines.speeds(_world.objects, _world.object_in)
+	_wheels.clear()
+	_moving_belts.clear()
+	for at: Vector3i in was:                             # engines that no longer turn
+		if _speeds.get(at, 0.0) == 0.0 and _nodes.has(at) and ObjectRegistry.facts(_nodes[at][0]).has("engine"):
+			for player: AnimationPlayer in EngineMount.own(_nodes[at][2], "*", "AnimationPlayer"):
+				player.pause()
+	for at: Vector3i in _speeds:
+		if _speeds[at] == 0.0 or not _nodes.has(at):
+			continue
+		var one: Node3D = _nodes[at][2]
+		if not Belts.is_wheel(_nodes[at][0]):
+			_run_alone(one, ObjectRegistry.facts(_nodes[at][0]), _speeds[at] * PowerLines.engine_way(at, _world.objects[at]))
+			continue
+		var turning := _turning_of(_nodes[at][0], one)
+		if turning:
+			_wheels.append([turning, _speeds[at] * signf(one.basis.x.dot(Vector3.ONE))])
+	for key: Array in _belts:
+		var rpm: float = _speeds.get(key[0], 0.0)
+		if rpm != 0.0:
+			_moving_belts.append([_belts[key], rpm * TAU / 60.0 * Belts.WHEELS[key[1]]["radius"]])
+
+## What of a belt wheel turns: its piece "Turn", or all of one that is nothing but a wheel on its shaft. null for a
+## generator without such a piece: its box would turn as well.
+static func _turning_of(id: String, one: Node3D) -> Node3D:
+	var found := one.find_child(TURN, true, false) as Node3D
+	if found or not Belts.WHEELS[id].get("through", false):
+		return found
+	found = Node3D.new()
+	found.name = TURN
+	found.position = Belts.WHEELS[id]["middle"]
+	for child in one.get_children():
+		if child is MeshInstance3D:
+			one.remove_child(child)
+			child.owner = null
+			child.position -= found.position
+			found.add_child(child)
+	one.add_child(found)
+	return found
+
+## An engine that stands by itself turns over, at so many rpm, backward if less than 0.
+static func _run_alone(engine: Node3D, facts: Dictionary, rpm: float) -> void:
 	Running.start(engine, {"clips": facts.get("clips", []).filter(func(clip: Dictionary) -> bool: return clip.has("turns")).map(
 		func(clip: Dictionary) -> Dictionary: return clip.merged({"runs": true}, true))})
+	for player: AnimationPlayer in EngineMount.own(engine, "*", "AnimationPlayer"):
+		player.speed_scale = rpm / PowerLines.ALONE
 
 ## Those that have a place for one.
 func with_engines() -> Array:

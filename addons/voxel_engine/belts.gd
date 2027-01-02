@@ -1,17 +1,18 @@
 class_name Belts
 ## Belts between two wheels: which objects have a wheel, which two can be joined, and what the belt
-## looks like (docs/belts.md). The editor makes the wheels, the game the belts. They are only for
-## looks: nothing is driven by one.
+## looks like (docs/belts.md). The editor makes the wheels, the game the belts. What turns with what
+## is PowerLines'.
 ##
 ## A belt is kept on both of its wheels, each naming the other's cell: VoxelWorld.objects[at]["belt"].
 ## So a wheel has one belt at most, and it goes with either wheel.
 
 const UNIT := 1.0 / 24.0                             ## the editor's, in meters
 ## The objects with a wheel: where its middle is, from the object's own origin, and how large the
-## groove is that the belt lies in. Its axle is along the object's x. As the editor was told to make them.
+## groove is that the belt lies in. Its axle is along the object's x; "through": that shaft goes from side
+## to side of its block, so that others can be joined to it. As the editor was told to make them.
 const WHEELS := {
-	"belt-wheel-small": {"middle": Vector3(0.0, 12.0, 0.0) * UNIT, "radius": 5.0 * UNIT},
-	"belt-wheel-big": {"middle": Vector3(0.0, 12.0, 0.0) * UNIT, "radius": 10.0 * UNIT},
+	"belt-wheel-small": {"middle": Vector3(0.0, 12.0, 0.0) * UNIT, "radius": 5.0 * UNIT, "through": true},
+	"belt-wheel-big": {"middle": Vector3(0.0, 12.0, 0.0) * UNIT, "radius": 10.0 * UNIT, "through": true},
 	"belt-generator": {"middle": Vector3(0.0, 12.0, 12.0) * UNIT, "radius": 5.0 * UNIT},
 }
 const RIM := 1.0 * UNIT                              ## how far a rim stands out of the groove
@@ -22,6 +23,12 @@ const HALF_WIDE := 2.75 * UNIT                       ## the groove is 6 wide: a 
 const CLEAR := 0.004                                 ## over the groove, whose corners would poke through
 const ARC := PI / 18.0
 const MATERIAL := "rubber-black"
+## A belt is sewn together of lengths of about this, with a steel clasp at each joint: by those it is seen to move.
+const LENGTH := 2.5
+const CLASP := Vector3(HALF_WIDE * 1.7, 0.012, 0.05)
+const _WAY := &"way"                                 ## on a belt's node: the Curve3D its clasps go along
+const _GONE := &"gone"                               ## and how far they have, in meters
+const _AXLE := &"axle"
 
 static var _solids := {}                             ## a shape's number, an object's name, or [its name] without its wheel -> TriangleMesh
 
@@ -32,7 +39,7 @@ static func is_wheel(id: String) -> bool:
 static func middle_of(at: Vector3i, object: Dictionary) -> Vector3:
 	return ObjectRegistry.transform_of(object["id"], at, object["turn"]) * (WHEELS[object["id"]]["middle"] as Vector3)
 
-static func _axle_of(object: Dictionary) -> Vector3:
+static func axle_of(object: Dictionary) -> Vector3:
 	return Vector3.RIGHT if object["turn"] % 2 == 0 else Vector3.BACK
 
 ## Why these two cannot be joined, or "". `block_at`: a cell -> Vector3i(shape, material, rot).
@@ -44,8 +51,8 @@ static func trouble(a: Vector3i, one: Dictionary, b: Vector3i, other: Dictionary
 		return "that is the same wheel"
 	if one.has("belt") or other.has("belt"):
 		return "it has a belt already"
-	var axle := _axle_of(one)
-	if axle != _axle_of(other):
+	var axle := axle_of(one)
+	if axle != axle_of(other):
 		return "the wheels face different ways"
 	var from := middle_of(a, one)
 	var to := middle_of(b, other)
@@ -57,7 +64,10 @@ static func trouble(a: Vector3i, one: Dictionary, b: Vector3i, other: Dictionary
 		return "too far: %s, and %d is the most" % [blocks_text(far), REACH]
 	if far < WHEELS[one["id"]]["radius"] + WHEELS[other["id"]]["radius"] + 2.0 * RIM + GAP:
 		return "too close together"
-	return _in_the_way(a, one, b, other, block_at, object_at)
+	var why := _in_the_way(a, one, b, other, block_at, object_at)
+	if why == "" and PowerLines.would_jam(a, one, b, other, object_at):
+		why = "the shafts would jam: they are joined already, at another speed"
+	return why
 
 static func blocks_text(meters: float) -> String:
 	var said := ("%.1f" % meters).trim_suffix(".0")
@@ -65,7 +75,7 @@ static func blocks_text(meters: float) -> String:
 
 ## What the two straight sides of the belt would go through, or "".
 static func _in_the_way(a: Vector3i, one: Dictionary, b: Vector3i, other: Dictionary, block_at: Callable, object_at: Callable) -> String:
-	var axle := _axle_of(one)
+	var axle := axle_of(one)
 	var ends := loop(middle_of(a, one), WHEELS[one["id"]]["radius"], middle_of(b, other), WHEELS[other["id"]]["radius"], axle)
 	var last: int = ends["last_of_first"]
 	for side: Array in [[last, last + 1], [ends["points"].size() - 1, 0]]:
@@ -152,7 +162,7 @@ static func loop(from: Vector3, from_radius: float, to: Vector3, to_radius: floa
 ## The belt of these two, to put in the scene. Its node is at the higher wheel, which is what a cut
 ## through a house goes by. Godot has CSGPolygon3D for this, which makes its mesh anew whenever it is touched.
 static func make(a: Vector3i, one: Dictionary, b: Vector3i, other: Dictionary) -> MeshInstance3D:
-	var axle := _axle_of(one)
+	var axle := axle_of(one)
 	var from := middle_of(a, one)
 	var to := middle_of(b, other)
 	var around := loop(from, WHEELS[one["id"]]["radius"], to, WHEELS[other["id"]]["radius"], axle)
@@ -179,7 +189,34 @@ static func make(a: Vector3i, one: Dictionary, b: Vector3i, other: Dictionary) -
 	belt.mesh = tool.commit()
 	belt.material_override = BlockTable.material_of(MATERIAL)
 	belt.position = at
+	var way := Curve3D.new()
+	way.bake_interval = 0.05
+	for i in points.size() + 1:
+		way.add_point(points[i % points.size()] + out[i % points.size()] * THICK - at)
+	belt.set_meta(_WAY, way)
+	for i in maxi(1, roundi(gone / LENGTH)):
+		var clasp := MeshInstance3D.new()
+		clasp.mesh = BoxMesh.new()
+		clasp.mesh.size = CLASP
+		clasp.material_override = BlockTable.material_of("steel")
+		belt.add_child(clasp)
+	belt.set_meta(_AXLE, axle)
+	move(belt, 0.0)
 	return belt
+
+## Move a belt on by this many meters: more than 0 is the way it goes when its wheels turn forward about their axle.
+static func move(belt: MeshInstance3D, by: float) -> void:
+	var way: Curve3D = belt.get_meta(_WAY)
+	var axle: Vector3 = belt.get_meta(_AXLE)
+	var long := way.get_baked_length()
+	var gone := fposmod(belt.get_meta(_GONE, 0.0) + by, long)
+	belt.set_meta(_GONE, gone)
+	var count := belt.get_child_count()
+	for i in count:
+		var on := fposmod(gone + long * i / count, long)
+		var here := way.sample_baked(on)
+		var ahead := (way.sample_baked(fposmod(on + 0.02, long)) - here).normalized()
+		(belt.get_child(i) as Node3D).transform = Transform3D(Basis(axle, ahead.cross(axle), -ahead), here)
 
 ## Four corners: here, further on, further on across, here across. `ways`: the normals here and further on.
 static func _strip(tool: SurfaceTool, p: Vector3, q: Vector3, r: Vector3, s: Vector3, ways: Array, from: float, to: float, across: float) -> void:
