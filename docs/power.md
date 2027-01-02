@@ -5,7 +5,7 @@ animating the belt drive wheels. Belts from wheel to wheel will be one way to tr
 will be with drive shafts." And: "Engine cranks will need to be able to connect end-to-end with a
 driveshaft, or with a belt to a wheel."
 
-## What is there now: step 1, lines that turn
+## What is there now: lines that turn
 
 | File | What it does |
 |---|---|
@@ -15,7 +15,10 @@ driveshaft, or with a belt to a wheel."
 | `tools/power_lines_test.gd` | Checks all of it |
 
 - **Shafts join by themselves** when their ends meet in a straight line: a belt wheel's, which goes
-  through its block, and an engine's, at its back. Ends may be 12 cm apart, and 8 cm to the side.
+  through its block, a driveshaft's, and an engine's, at its back. Ends may be 12 cm apart, and 8 cm to the side.
+- **Driveshafts** are objects of one block, from the editor: `driveshaft`, `driveshaft-bearing` (on a stand
+  to the floor) and `driveshaft-wall` (fills a wall's block). Objects, not blocks: blocks are baked into the
+  map and cannot turn. What turns of them, and of the wheels and the generator, is their piece "Turn".
 - **A belt** turns both its wheels. Big to small goes twice as fast, small to big half as fast.
 - All that is joined is **one line**. It turns if an engine in it runs (`runs`). Nothing else does.
 - **E** by an engine that stands by itself starts or stops it (`runs`), and with it its line. That is saved,
@@ -35,12 +38,10 @@ driveshaft, or with a belt to a wheel."
 - Only engines whose shaft ends in the middle of a block's side meet a wheel. Those of the size "giant" do,
   on a base one block high. The others need a stand or a gear case.
 - Objects do not tip over, so there are no upright shafts, and no corners.
-- `belt-generator` has no piece "Turn" yet, so its wheel stands still while its belt moves.
 
 ## Next, as proposed (not decided)
 
-2. **Driveshafts**, from the editor: a plain one, one on a bearing, one through a wall. They are objects, not
-   blocks: blocks are baked into the map and cannot turn. In each, what turns is a piece "Turn".
-3. **Power:** a line's engines add up what they give, its machines what they need. If that is more, the
-   whole line stops. Engines have `power_kw`; machines need a number.
-4. Gearboxes for corners and upright shafts.
+1. **Power:** a line's engines add up what they give, its machines what they need. If that is more, the
+   whole line stops. Engines have `power_kw`; machines have `needs_kw` in their
+   `.json` (the generator: 5, the editor's suggestion).
+2. Gearboxes for corners and upright shafts.

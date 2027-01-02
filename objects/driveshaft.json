@@ -1,0 +1,66 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "driveshaft",
+	"name": "Driveshaft",
+	"size": {
+		"across": 1,
+		"deep": 1,
+		"tall": 1
+	},
+	"roles": [
+		"shaft",
+		"coupling",
+		"marks"
+	],
+	"first_palette": "rust",
+	"palettes": {
+		"rust": {
+			"shaft": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"coupling": {
+				"color": "red 1",
+				"value": "#6e2727"
+			},
+			"marks": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			}
+		},
+		"steel": {
+			"shaft": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"coupling": {
+				"color": "cool gray 2",
+				"value": "#7f708a"
+			},
+			"marks": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			}
+		}
+	},
+	"pieces": [
+		{
+			"name": "Turn",
+			"on": "",
+			"path": "Turn",
+			"pivot": [
+				0.0,
+				0.5,
+				0.0
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		}
+	],
+	"spots": [],
+	"clips": []
+}

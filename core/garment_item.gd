@@ -167,6 +167,8 @@ var light: Dictionary = {}
 var finishes: Dictionary = {}
 ## An object's size in blocks, [across, deep, tall] (ObjectShape.MAX_BLOCKS at most each way): the space it takes.
 var blocks_size: Array = [1, 1, 1]
+## The power an object takes to work, in kW, from a shaft or a belt: 0 for none. What an engine in it drives has its own (a mount's "needs_kw").
+var needs_kw: float = 0.0
 ## An object's moving pieces (ObjectShape.clean_piece: name, on, pivot, motion, axis, low, high); a part says which it
 ## is in by its "piece" (none: the object's body, which does not move).
 var pieces: Array = []
@@ -871,6 +873,8 @@ func to_json() -> Dictionary:
 		out["parts"] = list
 	if slot == OBJECT and not is_engine() and not is_vehicle():
 		out["size"] = ObjectShape.clean_size(blocks_size)
+		if needs_kw > 0.0:
+			out["needs_kw"] = ObjectShape.clean_kw(needs_kw)
 		var list2: Array = []
 		for piece in pieces:
 			list2.append(ObjectShape.clean_piece(piece))
@@ -1040,6 +1044,7 @@ static func from_json(p_id: String, data: Dictionary, p_slot: String = CLOTHES) 
 		return item
 	if p_slot == OBJECT:
 		item.blocks_size = ObjectShape.clean_size(data.get("size", [1, 1, 1]))
+		item.needs_kw = ObjectShape.clean_kw(data.get("needs_kw"))                     # version 73
 	if p_slot == HELD or p_slot == OBJECT or p_slot == BLOCK or item.made_of_parts:
 		item.parts.clear()
 		var raw_parts: Variant = data.get("parts", [])

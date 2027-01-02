@@ -24,7 +24,7 @@ extends RefCounted
 ## truck, leave its engines alone (own). Godot's own AnimationPlayer does the moving, one in each engine and the object's own:
 ## nothing here runs each frame.
 
-const SIZES: Array[String] = ["small", "medium", "large", "huge"]
+const SIZES: Array[String] = ["small", "medium", "large", "huge", "giant"]
 ## An engine is shown turning no faster than this, in rpm: faster, a spoked wheel seems to stand still or go backward at 60
 ## frames a second. What it drives goes at its true speed.
 const SHOWN_MOST := 300.0

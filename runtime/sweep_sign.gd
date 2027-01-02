@@ -56,9 +56,10 @@ const PARTS := "Parts"                  ## the one child it draws into
 enum Phase { IDLE, BLANK, TURN, WRITE }
 const PHASE_NAMES := ["idle", "blank", "turn", "write"]
 
-## The face's height in a block (a frame band above and below), and a tile's size in its cell.
+## The face's height in a block (a frame band above and below), and the gap round a tile, as a part of a row's height: the
+## same across and down, 5.6 mm at 32 pixels a block (owner, 2027-01: 2 mm is "far too precise for such crude machinery").
 const FACE_HEIGHT := 0.9
-const TILE_FILL := 0.92
+const GAP := 0.2
 const DEPTH := 0.426               ## from the front of the frame to the back of the block (a game's collider: this deep)
 const STRAP := 0.016               # the straps and rivets on the back of the frame, which touch the wall
 const SET_BACK := 1.0 - DEPTH      # how far back Parts stands: in it, the front of the frame is at z -0.5
@@ -697,7 +698,8 @@ func _build() -> void:
 	add_child(_parts)
 	var col_pitch := 1.0 / ppb
 	var row_pitch := FACE_HEIGHT / ppb
-	var tile := minf(col_pitch, row_pitch) * TILE_FILL
+	var gap := row_pitch * GAP
+	var tile := row_pitch - gap
 	var a := GameColors.color(String(settings.color_a))
 	var b := GameColors.color(String(settings.color_b))
 	_material = ShaderMaterial.new()
@@ -706,11 +708,13 @@ func _build() -> void:
 	_material.set_shader_parameter("color_b", b)
 	_material.set_shader_parameter("color_edge", a.darkened(0.4))
 	_material.set_shader_parameter("flip_time", float(settings.flip_time))
+	_material.set_shader_parameter("cell", Vector2(col_pitch, row_pitch))
+	_material.set_shader_parameter("gap", gap)
 	_material.set_shader_parameter("clock", clock)
 	_tiles = MultiMesh.new()
 	_tiles.transform_format = MultiMesh.TRANSFORM_3D
 	_tiles.use_custom_data = true
-	_tiles.mesh = _tile_mesh(Vector3(tile, tile, tile * 0.18))
+	_tiles.mesh = _tile_mesh(Vector3(col_pitch - gap, tile, tile * 0.18))
 	_tiles.instance_count = width * ppb
 	for r in ppb:
 		for c in width:

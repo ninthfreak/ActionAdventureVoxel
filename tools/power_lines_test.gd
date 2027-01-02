@@ -63,6 +63,7 @@ func _run() -> void:
 	await _check_engine()
 	_check_rates()
 	_check_jams()
+	await _check_shafts()
 	await _check_drawn()
 	await _check_claude()
 	await _check_e(main)
@@ -74,7 +75,8 @@ func _run() -> void:
 func _fit_the_engine() -> void:
 	for outlet: Dictionary in ObjectRegistry.facts(ENGINE)["outlets"]:
 		if outlet["kind"] == ItemPoints.SHAFT:
-			outlet["place"] = [0.5, 0.5, 1.94]
+			var size: Dictionary = ObjectRegistry.facts(ENGINE)["size"]
+			outlet["place"] = [0.5 if int(size["across"]) % 2 == 0 else 0.0, 0.5, 0.5 * float(size["deep"]) - 0.06]
 
 func _check_engine() -> void:
 	for turn in 4:
@@ -148,6 +150,46 @@ func _check_jams() -> void:
 	_put(objects)
 	_world.add_belt("one", a, a + Vector3i(0, 0, 4))
 	_expect(_world.belt_trouble(a + Vector3i(1, 0, 0), a + Vector3i(1, 0, 4)) == "", "one at the same speed is fine")
+
+## The editor's driveshafts, and a giant engine as it is, on them.
+func _check_shafts() -> void:
+	const GIANT := "engine-i6-600-pushrod-water-duty-injection-feet"
+	var facts := ObjectRegistry.facts(GIANT)
+	_expect(facts["engine"]["size"] == "giant" and ObjectRegistry.size_of(GIANT) == Vector3i(3, 6, 8), "the giant engine, 3 wide, 6 tall, 8 deep (%s)" % ObjectRegistry.size_of(GIANT))
+	for turn in 4:
+		var engine := {"id": GIANT, "turn": turn, "runs": true}
+		var at := Vector3i(0, 1, 0)
+		var end: Array = PowerLines.ends_of(at, engine)[0]
+		_expect(_near(end[0].y, 3.5), "facing %s: its shaft is 3.5 up on a base of one block" % ObjectRegistry.FACES[turn])
+		var on := Vector3i(end[1].round())
+		var side: int = 1 if turn % 2 == 0 else 0
+		var cell := Orientations.cell_at(end[0] + end[1] * 0.3)
+		var all := {at: engine}
+		for id: String in PowerLines.SHAFTS:
+			all[cell] = {"id": id, "turn": side}
+			cell += on
+		all[cell] = {"id": BIG, "turn": side + 2}
+		_put(all)
+		_expect(_speeds().size() == 5, "it turns the three driveshafts on its shaft, and a wheel on the last")
+	await _ticks(2)
+	_expect(_objects._wheels.size() == 4, "all four are turned")
+	var ways := {}
+	for wheel: Array in _objects._wheels:
+		var was: Basis = wheel[0].global_basis
+		wheel[0].rotate_x(signf(wheel[1]) * 0.1)
+		ways[((wheel[0].global_basis * was.inverse()).get_rotation_quaternion().get_axis()).round()] = true
+		_expect(wheel[0].name == "Turn" and wheel[0].get_parent().find_children("*", "StaticBody3D", false, false).size() == 1, "by the editor's piece, and its body stands still")
+	_expect(ways.size() == 1, "one way round, also the one that faces the other way")
+	var lone := Vector3i(9, 0, 9)
+	_put({lone: {"id": "driveshaft", "turn": 0}, lone + Vector3i.RIGHT: {"id": "driveshaft", "turn": 1}})
+	_expect(PowerLines.line_from(lone, _world.objects[lone], _world.object_in)["rates"].size() == 1, "two that cross do not join")
+	# the generator's wheel turns too
+	var found := _engine(1)
+	var wheel: Vector3i = found[2]
+	var far := wheel + Vector3i(0, 0, 4)
+	_put({found[0]: found[1], wheel: {"id": BIG, "turn": 0, "belt": far}, far: {"id": GENERATOR, "turn": 2, "belt": wheel}})
+	await _ticks(2)
+	_expect(_objects._wheels.size() == 2, "a generator's wheel turns by its belt")
 
 func _check_drawn() -> void:
 	var chain := _chain()

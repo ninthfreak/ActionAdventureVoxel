@@ -10,7 +10,8 @@
 	"roles": [
 		"wheel",
 		"groove",
-		"shaft"
+		"shaft",
+		"marks"
 	],
 	"first_palette": "rust",
 	"palettes": {
@@ -26,10 +27,31 @@
 			"shaft": {
 				"color": "cool gray 3",
 				"value": "#9babb2"
+			},
+			"marks": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
 			}
 		}
 	},
-	"pieces": [],
+	"pieces": [
+		{
+			"name": "Turn",
+			"on": "",
+			"path": "Turn",
+			"pivot": [
+				0.0,
+				0.5,
+				0.0
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		}
+	],
 	"spots": [],
 	"clips": []
 }

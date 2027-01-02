@@ -76,16 +76,18 @@ static func _ladder(it: GarmentItem, tall: float) -> void:
 	it.spots = [ObjectShape._spot("Climb", ObjectShape.STAND, "", [0.0, -2.0, 0.0], 180.0)]
 
 
-## The 200 liter drum: 58 cm across and 88 tall.
+## The 200 liter drum: 58 cm across, and a whole block tall, not its real 88 cm, so that drums stack (owner, 2027-01). A beveled rim
+## at each end: without the groove they make, a stack looks like one long pipe.
 static func _drum(it: GarmentItem) -> void:
 	var palettes := {}
 	for color in DRUMS:
 		palettes[color] = {"drum": DRUMS[color], "caps": "cool gray 3"}
 	_roles(it, palettes)
-	var drum := ObjectShape._part("spin", "drum", [0.0, 0.0, 10.5], [14.0, 14.0, 21.0], [0.0, 0.0, 0.0], 14)
-	drum["points"] = [[15, 0], [15, 5], [16, 5], [16, 6], [15, 6], [15, 10], [16, 10], [16, 11], [15, 11], [15, 16], [14, 16], [14, 15]]
-	it.parts = [drum, ObjectShape._part("cylinder", "caps", [3.6, -1.5, 20.0], [2.0, 2.0, 0.8]),
-		ObjectShape._part("cylinder", "caps", [-3.6, 1.5, 19.9], [1.2, 1.2, 0.6], [0.0, 0.0, 0.0], 6)]
+	var drum := ObjectShape._part("spin", "drum", [0.0, 0.0, 12.0], [14.0, 14.0, 24.0], [0.0, 0.0, 0.0], 14)
+	drum["points"] = [[13, 0], [16, 1], [15, 2], [15, 5], [16, 5], [16, 6], [15, 6], [15, 10], [16, 10], [16, 11], [15, 11], [15, 14],
+		[16, 15], [14, 16], [13, 16], [13, 15]]
+	it.parts = [drum, ObjectShape._part("cylinder", "caps", [3.6, -1.5, 22.8], [2.0, 2.0, 0.8]),
+		ObjectShape._part("cylinder", "caps", [-3.6, 1.5, 22.7], [1.2, 1.2, 0.6], [0.0, 0.0, 0.0], 6)]
 
 
 ## A straight pipe, front to back.

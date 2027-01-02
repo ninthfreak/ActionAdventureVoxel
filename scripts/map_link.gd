@@ -139,7 +139,7 @@ func _list_blocks() -> String:
 			return "%s (1 x 1 x 1; those side by side that face the same way are one sign, %d blocks at most; for the step sign. Icons: %s)" % [
 				id, int(SweepBoards.setting("max_merge")), ", ".join(SweepBoards.icons())]
 		return "%s (%d x %d x %d: x, y, z, facing south%s%s%s)" % [id, size.x, size.y, size.z,
-			"; a belt wheel, its axle along x" if Belts.is_wheel(id) else "",
+			"; a belt wheel, its axle along x" if Belts.is_wheel(id) else "; a driveshaft, along x, joined to what meets its ends" if PowerLines.is_shaft(id) else "",
 			"; on: %s" % " or ".join(places) if places else "",
 			"; palette: %s, or %s if not named" % [", ".join(palettes), ObjectRegistry.usual_palette(id)] if palettes.size() > 1 else ""])
 	return "Shapes: %s\nObjects, for the step object: %s\n%s\nMaterials: %s (water, and what else can be walked through: %s)" % [", ".join(MapEdit._shapes()),

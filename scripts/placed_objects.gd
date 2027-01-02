@@ -33,7 +33,7 @@ var _moving := {}                                    ## those whose moving piece
 var _lights: Array[Light3D] = []
 var _look_in := 0.0
 var _speeds := {}                                    ## cell -> rpm, of all that turns (PowerLines)
-var _wheels := []                                    ## [[what turns of a belt wheel, its rpm about its own x], ...]
+var _wheels := []                                    ## [[what turns of a belt wheel or a driveshaft, its rpm about its own x], ...]
 var _alone: Array[Vector3i] = []                     ## the engines that stand by themselves
 var _belt_wheels: Array[Vector3i] = []
 var _moving_belts := []                              ## [[its node, meters a second], ...]
@@ -233,7 +233,7 @@ func _turn_lines() -> void:
 		if _speeds[at] == 0.0 or not _nodes.has(at):
 			continue
 		var one: Node3D = _nodes[at][2]
-		if not Belts.is_wheel(_nodes[at][0]):
+		if not (Belts.is_wheel(_nodes[at][0]) or PowerLines.is_shaft(_nodes[at][0])):
 			_run_alone(one, ObjectRegistry.facts(_nodes[at][0]), _speeds[at] * PowerLines.engine_way(at, _world.objects[at]))
 			continue
 		var turning := _turning_of(_nodes[at][0], one)
@@ -244,11 +244,11 @@ func _turn_lines() -> void:
 		if rpm != 0.0:
 			_moving_belts.append([_belts[key], rpm * TAU / 60.0 * Belts.WHEELS[key[1]]["radius"]])
 
-## What of a belt wheel turns: its piece "Turn", or all of one that is nothing but a wheel on its shaft. null for a
-## generator without such a piece: its box would turn as well.
+## What of a belt wheel or a driveshaft turns: its piece "Turn". One the editor exported before there was such a piece is
+## all turned, if it is nothing but a wheel on its shaft. null for a generator without one: its box would turn as well.
 static func _turning_of(id: String, one: Node3D) -> Node3D:
 	var found := one.find_child(TURN, true, false) as Node3D
-	if found or not Belts.WHEELS[id].get("through", false):
+	if found or not Belts.WHEELS.get(id, {}).get("through", false):
 		return found
 	found = Node3D.new()
 	found.name = TURN

@@ -77,14 +77,19 @@ const SKINS := {"steel": ["cool gray 3", "cool gray 2", "warm gray 1"],
 	"plastic pale blue": ["blue 5", "blue 4", "warm gray 1"]}
 
 
-## A size in blocks from a file or a click: three whole numbers from 1 to MAX_BLOCKS.
-static func clean_size(raw: Variant) -> Array:
+## The blocks an object takes, [across, deep, tall]: an engine may take more than any other.
+static func blocks_of(it: GarmentItem) -> Array:
+	return clean_size(it.blocks_size, EngineShape.MOST_BLOCKS if it.is_engine() else MAX_BLOCKS)
+
+
+## A size in blocks from a file or a click: three whole numbers from 1 to `most`.
+static func clean_size(raw: Variant, most: int = MAX_BLOCKS) -> Array:
 	var out: Array = [1, 1, 1]
 	if raw is Array:
 		for i in mini(3, (raw as Array).size()):
 			var v: Variant = raw[i]
 			if v is int or v is float:
-				out[i] = clampi(int(v), 1, MAX_BLOCKS)
+				out[i] = clampi(int(v), 1, most)
 	return out
 
 
@@ -250,7 +255,7 @@ static func _spot(name: String, kind: String, on: String, place: Array, facing: 
 
 ## The object's space in the figure's units: [lowest corner, highest corner].
 static func space(it: GarmentItem) -> Array:
-	var s := clean_size(it.blocks_size)
+	var s := blocks_of(it)
 	var half_x: float = BlockShape.HALF * float(s[0])
 	var half_y: float = BlockShape.HALF * float(s[1])
 	return [Vector3(-half_x, -half_y, 0.0), Vector3(half_x, half_y, BlockShape.CELL * float(s[2]))]
@@ -309,6 +314,11 @@ static func clean_piece(raw: Dictionary) -> Dictionary:
 	if not is_zero_approx(_number(raw.get("tip"), 0.0)):      # a steering wheel's axis, tipped up (VehicleShape); no tab sets it
 		out["tip"] = float(raw["tip"])
 	return out
+
+
+## The power an object needs, in kW, from a file or a box: to a tenth, 0 for none.
+static func clean_kw(raw: Variant) -> float:
+	return snappedf(clampf(_number(raw, 0.0), 0.0, EngineShape.MOST_KW), 0.1)
 
 
 static func _number(v: Variant, fallback: float) -> float:

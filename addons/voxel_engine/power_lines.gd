@@ -1,10 +1,13 @@
 class_name PowerLines
 ## What turns with what (docs/power.md). Shafts that meet end to end in a straight line turn as one: a belt wheel's, which
-## goes through its block from side to side, and an engine's, at its back. A belt turns both its wheels, the smaller
+## goes through its block from side to side, a driveshaft's, and an engine's, at its back. A belt turns both its wheels, the smaller
 ## one faster. All that is joined is one line, and a line with a running engine in it turns.
 ##
 ## Nothing of this is saved: it is worked out from what stands where (VoxelWorld.objects), when that changes.
 
+## The driveshafts, of one block each, and how far up their line is. It is along the object's x, from side to side.
+const SHAFTS: Array[String] = ["driveshaft", "driveshaft-bearing", "driveshaft-wall"]
+const SHAFT_UP := 0.5
 const ALONE := 100.0                                 ## rpm an engine is shown at, as its clip is made
 const MOST := EngineMount.SHOWN_MOST                 ## rpm the fastest of a line is shown at: with it, all go slower
 ## How far apart two ends may be: along the shaft, and to the side. An engine's is not quite at the side of its block.
@@ -16,13 +19,16 @@ const ENGINE_WAY := 1.0
 static func is_engine(object: Dictionary) -> bool:
 	return ObjectRegistry.is_ready(object) and ObjectRegistry.facts(object["id"]).has("engine")
 
+static func is_shaft(id: String) -> bool:
+	return id in SHAFTS
+
 ## Where a thing's shaft can be joined to another's: [[the end, which way it points], ...].
 static func ends_of(at: Vector3i, object: Dictionary) -> Array:
 	var id: String = object["id"]
-	if Belts.is_wheel(id):
-		var middle := Belts.middle_of(at, object)
+	if is_shaft(id) or Belts.is_wheel(id):
+		var middle := Vector3(at) + Vector3.UP * SHAFT_UP if is_shaft(id) else Belts.middle_of(at, object)
 		var axle := Belts.axle_of(object)
-		return [[middle + axle * 0.5, axle], [middle - axle * 0.5, -axle]] if Belts.WHEELS[id].get("through", false) else []
+		return [[middle + axle * 0.5, axle], [middle - axle * 0.5, -axle]] if is_shaft(id) or Belts.WHEELS[id].get("through", false) else []
 	if not is_engine(object):
 		return []
 	var its := ObjectRegistry.transform_of(id, at, object["turn"])

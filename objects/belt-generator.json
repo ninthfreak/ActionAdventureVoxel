@@ -11,6 +11,7 @@
 		"wheel",
 		"groove",
 		"shaft",
+		"marks",
 		"case",
 		"vent"
 	],
@@ -29,6 +30,10 @@
 				"color": "cool gray 3",
 				"value": "#9babb2"
 			},
+			"marks": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
 			"case": {
 				"color": "sage 2",
 				"value": "#374e4a"
@@ -39,7 +44,25 @@
 			}
 		}
 	},
-	"pieces": [],
+	"pieces": [
+		{
+			"name": "Turn",
+			"on": "",
+			"path": "Turn",
+			"pivot": [
+				0.0,
+				0.5,
+				0.5
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		}
+	],
 	"spots": [],
-	"clips": []
+	"clips": [],
+	"needs_kw": 5.0
 }
