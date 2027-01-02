@@ -25,6 +25,9 @@ const STROKE := "Stroke"                             ## the rod of a pump, which
 @export var voxel_world_path: NodePath
 @export var player_path: NodePath
 
+## What the key E does with a thing (Interact).
+enum Use { OPEN, MOUNT, ENGINE, WHEEL, BOARD }
+
 var _world: Node
 var _nodes := {}                                     ## cell -> [the object's name, its turn, its node, its palette, its engines]
 var _tables := {}                                    ## [its materials, its lowest cell, its cells] -> a BlockTable: those side by side are one
@@ -37,9 +40,7 @@ var _lights: Array[Light3D] = []
 var _look_in := 0.0
 var _speeds := {}                                    ## cell -> rpm, of all that turns (PowerLines)
 var _wheels := []                                    ## [[what turns of a belt wheel or a driveshaft, its rpm, about its own: 0 x, 2 z, and a pump's rod, its middle, its reach], ...]
-var _alone: Array[Vector3i] = []                     ## the engines that stand by themselves
-var _belt_wheels: Array[Vector3i] = []
-var _with_mounts: Array[Vector3i] = []               ## those with a place for an engine
+var _uses := {}                                      ## cell -> [the Use of it, the box it stands in], of all but boards that have one
 var _near_wheels := []                               ## those of them that are seen to turn: near enough
 var _near_belts := []
 var _moving_belts := []                              ## [[its node, meters a second], ...]
@@ -93,16 +94,17 @@ func _put_up() -> void:
 		var open: bool = _world.objects[at].get("open", false)
 		if Openable.is_open(_nodes[at][2]) != open:
 			Openable.set_open(_nodes[at][2], open, true)
-	_alone.clear()
-	_belt_wheels.clear()
-	_with_mounts.clear()
+	_uses.clear()
 	for at: Vector3i in _nodes:
+		var box := AABB(Vector3(at) - Vector3(0.5, 0.0, 0.5), size_of(at))
 		if Belts.is_wheel(_nodes[at][0]):
-			_belt_wheels.append(at)
+			_uses[at] = [Use.WHEEL, box]
 		elif ObjectRegistry.facts(_nodes[at][0]).has("engine"):
-			_alone.append(at)
+			_uses[at] = [Use.ENGINE, box]
 		elif ObjectRegistry.mounts_of(_nodes[at][0]):
-			_with_mounts.append(at)
+			_uses[at] = [Use.MOUNT, box]
+		elif _opens.has(at):
+			_uses[at] = [Use.OPEN, box]
 	_turn_lines()
 	_lights.clear()
 	for at: Vector3i in _nodes:
@@ -297,16 +299,12 @@ static func _run_alone(engine: Node3D, facts: Dictionary, rpm: float) -> void:
 	for player: AnimationPlayer in EngineMount.own(engine, "*", "AnimationPlayer"):
 		player.speed_scale = rpm / PowerLines.ALONE
 
-## Those that stand by themselves, to be started and stopped.
-func engines_alone() -> Array[Vector3i]:
-	return _alone
+## Cell -> [what E does with the thing there, the box it stands in], of all there are but sweep boards, which are found by boards_near.
+func uses() -> Dictionary:
+	return _uses
 
-func belt_wheels() -> Array[Vector3i]:
-	return _belt_wheels
-
-## Those that have a place for one.
-func with_engines() -> Array:
-	return _with_mounts
+func use_of(at: Vector3i) -> Use:
+	return _uses[at][0] if _uses.has(at) else Use.BOARD
 
 ## Where its engines' shafts are, there or not.
 func mounts_at(at: Vector3i) -> Array:
@@ -327,8 +325,8 @@ static func _faces_of(one: Node3D) -> PackedVector3Array:
 
 # --- What opens ---------------------------------------------------------------
 
-func that_open() -> Array:
-	return _opens.keys()
+func opens(at: Vector3i) -> bool:
+	return _opens.has(at)
 
 func is_open(at: Vector3i) -> bool:
 	return Openable.is_open(_nodes[at][2])
@@ -423,6 +421,15 @@ static func collision_of(object: String) -> Array:
 		shape.set_faces(faces)
 		_collisions[object] = [shape, maxf(box.size.x, box.size.z) >= SMALL_SIZE]
 	return _collisions[object]
+
+## What of them people walk around, and how it stands: as long as this is the same, so is faces_in.
+static func in_the_way(objects: Dictionary) -> Dictionary:
+	var out := {}
+	for at: Vector3i in objects:
+		var id: String = objects[at]["id"]
+		if ObjectRegistry.is_ready(objects[at]) and collision_of(id)[1]:
+			out[at] = [id, objects[at]["turn"], objects[at].get("engines", {})]
+	return out
 
 ## The triangles of all the large ones, for who has to walk around them (Walkable).
 static func faces_in(objects: Dictionary) -> Array:

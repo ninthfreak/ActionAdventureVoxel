@@ -1,5 +1,5 @@
 class_name SweepWindow
-extends PopupPanel
+extends GameWindow
 ## What is on a sweep board: the sign at the top, as it will be, and every icon there is under it. Pick an
 ## icon, then click where it goes; the carriage sets it at once. As the editor's own page for it works.
 
@@ -74,12 +74,10 @@ class Face:
 			draw_rect(around, Color.WHITE, false, 2.0)
 
 func _ready() -> void:
-	theme_type_variation = "BlocksPanel"
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 10)
-	add_child(rows)
-	rows.add_child(_label("Sweep board", "GroupTitle"))
-	_help = _label(HELP, "PickerHelp")
+	_closed_by = [&"interact"]
+	var rows := rows_in(self, 10)
+	rows.add_child(new_label("Sweep board", "GroupTitle"))
+	_help = new_label(HELP, "PickerHelp")
 	rows.add_child(_help)
 	_face = Face.new()
 	_face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -90,61 +88,40 @@ func _ready() -> void:
 	rows.add_child(choices)
 	var group := ButtonGroup.new()
 	for size_name: String in [SweepIcons.SMALL, SweepIcons.LARGE]:
-		var button := _button("Small: four to a block" if size_name == SweepIcons.SMALL else "Large: one to a block")
-		button.toggle_mode = true
-		button.button_group = group
-		button.button_pressed = size_name == size_now
-		button.pressed.connect(choose_size.bind(size_name))
-		choices.add_child(button)
-		_sizes[size_name] = button
+		var choice := new_button("Small: four to a block" if size_name == SweepIcons.SMALL else "Large: one to a block")
+		choice.toggle_mode = true
+		choice.button_group = group
+		choice.button_pressed = size_name == size_now
+		choice.pressed.connect(choose_size.bind(size_name))
+		choices.add_child(choice)
+		_sizes[size_name] = choice
 	var space := Control.new()
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	choices.add_child(space)
-	_stop = _button("Stop changing by itself")
+	_stop = new_button("Stop changing by itself")
 	_stop.pressed.connect(stop)
 	choices.add_child(_stop)
-	_clear = _button("Clear the sign")
+	_clear = new_button("Clear the sign")
 	_clear.pressed.connect(clear)
 	choices.add_child(_clear)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2((TILE.x + 4.0) * COLUMNS + 10.0, GRID_HIGH)
-	rows.add_child(scroll)
-	_grid = GridContainer.new()
-	_grid.columns = COLUMNS
-	scroll.add_child(_grid)
+	_grid = grid_in(rows, COLUMNS, Vector2((TILE.x + 4.0) * COLUMNS + 10.0, GRID_HIGH))
 	ObjectRegistry.names()                            # the icons are read with them
 	var icons := ButtonGroup.new()
 	for icon: String in [SweepBoards.BLANK] + SweepBoards.icons():
-		var tile := _button("Blank" if icon == SweepBoards.BLANK else icon.capitalize())
+		var tile := square(TILE, "BlockButton", 80)
+		tile.text = "Blank" if icon == SweepBoards.BLANK else icon.capitalize()
+		tile.autowrap_mode = TextServer.AUTOWRAP_OFF
 		tile.toggle_mode = true
 		tile.button_group = icons
-		tile.custom_minimum_size = TILE
 		tile.icon = SweepBoards.texture_of(SweepIcons.bitmap(icon, 32), 32)
 		tile.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		tile.expand_icon = true
-		tile.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		tile.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		tile.add_theme_constant_override("icon_max_width", 80)
 		tile.clip_text = true
 		tile.tooltip_text = tile.text
 		tile.pressed.connect(choose_icon.bind(icon))
 		_grid.add_child(tile)
 		_tiles[icon] = tile
 	choose_icon(SweepBoards.icons()[0] if SweepBoards.icons() else SweepBoards.BLANK)
-
-func _label(text: String, look: String) -> Label:
-	var out := Label.new()
-	out.text = text
-	out.theme_type_variation = look
-	return out
-
-func _button(text: String) -> Button:
-	var out := Button.new()
-	out.text = text
-	out.theme_type_variation = "BlockButton"
-	out.focus_mode = Control.FOCUS_NONE
-	return out
 
 func open(world: Node, at: Vector3i) -> void:
 	_world = world
@@ -213,8 +190,3 @@ func _shown_now() -> Array:
 func _process(_delta: float) -> void:
 	if visible and _cells and _showing != _shown_now():  # it changed by itself
 		_look_again()
-
-func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("interact") and not event.is_echo():
-		hide()
-		set_input_as_handled()

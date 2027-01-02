@@ -126,7 +126,7 @@ func _check_window() -> void:
 	_player._put_feet(Vector3(0.5, 0.02, 1.8))
 	_player.rotation.y = 0.0
 	await _ticks(20)
-	_expect(_interact.target() != null and _interact._is_board(_interact.target()), "beside it, E is for the sign")
+	_expect(_interact.target() != null and _interact._objects.use_of(_interact.target()) == PlacedObjects.Use.BOARD, "beside it, E is for the sign")
 	_expect(_interact._text.text.contains("Change the sign"), "and the note says so")
 	var key := InputEventAction.new()
 	key.action = "interact"
@@ -152,7 +152,13 @@ func _check_window() -> void:
 	window.put(1, 0)
 	_world.history.undo()
 	_expect(not _world.objects.has(Vector3i(6, 0, 0)) and _world.objects[Vector3i(1, 0, 0)]["pictures"] == _show("circle"), "another step taken back leaves the pictures put on since")
+	var walkable: Walkable = _interact.get_node("../Walkable")
+	walkable._changed = false
 	window.clear()
+	_expect(not walkable._changed, "a sign that changes is no new ground to walk on")
+	_world.edit("a sign", {}, {Vector3i(6, 0, 0): {"id": SweepBoards.ID, "turn": 2}})
+	_expect(walkable._changed, "one more sign is")
+	_world.history.undo()
 	_expect(not SweepBoards.joined(_signs()[0][1].map(func(at: Vector3i) -> PackedByteArray: return SweepBoards.bits_of(SweepBoards.pictures_of(_world.objects[at])))).has(1), "clear")
 	_clear()
 	_expect(not window.visible, "it closes when the sign is gone")

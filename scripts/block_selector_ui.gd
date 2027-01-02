@@ -20,7 +20,7 @@ func _ready() -> void:
 	_picker.visible = false
 	_picker.chosen.connect(_editor.select_block)
 	_picker.object_chosen.connect(_editor.select_object)
-	_picker.popup_hide.connect(_on_closed)
+	_picker.modes = _mode_manager
 	var look := Button.new()
 	look.text = "Look Tool"
 	look.focus_mode = Control.FOCUS_NONE
@@ -40,16 +40,6 @@ func _ready() -> void:
 	add_child(_picker)
 
 func _open() -> void:
-	if _mode_manager:
-		_mode_manager.set_frozen(true)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_picker.block = _editor.selected
 	_picker.show_object(_editor.selected_object, _editor.selected_palette)
 	_picker.popup_centered()
-
-func _on_closed() -> void:
-	if _mode_manager:
-		_mode_manager.set_frozen(false)
-		# back to the captured first-person cursor if we're still in Build
-		if _mode_manager.mode == 1:  # Mode.BUILD
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

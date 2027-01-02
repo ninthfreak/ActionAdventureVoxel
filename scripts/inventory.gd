@@ -53,7 +53,7 @@ func _ready() -> void:
 	_build_bar()
 	_window = InventoryWindow.new()
 	_window.inventory = self
-	_window.popup_hide.connect(_on_window_closed)
+	_window.modes = _modes
 	add_child(_window)
 	_modes.mode_changed.connect(_on_mode)
 	for spot: String in at_start:
@@ -157,14 +157,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func open() -> void:
-	_modes.set_frozen(true)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_window.popup_centered()
-
-func _on_window_closed() -> void:
-	_modes.set_frozen(false)
-	if _modes.mode == _modes.Mode.BUILD:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _physics_process(_delta: float) -> void:
 	if _character and _stowed != _player.needs_hands():

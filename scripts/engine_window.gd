@@ -1,5 +1,5 @@
 class_name EngineWindow
-extends PopupPanel
+extends GameWindow
 ## The engine in a thing: on the left a box for each place it has for one, with the engine that is there and
 ## what it does; on the right every engine there is. Engines are dragged: grid to box, box to grid to take
 ## one out. One too big is dimmed, and says so. As the inventory's window (InventoryWindow) works.
@@ -23,16 +23,11 @@ var _boxes := {}                                      ## mount's name -> [the mo
 var _tiles := {}                                      ## engine -> Button
 
 func _ready() -> void:
-	theme_type_variation = "BlocksPanel"
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 8)
-	add_child(rows)
-	_title = Label.new()
-	_title.theme_type_variation = "GroupTitle"
+	_closed_by = [&"interact", &"engine"]
+	var rows := rows_in(self)
+	_title = new_label("", "GroupTitle")
 	rows.add_child(_title)
-	_help = Label.new()
-	_help.theme_type_variation = "PickerHelp"
-	_help.text = HELP
+	_help = new_label(HELP, "PickerHelp")
 	rows.add_child(_help)
 	var sides := HBoxContainer.new()
 	sides.add_theme_constant_override("separation", 20)
@@ -40,16 +35,10 @@ func _ready() -> void:
 	_side = VBoxContainer.new()
 	_side.custom_minimum_size.x = 250.0
 	sides.add_child(_side)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2((TILE.x + GAP) * COLUMNS + 10.0, (TILE.y + GAP) * ROWS)
-	scroll.set_drag_forwarding(Callable(), _can_take_out, _take_out)
-	sides.add_child(scroll)
-	var grid := GridContainer.new()
-	grid.columns = COLUMNS
-	scroll.add_child(grid)
+	var grid := grid_in(sides, COLUMNS, Vector2((TILE.x + GAP) * COLUMNS + 10.0, (TILE.y + GAP) * ROWS))
+	(grid.get_parent() as Control).set_drag_forwarding(Callable(), _can_take_out, _take_out)
 	for engine in ObjectRegistry.engines():
-		var tile := _square(TILE, "BlockButton", 118)
+		var tile := square(TILE, "BlockButton", 118)
 		tile.icon = ObjectRegistry.get_icon(engine)
 		tile.set_drag_forwarding(_drag.bind(engine, "", tile), _can_take_out, _take_out)
 		grid.add_child(tile)
@@ -65,7 +54,8 @@ func open(object: Dictionary, put: Callable, is_there: Callable) -> void:
 		child.queue_free()
 	_boxes.clear()
 	for mount: Dictionary in ObjectRegistry.mounts_of(_object["id"]):
-		var box := _square(BOX, "SlotButton", 150)
+		var box := square(BOX, "SlotButton", 150)
+		box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		box.set_drag_forwarding(_drag_out.bind(mount, box), _can_drop.bind(mount), _drop.bind(mount))
 		_side.add_child(box)
 		var says := Label.new()
@@ -75,18 +65,6 @@ func open(object: Dictionary, put: Callable, is_there: Callable) -> void:
 	reset_size()
 	popup_centered()
 	_show()
-
-func _square(at_least: Vector2, look: String, picture: int) -> Button:
-	var button := Button.new()
-	button.theme_type_variation = look
-	button.custom_minimum_size = at_least
-	button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	button.focus_mode = Control.FOCUS_NONE
-	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER if look == "SlotButton" else VERTICAL_ALIGNMENT_TOP
-	button.add_theme_constant_override("icon_max_width", picture)
-	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	return button
 
 func _engine_at(mount: Dictionary) -> String:
 	return ObjectRegistry.engine_at(_object, mount)
@@ -138,17 +116,10 @@ func _power(kw: float) -> String:
 func _drag_out(at: Vector2, mount: Dictionary, box: Button) -> Variant:
 	return _drag(at, _engine_at(mount), mount["name"], box)
 
-func _drag(_where: Vector2, engine: String, from: String, button: Button) -> Variant:
-	if not engine or button.disabled:
+func _drag(_where: Vector2, engine: String, from: String, out_of: Button) -> Variant:
+	if not engine or out_of.disabled:
 		return null
-	var picture := TextureRect.new()
-	picture.texture = ObjectRegistry.get_icon(engine)
-	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.size = Vector2(96, 96)
-	picture.position = -picture.size * 0.5
-	var middle := Control.new()
-	middle.add_child(picture)
-	button.set_drag_preview(middle)
+	out_of.set_drag_preview(dragged(ObjectRegistry.get_icon(engine), 96.0))
 	return {"engine": engine, "from": from}
 
 func _can_drop(_where: Vector2, data: Variant, mount: Dictionary) -> bool:
@@ -171,8 +142,3 @@ func _can_take_out(_where: Vector2, data: Variant) -> bool:
 func _take_out(_where: Vector2, data: Variant) -> void:
 	_put.call(data["from"], "")
 	_show()
-
-func _input(event: InputEvent) -> void:
-	if (event.is_action_pressed("interact") or event.is_action_pressed("engine")) and not event.is_echo():
-		hide()
-		set_input_as_handled()

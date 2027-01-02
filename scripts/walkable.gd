@@ -10,40 +10,48 @@ signal ready_to_walk
 ## Seconds without a change before it is baked again.
 @export var settle := 0.5
 
-var _world: Node
+var world: Node
 var _wait := 0.0
 var _busy := false
+var _in_the_way := {}                                ## of the objects (PlacedObjects.in_the_way)
 var _changed := true
 var _task := -1
 ## Triangles of each shape, by its id.
 var _faces := {}
 
 func _ready() -> void:
-	_world = get_node(world_path)
-	_world.blocks_changed.connect(func() -> void:
+	world = get_node(world_path)
+	world.blocks_changed.connect(func() -> void:
 		_changed = true
 		_wait = settle)
-	_world.objects_changed.connect(func() -> void:
-		_changed = true
-		_wait = settle)
+	world.objects_changed.connect(_on_objects_changed)
+
+## A sign that shows something else, or a belt, is in nobody's way.
+func _on_objects_changed() -> void:
+	var now := PlacedObjects.in_the_way(world.objects)
+	if now == _in_the_way:
+		return
+	_in_the_way = now
+	_changed = true
+	_wait = settle
 
 func _process(delta: float) -> void:
 	_wait -= delta
 	if _busy or not _changed or _wait > 0.0:
 		return
-	if _world.strip:                                  # kilometers of it, and nobody there
+	if world.strip:                                  # kilometers of it, and nobody there
 		_changed = false
 		return
 	_busy = true
 	_changed = false
-	var chunks: Array = _world.solid_blocks()
+	var chunks: Array = world.solid_blocks()
 	for chunk: Array in chunks:
 		for group: Array in chunk[1]:
 			if not _faces.has(group[0]):
 				# a box's collision has no mesh of its own; another shape's is around its drawn mesh
 				var is_box := ShapeRegistry.get_collision(group[0]) is BoxShape3D
 				_faces[group[0]] = (BoxMesh.new() if is_box else ShapeRegistry.get_mesh(group[0])).get_faces()
-	_task = WorkerThreadPool.add_task(_gather.bind(chunks, _faces.duplicate(), PlacedObjects.faces_in(_world.objects)))
+	_task = WorkerThreadPool.add_task(_gather.bind(chunks, _faces.duplicate(), PlacedObjects.faces_in(world.objects)))
 
 ## On another thread: every block's triangles, in the world.
 func _gather(chunks: Array, faces: Dictionary, objects: Array) -> void:
@@ -79,8 +87,8 @@ func _use(mesh: NavigationMesh) -> void:
 
 ## Whether this is in a cell of something large that stands about.
 func is_in_object(at: Vector3) -> bool:
-	var found: Variant = _world.object_at(Orientations.cell_at(at))
-	return found != null and PlacedObjects.collision_of(_world.objects[found]["id"])[1]
+	var found: Variant = world.object_at(Orientations.cell_at(at))
+	return found != null and PlacedObjects.collision_of(world.objects[found]["id"])[1]
 
 func _finish_task() -> void:
 	if _task != -1:

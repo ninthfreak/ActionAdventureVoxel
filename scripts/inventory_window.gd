@@ -1,5 +1,5 @@
 class_name InventoryWindow
-extends PopupPanel
+extends GameWindow
 ## The inventory: a person's outline with a box at each place an item can be, and beside it a grid of
 ## everything the player has. Items are dragged: grid to box, box to box (they change places), box to
 ## grid. The person is seen from behind, as in play, so their right hand is on the right.
@@ -42,22 +42,17 @@ var _help: Label
 var _outline: PackedVector2Array
 
 func _ready() -> void:
-	theme_type_variation = "BlocksPanel"
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 8)
-	add_child(rows)
-	var help := Label.new()
-	help.theme_type_variation = "PickerHelp"
-	help.text = HELP
-	rows.add_child(help)
-	_help = help
+	_closed_by = [&"inventory"]
+	_shade = 0.35
+	var rows := rows_in(self)
+	_help = new_label(HELP, "PickerHelp")
+	rows.add_child(_help)
 	var sides := HBoxContainer.new()
 	sides.add_theme_constant_override("separation", 20)
 	rows.add_child(sides)
 	sides.add_child(_build_figure())
-	sides.add_child(_build_grid())
+	_build_grid(sides)
 	inventory.changed.connect(_show)
-	about_to_popup.connect(_on_opening)
 	_show()
 
 func _build_figure() -> Control:
@@ -72,15 +67,13 @@ func _build_figure() -> Control:
 		figure.draw_colored_polygon(_outline.slice(0, -1), FILL)
 		figure.draw_polyline(_outline, LINE, 2.0, true))
 	for spot: String in PLACES:
-		var box := _square(BOX, true)
+		var box := square(BOX, "SlotButton", 76)
 		box.position = PLACES[spot][0] - BOX * 0.5
 		box.size = BOX
 		box.set_drag_forwarding(_drag_from.bind(spot, box), _can_drop_at.bind(spot), _drop_at.bind(spot))
 		figure.add_child(box)
 		_boxes[spot] = box
-		var title := Label.new()
-		title.theme_type_variation = "GroupTitle"
-		title.text = PLACES[spot][1]
+		var title := new_label(PLACES[spot][1], "GroupTitle")
 		title.add_theme_color_override("font_outline_color", Color(0.1, 0.11, 0.13))
 		title.add_theme_constant_override("outline_size", 8)   # over the outline's lines
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -89,37 +82,18 @@ func _build_figure() -> Control:
 		figure.add_child(title)
 	return figure
 
-func _build_grid() -> Control:
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2((TILE.x + GAP) * COLUMNS + 10.0, (TILE.y + GAP) * ROWS)
-	scroll.set_drag_forwarding(Callable(), _can_drop, _drop_at.bind(Inventory.PACK))
-	var grid := GridContainer.new()
-	grid.columns = COLUMNS
-	grid.add_theme_constant_override("h_separation", int(GAP))
-	grid.add_theme_constant_override("v_separation", int(GAP))
-	scroll.add_child(grid)
+func _build_grid(sides: Control) -> void:
+	var grid := grid_in(sides, COLUMNS, Vector2((TILE.x + GAP) * COLUMNS + 10.0, (TILE.y + GAP) * ROWS), int(GAP))
+	(grid.get_parent() as Control).set_drag_forwarding(Callable(), _can_drop, _drop_at.bind(Inventory.PACK))
 	var squares := maxi(ROWS, ceili(inventory.items.size() / float(COLUMNS))) * COLUMNS
 	for i in squares:
 		var id := inventory.items[i] if i < inventory.items.size() else ""
-		var tile := _square(TILE, false)
+		var tile := square(TILE, "BlockButton", 98)
 		tile.set_drag_forwarding(_drag_item.bind(id, tile), _can_drop, _drop_at.bind(Inventory.PACK))
 		grid.add_child(tile)
 		if id:
 			tile.icon = inventory.picture(id)
 			_tiles[id] = tile
-	return scroll
-
-func _square(at_least: Vector2, big: bool) -> Button:
-	var button := Button.new()
-	button.theme_type_variation = "SlotButton" if big else "BlockButton"
-	button.custom_minimum_size = at_least
-	button.focus_mode = Control.FOCUS_NONE
-	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER if big else VERTICAL_ALIGNMENT_TOP
-	button.add_theme_constant_override("icon_max_width", 76 if big else 98)
-	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	return button
 
 func _show() -> void:
 	var both := ""                                   # held in both hands
@@ -149,14 +123,7 @@ func _drag_from(_at: Vector2, spot: String, box: Button) -> Variant:
 func _drag_item(_at: Vector2, id: String, from: Button) -> Variant:
 	if id == "":
 		return null
-	var picture := TextureRect.new()
-	picture.texture = inventory.picture(id)
-	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.size = Vector2(72, 72)
-	picture.position = -picture.size * 0.5
-	var middle := Control.new()
-	middle.add_child(picture)
-	from.set_drag_preview(middle)
+	from.set_drag_preview(dragged(inventory.picture(id), 72.0))
 	return {"item": id}
 
 func _can_drop(_at: Vector2, data: Variant) -> bool:
@@ -180,19 +147,3 @@ func _notification(what: int) -> void:
 
 func _drop_at(_at: Vector2, data: Variant, spot: String) -> void:
 	inventory.put(data["item"], spot)
-
-## A shade over the rest of the window, which also takes the click that closes this one.
-func _on_opening() -> void:
-	var layer := CanvasLayer.new()
-	layer.layer = 10
-	var shade := ColorRect.new()
-	shade.color = Color(0.0, 0.0, 0.0, 0.35)
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.add_child(shade)
-	get_parent().add_child(layer)
-	popup_hide.connect(layer.queue_free, CONNECT_ONE_SHOT)
-
-func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("inventory") and not event.is_echo():
-		hide()
-		set_input_as_handled()

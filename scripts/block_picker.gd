@@ -1,5 +1,5 @@
 class_name BlockPicker
-extends PopupPanel
+extends GameWindow
 ## Chooses a block: its shape on one side, its material on the other, each on its own.
 ## A click chooses, and the panel stays open for the other; a click beside it, Esc or Tab
 ## closes it. Build mode and the God tools all choose with it.
@@ -40,7 +40,9 @@ var _color_title: Label
 var _colors: GridContainer
 
 func _init() -> void:
-	theme_type_variation = "BlocksPanel"
+	super()
+	_closed_by = [&"block_selector"]
+	_shade = 0.35
 	_rows.add_theme_constant_override("separation", 8)
 	add_child(_rows)
 
@@ -66,7 +68,6 @@ func _init() -> void:
 		_materials.append(_add_tile(material_grid, MATERIAL_TILE, MaterialRegistry.label(id), MaterialRegistry.get_icon(id),
 			func() -> void: _choose(Vector2i(block.x, id))))
 	set_used(true, true)
-	about_to_popup.connect(_shade)
 
 ## A button of the owner's own, at the top right.
 func add_action(button: Button) -> void:
@@ -160,18 +161,6 @@ func set_used(shape: bool, material: bool) -> void:
 	for button in _materials:
 		button.disabled = not material
 
-## A shade over the rest of the window, which also takes the click that closes the picker:
-## Godot passes that click on, and it would paint or build.
-func _shade() -> void:
-	var layer := CanvasLayer.new()
-	layer.layer = 10
-	var shade := ColorRect.new()
-	shade.color = Color(0.0, 0.0, 0.0, 0.35)
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.add_child(shade)
-	get_parent().add_child(layer)
-	popup_hide.connect(layer.queue_free, CONNECT_ONE_SHOT)
-
 func _choose(to: Vector2i) -> void:
 	block = to
 	chosen.emit(to)
@@ -188,34 +177,13 @@ func _add_side(sides: HBoxContainer, title: Label, columns: int) -> GridContaine
 	sides.add_child(side)
 	title.theme_type_variation = "GroupTitle"
 	side.add_child(title)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size.y = HEIGHT
-	side.add_child(scroll)
-	var grid := GridContainer.new()
-	grid.columns = columns
-	grid.add_theme_constant_override("h_separation", 4)
-	grid.add_theme_constant_override("v_separation", 4)
-	scroll.add_child(grid)
-	return grid
+	return grid_in(side, columns, Vector2(0.0, HEIGHT))
 
 func _add_tile(grid: GridContainer, tile: Vector2, text: String, icon: Texture2D, pressed: Callable) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.icon = icon
-	button.toggle_mode = true
-	button.theme_type_variation = "BlockButton"
-	button.custom_minimum_size = tile
-	button.add_theme_constant_override("icon_max_width", PICTURE)
-	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	button.focus_mode = Control.FOCUS_NONE
-	button.pressed.connect(pressed)
-	grid.add_child(button)
-	return button
-
-func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("block_selector"):
-		hide()
-		set_input_as_handled()
+	var made := square(tile, "BlockButton", PICTURE)
+	made.text = text
+	made.icon = icon
+	made.toggle_mode = true
+	made.pressed.connect(pressed)
+	grid.add_child(made)
+	return made

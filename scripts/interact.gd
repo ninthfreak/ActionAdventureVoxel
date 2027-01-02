@@ -20,12 +20,14 @@ const BOARD_OVER := 3.1
 ## engine's shaft is 3.5 m up, and so is the wheel on it.
 const MACHINE_REACH := 1.3
 const WHEEL_OVER := 3.1
+const MOST_REACH := 3.2                               ## nothing is in reach from farther than this from the box it stands in
 const POINT_REACH := 6.0                              ## what is pointed at in Build mode, from the eyes
 const NOTE_UP := 1.9                                  ## the note by a tall engine, over the feet
 
 var _player: CharacterBody3D
 var _objects: PlacedObjects
 var _modes: Node
+var _world: Node
 var _note: PanelContainer
 var _text: Label
 var _engines: EngineWindow
@@ -37,6 +39,7 @@ func _ready() -> void:
 	_player = get_node(player_path)
 	_objects = get_node(objects_path)
 	_modes = get_node(mode_manager_path)
+	_world = _objects.get_node(_objects.voxel_world_path)
 	layer = 0                                         # panels go over it
 	_note = PanelContainer.new()
 	_note.theme_type_variation = "TunerPanel"
@@ -46,36 +49,14 @@ func _ready() -> void:
 	_note.add_child(_text)
 	add_child(_note)
 	_engines = EngineWindow.new()
-	_engines.popup_hide.connect(_on_window_closed)
-	add_child(_engines)
 	_signs = SweepWindow.new()
-	_signs.popup_hide.connect(_on_window_closed)
-	add_child(_signs)
 	_belts = BeltWindow.new()
-	_belts.popup_hide.connect(_on_window_closed)
-	_belts.connected.connect(func(at: Vector3i) -> void: _sfx.play_place(Belts.middle_of(at, _objects._world.objects[at])))
-	add_child(_belts)
+	for window: GameWindow in [_engines, _signs, _belts]:
+		window.modes = _modes
+		add_child(window)
+	_belts.connected.connect(func(at: Vector3i) -> void: _sfx.play_place(Belts.middle_of(at, _world.objects[at])))
 	_sfx = BlockSfx.new()
 	add_child(_sfx)
-
-func _on_window_closed() -> void:
-	_modes.set_frozen(false)
-	if _modes.mode == _modes.Mode.BUILD:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-
-func _open_engines(at: Vector3i) -> void:
-	var world: Node = _objects._world
-	var id: String = world.objects[at]["id"]
-	_open_window(world.objects[at], func(mount: String, engine: String) -> void: world.set_engine(at, mount, engine),
-		func() -> bool: return world.objects.get(at, {}).get("id") == id)
-
-func _open_engines_of(car: Car) -> void:
-	_open_window(car.object, car.set_engine, func() -> bool: return is_instance_valid(car) and car.is_inside_tree())
-
-func _open_window(object: Dictionary, put: Callable, is_there: Callable) -> void:
-	_modes.set_frozen(true)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_engines.open(object, put, is_there)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("engine") and not event.is_echo():
@@ -91,32 +72,34 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		var at: Variant = target()
 		if at != null:
-			if _is_board(at):
-				_modes.set_frozen(true)
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-				_signs.open(_objects._world, at)
-			elif _objects.belt_wheels().has(at):
-				_use_wheel(at)
-			elif _objects.engines_alone().has(at):
-				_objects._world.set_runs(at, not _runs(at))
-			elif _objects.with_engines().has(at):
-				_open_engines(at)
-			else:
-				_objects.toggle(at)
+			_use(at)
 			get_viewport().set_input_as_handled()
 
+func _use(at: Vector3i) -> void:
+	match _objects.use_of(at):
+		PlacedObjects.Use.BOARD: _signs.open(_world, at)
+		PlacedObjects.Use.WHEEL: _use_wheel(at)
+		PlacedObjects.Use.ENGINE: _world.set_runs(at, not _runs(at))
+		PlacedObjects.Use.MOUNT: _open_engines(at)
+		PlacedObjects.Use.OPEN: _objects.toggle(at)
+
+func _open_engines(at: Vector3i) -> void:
+	var id: String = _world.objects[at]["id"]
+	_engines.open(_world.objects[at], func(mount: String, engine: String) -> void: _world.set_engine(at, mount, engine),
+		func() -> bool: return _world.objects.get(at, {}).get("id") == id)
+
+func _open_engines_of(car: Car) -> void:
+	_engines.open(car.object, car.set_engine, func() -> bool: return is_instance_valid(car) and car.is_inside_tree())
+
 func _runs(at: Vector3i) -> bool:
-	return _objects._world.objects[at].get("runs", false)
+	return _world.objects[at].get("runs", false)
 
 func _use_wheel(at: Vector3i) -> void:
-	var world: Node = _objects._world
-	if world.objects[at].has("belt"):
-		_sfx.play_break(Belts.middle_of(at, world.objects[at]))
-		world.remove_belt("Remove Belt", at)
+	if _world.objects[at].has("belt"):
+		_sfx.play_break(Belts.middle_of(at, _world.objects[at]))
+		_world.remove_belt("Remove Belt", at)
 	else:
-		_modes.set_frozen(true)
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		_belts.open(world, at)
+		_belts.open(_world, at)
 
 func _process(_delta: float) -> void:
 	var car := _car()
@@ -124,34 +107,38 @@ func _process(_delta: float) -> void:
 	_note.visible = at != null or car != null
 	if not _note.visible:
 		return
-	var above: Vector3
-	if car:
-		_text.text = "%s\nE   Drive      Q   Engine" % ObjectRegistry.label(car.object["id"])
-		above = car.global_position + Vector3.UP * (car.tall + OVER)
-	elif _is_board(at):
-		_text.text = "E   Change the sign"
-		above = Vector3(at) + Vector3.UP * (1.0 + OVER)
-	elif _objects.belt_wheels().has(at):
-		_text.text = "E   %s" % ("Take the belt off" if _objects._world.objects[at].has("belt") else "Connect a belt")
-		above = Belts.middle_of(at, _objects._world.objects[at]) + Vector3.UP * (0.5 + OVER)
-	elif _objects.engines_alone().has(at):
-		_text.text = "E   %s the engine" % ("Stop" if _runs(at) else "Start")
-		var feet := _feet()
-		above = _nearest_in(at, feet)
-		above.y = minf(feet.y + NOTE_UP, at.y + _objects.size_of(at).y + OVER)
-	elif _objects.with_engines().has(at):
-		_text.text = "E   Engine"
-		above = _nearest_mount(at) + Vector3.UP * (0.6 + OVER)
-	else:
-		_text.text = "E   %s" % ("Close" if _objects.is_open(at) else "Open")
-		above = _objects.middle_of(at)
-		above.y = at.y + _objects.size_of(at).y + OVER
+	_text.text = "%s\nE   Drive      Q   Engine" % ObjectRegistry.label(car.object["id"]) if car else "E   " + _says(at)
+	var above := car.global_position + Vector3.UP * (car.tall + OVER) if car else _over(at)
 	var camera := get_viewport().get_camera_3d()
 	if camera.is_position_behind(above):
 		_note.visible = false
 		return
 	var room := get_viewport().get_visible_rect().size - _note.size
 	_note.position = (camera.unproject_position(above) - _note.size * Vector2(0.5, 1.0)).clamp(Vector2(0, 40), room)
+
+## What E would do with it.
+func _says(at: Vector3i) -> String:
+	match _objects.use_of(at):
+		PlacedObjects.Use.BOARD: return "Change the sign"
+		PlacedObjects.Use.WHEEL: return "Take the belt off" if _world.objects[at].has("belt") else "Connect a belt"
+		PlacedObjects.Use.ENGINE: return "Stop the engine" if _runs(at) else "Start the engine"
+		PlacedObjects.Use.MOUNT: return "Engine"
+	return "Close" if _objects.is_open(at) else "Open"
+
+## Where the note about it is.
+func _over(at: Vector3i) -> Vector3:
+	match _objects.use_of(at):
+		PlacedObjects.Use.BOARD: return Vector3(at) + Vector3.UP * (1.0 + OVER)
+		PlacedObjects.Use.WHEEL: return Belts.middle_of(at, _world.objects[at]) + Vector3.UP * (0.5 + OVER)
+		PlacedObjects.Use.MOUNT: return _nearest_mount(at) + Vector3.UP * (0.6 + OVER)
+	var top := at.y + _objects.size_of(at).y + OVER
+	if _objects.use_of(at) == PlacedObjects.Use.OPEN:
+		var middle := _objects.middle_of(at)
+		return Vector3(middle.x, top, middle.z)
+	var feet := _feet()
+	var box: AABB = _objects.uses()[at][1]
+	var nearest := feet.clamp(box.position, box.end)
+	return Vector3(nearest.x, minf(feet.y + NOTE_UP, top), nearest.z)
 
 ## The car that E gets into, or null. In the Explore mode only: the camera behind it is one of that.
 func _car() -> Car:
@@ -171,69 +158,51 @@ func target() -> Variant:
 		if pointed != null:
 			return pointed
 	var feet := _feet()
-	var ahead: Vector3 = -_player.global_transform.basis.z
 	var best: Variant = null
 	var least := INF
-	for at: Vector3i in _objects.that_open():
-		if feet.y > at.y + _objects.size_of(at).y - 0.1 or feet.y < at.y - 1.2:
+	var uses := _objects.uses()
+	for at: Vector3i in uses:
+		var box: AABB = uses[at][1]
+		if not box.grow(MOST_REACH).has_point(feet):
 			continue
-		var to := _objects.middle_of(at) - feet
-		to.y = 0.0
-		if to.length() > REACH:
-			continue
-		var facing := ahead.dot(to.normalized())
-		if _player.first_person and to.length() > 0.6 and facing < 0.5:
-			continue                                  # it is not in view
-		var far := to.length() * (1.5 - 0.5 * facing)
-		if far < least:
-			least = far
-			best = at
-	for at: Vector3i in _objects.with_engines():
-		var to := _nearest_mount(at) - feet
-		if to.y < -1.0 or to.y > 2.0:
-			continue
-		to.y = 0.0
-		var facing := ahead.dot(to.normalized())
-		if to.length() > ENGINE_REACH or _player.first_person and to.length() > 0.6 and facing < 0.5:
-			continue
-		var far := to.length() * (1.5 - 0.5 * facing)
+		var far := INF
+		if _objects.opens(at) and _is_level_with(box, feet, 1.2):
+			far = _how_far(_objects.middle_of(at) - feet, REACH)
+		match uses[at][0]:
+			PlacedObjects.Use.MOUNT:
+				var to := _nearest_mount(at) - feet
+				if to.y >= -1.0 and to.y <= 2.0:
+					far = minf(far, _how_far(to, ENGINE_REACH))
+			PlacedObjects.Use.WHEEL, PlacedObjects.Use.ENGINE:
+				if _is_level_with(box, feet, WHEEL_OVER if uses[at][0] == PlacedObjects.Use.WHEEL else 1.2):
+					far = _how_far(feet.clamp(box.position, box.end) - feet, MACHINE_REACH, 0.1, 0.5)     # the others are measured to their middles
 		if far < least:
 			least = far
 			best = at
 	for at: Vector3i in _objects.boards_near(feet):
 		var to := Vector3(at) - feet
-		if to.y < -1.2 or to.y > BOARD_OVER:
-			continue
-		to.y = 0.0
-		var facing := ahead.dot(to.normalized())
-		if to.length() > BOARD_REACH or _player.first_person and to.length() > 0.6 and facing < 0.5:
-			continue
-		var far := to.length() * (1.5 - 0.5 * facing)
-		if far < least:
-			least = far
-			best = at
-	for at: Vector3i in _objects.belt_wheels() + _objects.engines_alone():
-		var over := WHEEL_OVER if _objects.belt_wheels().has(at) else 1.2
-		if feet.y > at.y + _objects.size_of(at).y - 0.1 or feet.y < at.y - over:
-			continue
-		var to := _nearest_in(at, feet) - feet
-		to.y = 0.0
-		var facing := ahead.dot(to.normalized())
-		if to.length() > MACHINE_REACH or _player.first_person and to.length() > 0.1 and facing < 0.5:
-			continue
-		var far := (to.length() + 0.5) * (1.5 - 0.5 * facing)     # the others are measured to their middles
+		var far := _how_far(to, BOARD_REACH) if to.y >= -1.2 and to.y <= BOARD_OVER else INF
 		if far < least:
 			least = far
 			best = at
 	return best
 
+## How far something is that is this way from the player, as E counts it: level, and nearer in front of them. INF is
+## out of reach, or not in view in first person, which what is as close as `beside` always is.
+func _how_far(to: Vector3, reach: float, beside := 0.6, more := 0.0) -> float:
+	to.y = 0.0
+	var far := to.length()
+	var facing := -_player.global_transform.basis.z.dot(to.normalized())
+	if far > reach or _player.first_person and far > beside and facing < 0.5:
+		return INF
+	return (far + more) * (1.5 - 0.5 * facing)
+
+## Whether the feet are neither on top of it nor farther under it than this.
+func _is_level_with(box: AABB, feet: Vector3, under: float) -> bool:
+	return feet.y <= box.end.y - 0.1 and feet.y >= box.position.y - under
+
 func _feet() -> Vector3:
 	return _player.global_position + Vector3.UP * _player._feet_height()
-
-## Where in the blocks of an object is nearest to a place.
-func _nearest_in(at: Vector3i, to: Vector3) -> Vector3:
-	var low := Vector3(at) - Vector3(0.5, 0.0, 0.5)
-	return to.clamp(low, low + Vector3(_objects.size_of(at)))
 
 ## The belt wheel or engine in the middle of the view: wheels side by side on a shaft are told apart by it.
 func _pointed_at() -> Variant:
@@ -246,11 +215,8 @@ func _pointed_at() -> Variant:
 		1 | PlacedObjects.LARGE | PlacedObjects.SMALL))
 	if hit.is_empty():
 		return null
-	var at: Variant = _objects._world.object_at(Orientations.cell_at(hit["position"] + way * 0.02 - hit["normal"] * 0.03))
-	return at if at != null and (_objects.belt_wheels().has(at) or _objects.engines_alone().has(at)) else null
-
-func _is_board(at: Vector3i) -> bool:
-	return ObjectRegistry.is_board(_objects._world.objects[at]["id"])
+	var at: Variant = _world.object_at(Orientations.cell_at(hit["position"] + way * 0.02 - hit["normal"] * 0.03))
+	return at if at != null and _objects.use_of(at) in [PlacedObjects.Use.WHEEL, PlacedObjects.Use.ENGINE] else null
 
 func _nearest_mount(at: Vector3i) -> Vector3:
 	var from := _player.global_position

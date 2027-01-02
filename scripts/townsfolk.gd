@@ -30,11 +30,11 @@ func _ready() -> void:
 	add_to_group("of_the_game_file")
 	_walkable = get_node(walkable_path)
 	_walkable.ready_to_walk.connect(_on_walkable)
-	_walkable._world.strip_changed.connect(_on_strip)
+	_walkable.world.strip_changed.connect(_on_strip)
 
 ## Nobody is about on the driving strip. They come again with the next map.
 func _on_strip() -> void:
-	if _walkable._world.strip:
+	if _walkable.world.strip:
 		for who in people:
 			who.queue_free()
 		people.clear()
@@ -47,8 +47,8 @@ func _notification(what: int) -> void:
 ## from it where they are: the same numbers, so what no policy changed stays as it was.
 func look_again() -> void:
 	var path := game_path
-	if not path and GamePackage.holds(_walkable._world.current_path):
-		path = GamePackage.package_of(_walkable._world.current_path)
+	if not path and GamePackage.holds(_walkable.world.current_path):
+		path = GamePackage.package_of(_walkable.world.current_path)
 	var stamp := _stamp_of(path)
 	if _game_file and path == _from and stamp == _stamp:
 		return
@@ -91,7 +91,7 @@ func _make(number: int) -> Townsperson:
 ## The world is there, or has changed: whoever is not here yet comes, and nobody is left in a
 ## wall, in the air or shut in somewhere.
 func _on_walkable() -> void:
-	if _walkable._world.strip:
+	if _walkable.world.strip:
 		return
 	look_again()
 	while people.size() < count:

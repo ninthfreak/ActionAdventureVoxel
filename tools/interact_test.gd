@@ -38,6 +38,7 @@ func _run() -> void:
 	await _check_shut_in()
 	await _check_kept()
 	await _check_who()
+	await _check_closing_click(main)
 	await _check_sun(main)
 	print("interact: ", "all checks passed" if _failed == 0 else "%d FAILED" % _failed)
 	quit(mini(_failed, 1))
@@ -153,6 +154,45 @@ func _check_who() -> void:
 	_modes.set_mode(2)
 	_expect(_interact.target() == null, "God: none")
 	_modes.set_mode(0)
+
+## What the game hears of the mouse.
+class Ear extends Node:
+	var heard := 0
+	func _unhandled_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed:
+			heard += 1
+
+## The click that closes a window does nothing else: in Build mode it would place a block.
+func _check_closing_click(main: Node) -> void:
+	var size_was := root.size
+	root.size = Vector2i(1152, 648)
+	_world.edit("signs", {}, {Vector3i(6, 0, 0): {"id": "sweep-board", "turn": 2}, Vector3i(9, 0, 0): {"id": "belt-wheel-small", "turn": 2},
+		Vector3i(-9, 0, -9): {"id": "pump-jack", "turn": 0}})
+	await _ticks(3)
+	var ear := Ear.new()
+	main.add_child(ear)
+	await _click_beside()
+	_expect(ear.heard == 1, "a click with no window open is heard")
+	for at: Vector3i in [Vector3i(6, 0, 0), Vector3i(9, 0, 0), Vector3i(-9, 0, -9)]:
+		ear.heard = 0
+		_interact._use(at)
+		await _ticks(2)
+		var window: GameWindow = [_interact._signs, _interact._belts, _interact._engines].filter(func(one: GameWindow) -> bool: return one.visible)[0]
+		var waits: bool = not _player.control_enabled
+		await _click_beside()
+		_expect(not window.visible and waits and _player.control_enabled and ear.heard == 0, "%s: a click beside its window closes it, and does nothing else" % _world.objects[at]["id"])
+	ear.queue_free()
+	_world.history.undo()
+	root.size = size_was
+
+func _click_beside() -> void:
+	for down: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = down
+		event.position = Vector2(1140, 630)
+		root.push_input(event)
+		await _ticks(1)
 
 func _check_sun(main: Node) -> void:
 	var sun: Sun = main.get_node("Sun")

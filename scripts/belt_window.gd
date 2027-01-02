@@ -1,5 +1,5 @@
 class_name BeltWindow
-extends PopupPanel
+extends GameWindow
 ## Where a belt can go from a wheel that has none: each wheel it can be joined to has a button here, and its
 ## number over it in the world. While the mouse is on a button, the belt is there to see; a click puts it on.
 ## Wheels close by that cannot be joined are there too, grayed out, and say why.
@@ -22,15 +22,11 @@ var _hints: Node3D                                    ## the numbers, in the wor
 var _shown: MeshInstance3D                            ## the belt there would be
 
 func _ready() -> void:
-	theme_type_variation = "BlocksPanel"
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 8)
-	add_child(rows)
-	_title = Label.new()
-	_title.theme_type_variation = "GroupTitle"
+	_closed_by = [&"interact"]
+	var rows := rows_in(self)
+	_title = new_label("", "GroupTitle")
 	rows.add_child(_title)
-	_help = Label.new()
-	_help.theme_type_variation = "PickerHelp"
+	_help = new_label("", "PickerHelp")
 	rows.add_child(_help)
 	_list = VBoxContainer.new()
 	rows.add_child(_list)
@@ -83,10 +79,10 @@ func _fill() -> void:
 	_help.text = HELP if can else NONE % Belts.REACH
 	for i in can.size():
 		var other: Dictionary = can[i]
-		var button := _row("%d   %s, %s away\n%s" % [i + 1, _name_of(other["at"]), Belts.blocks_text(other["far"]), _speed_of(other["at"])])
-		button.pressed.connect(connect_to.bind(other["at"]))
-		button.mouse_entered.connect(show_belt_to.bind(other["at"]))
-		button.mouse_exited.connect(show_belt_to.bind(null))
+		var row := _row("%d   %s, %s away\n%s" % [i + 1, _name_of(other["at"]), Belts.blocks_text(other["far"]), _speed_of(other["at"])])
+		row.pressed.connect(connect_to.bind(other["at"]))
+		row.mouse_entered.connect(show_belt_to.bind(other["at"]))
+		row.mouse_exited.connect(show_belt_to.bind(null))
 		_number(i + 1, other["at"])
 	for other: Dictionary in others.filter(func(one: Dictionary) -> bool: return one["trouble"] != "").slice(0, MOST_GRAYED):
 		_row("%s, %s away\nNo: %s" % [_name_of(other["at"]), Belts.blocks_text(other["far"]), other["trouble"]]).disabled = true
@@ -101,27 +97,24 @@ func _speed_of(at: Vector3i) -> String:
 	return "Turns %s as fast as this one" % ("twice" if is_equal_approx(rate, 2.0) else "half" if is_equal_approx(rate, 0.5) else "%.1f times" % rate)
 
 func _row(text: String) -> Button:
-	var button := Button.new()
-	button.text = text
-	button.theme_type_variation = "BlockButton"
-	button.add_theme_font_size_override("font_size", 15)
-	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	button.custom_minimum_size = Vector2(WIDE, 54.0)
-	button.focus_mode = Control.FOCUS_NONE
-	_list.add_child(button)
-	return button
+	var row := new_button(text)
+	row.add_theme_font_size_override("font_size", 15)
+	row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row.custom_minimum_size = Vector2(WIDE, 54.0)
+	_list.add_child(row)
+	return row
 
 func _number(number: int, at: Vector3i) -> void:
-	var label := Label3D.new()
-	label.text = str(number)
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.no_depth_test = true
-	label.font_size = 96
-	label.outline_size = 32
-	label.pixel_size = 0.005
-	label.position = Belts.middle_of(at, _world.objects[at]) + Vector3.UP * 0.75
-	_hints.add_child(label)
+	var number_there := Label3D.new()
+	number_there.text = str(number)
+	number_there.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	number_there.no_depth_test = true
+	number_there.font_size = 96
+	number_there.outline_size = 32
+	number_there.pixel_size = 0.005
+	number_there.position = Belts.middle_of(at, _world.objects[at]) + Vector3.UP * 0.75
+	_hints.add_child(number_there)
 
 ## The belt there would be to this wheel, or none for null.
 func show_belt_to(at: Variant) -> void:
@@ -137,8 +130,3 @@ func connect_to(at: Vector3i) -> void:
 	if _world.belt_trouble(_at, at) == "":
 		_world.add_belt("Connect Belt", _at, at)      # and with that the window closes
 		connected.emit(at)
-
-func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("interact") and not event.is_echo():
-		hide()
-		set_input_as_handled()
