@@ -64,6 +64,7 @@ func _run() -> void:
 	_check_rates()
 	_check_jams()
 	await _check_shafts()
+	await _check_gearbox()
 	await _check_drawn()
 	await _check_claude()
 	await _check_e(main)
@@ -190,6 +191,34 @@ func _check_shafts() -> void:
 	_put({found[0]: found[1], wheel: {"id": BIG, "turn": 0, "belt": far}, far: {"id": GENERATOR, "turn": 2, "belt": wheel}})
 	await _ticks(2)
 	_expect(_objects._wheels.size() == 2, "a generator's wheel turns by its belt")
+
+## Around corners: an engine, a gearbox, a shaft from each of its sides, and a square of them back to where it began.
+func _check_gearbox() -> void:
+	var found := _engine(1)
+	var box: Vector3i = found[2]
+	for turn in 4:
+		_put({found[0]: found[1], box: {"id": "gearbox", "turn": turn}, box + Vector3i.RIGHT: {"id": "driveshaft", "turn": 0},
+			box + Vector3i.BACK: {"id": "driveshaft", "turn": 1}, box + Vector3i.FORWARD: {"id": "driveshaft", "turn": 3}, box + Vector3i.UP: {"id": "driveshaft", "turn": 0}})
+		_expect(_speeds().size() == 5, "turned %d, it drives a shaft on each side, and none over it" % turn)
+		await _ticks(2)
+		var ways := {}
+		var moved := {}
+		for at: Vector3i in [box, box + Vector3i.RIGHT, box + Vector3i.BACK, box + Vector3i.FORWARD]:
+			for piece: String in ["Turn", "Turn 2"]:
+				var node := _objects._nodes[at][2].find_child(piece, true, false) as Node3D
+				if node:
+					moved[[at, piece]] = [node, node.global_basis]
+		await _ticks(3)
+		for key: Array in moved:
+			var by: Quaternion = (moved[key][0].global_basis * moved[key][1].inverse()).get_rotation_quaternion()
+			ways[(by.get_axis() * by.get_angle()).snapped(Vector3.ONE * 0.05)] = true
+		_expect(moved.size() == 5 and ways.size() == 2, "its two shafts turn as those they meet do (%s)" % [ways.keys()])
+	var all := {found[0]: found[1]}
+	for i in 5:
+		for side: Array in [[Vector3i(i, 0, 0), 0], [Vector3i(i, 0, 4), 0], [Vector3i(0, 0, i), 1], [Vector3i(4, 0, i), 1]]:
+			all[box + side[0]] = {"id": "driveshaft", "turn": side[1]} if i % 4 else {"id": "gearbox", "turn": 0}
+	_put(all)
+	_expect(_speeds().size() == 17 and not _speeds().values().has(0.0), "a square of shafts turns and does not jam")
 
 func _check_drawn() -> void:
 	var chain := _chain()

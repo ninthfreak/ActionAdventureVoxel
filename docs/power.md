@@ -19,6 +19,9 @@ driveshaft, or with a belt to a wheel."
 - **Driveshafts** are objects of one block, from the editor: `driveshaft`, `driveshaft-bearing` (on a stand
   to the floor) and `driveshaft-wall` (fills a wall's block). Objects, not blocks: blocks are baked into the
   map and cannot turn. What turns of them, and of the wheels and the generator, is their piece "Turn".
+- **A gearbox** (`gearbox`) joins shafts on all four of its sides, at one speed: corners, tees and crossings.
+  Its second shaft is the piece "Turn 2". Both turn the same way round, seen along x and along z, so a
+  street of them cannot jam over the direction.
 - **A belt** turns both its wheels. Big to small goes twice as fast, small to big half as fast.
 - All that is joined is **one line**. It turns if an engine in it runs (`runs`). Nothing else does.
 - **E** by an engine that stands by itself starts or stops it (`runs`), and with it its line. That is saved,
@@ -31,17 +34,18 @@ driveshaft, or with a belt to a wheel."
   comes about anyway, by a wheel put between, all of that line stands still, and `read_blocks` says "jammed".
 - Nothing is saved but the objects, the belts and `runs`: lines are worked out when something changes.
 - Engines' clips are played by Godot's AnimationPlayer. Wheels have no clip, and their speed is their
-  line's, so a line of script turns them: 40 wheels and 20 belts took 0.05 ms a frame, headless.
+  line's, so a line of script turns them, those within 70 m of the camera. 856 driveshafts, wheels and generators,
+  all turning, made a frame 2.2 ms instead of 0.9 (1.7 with all of them still).
 
 ## Limits
 
 - Only engines whose shaft ends in the middle of a block's side meet a wheel. Those of the size "giant" do,
   on a base one block high. The others need a stand or a gear case.
-- Objects do not tip over, so there are no upright shafts, and no corners.
+- Objects do not tip over, so there are no upright shafts.
 
 ## Next, as proposed (not decided)
 
 1. **Power:** a line's engines add up what they give, its machines what they need. If that is more, the
    whole line stops. Engines have `power_kw`; machines have `needs_kw` in their
    `.json` (the generator: 5, the editor's suggestion).
-2. Gearboxes for corners and upright shafts.
+2. Upright shafts.

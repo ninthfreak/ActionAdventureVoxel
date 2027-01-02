@@ -108,7 +108,8 @@ way a ramp or stairs-4 goes up ("rot", 0 to 23, for any other turning; read_bloc
     explains; "runs": true has an engine that stands by itself turn over, and with it what its shaft is joined to: a belt
     wheel or a driveshaft in the next block, straight on from the shaft's end, and by belts other wheels. A wheel or
     driveshaft that faces north or south goes east and west, and the other way round. In a wall, use the
-    driveshaft-wall, which fills its block.
+    driveshaft-wall, which fills its block. A gearbox joins
+    driveshafts on all four of its sides: a corner, a tee or a crossing.
 {"do": "belt", "between": [[x,y,z], [x,y,z]]}  a rubber belt between two belt wheels (list_blocks says which
     objects have one). The smaller one turns faster. Their axles point the same way and they are in line, so a wheel
     that faces south or north joins one farther north, south, up or down, at any slant; at most 8

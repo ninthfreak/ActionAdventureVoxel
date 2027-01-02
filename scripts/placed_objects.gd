@@ -17,7 +17,9 @@ const LOOK_EVERY := 0.25
 ## Lamps fade out this far from the camera, over this many meters.
 const FADE_FROM := 60.0
 const FADE_OVER := 15.0
+const TURNS_WITHIN := 70.0                           ## meters from the camera: farther, nobody sees a shaft turn
 const TURN := "Turn"                                 ## the piece of an object that turns with its shaft
+const TURN_2 := "Turn 2"                             ## and a gearbox's other one, front to back
 
 @export var voxel_world_path: NodePath
 @export var player_path: NodePath
@@ -33,9 +35,12 @@ var _moving := {}                                    ## those whose moving piece
 var _lights: Array[Light3D] = []
 var _look_in := 0.0
 var _speeds := {}                                    ## cell -> rpm, of all that turns (PowerLines)
-var _wheels := []                                    ## [[what turns of a belt wheel or a driveshaft, its rpm about its own x], ...]
+var _wheels := []                                    ## [[what turns of a belt wheel or a driveshaft, its rpm, about its own: 0 x, 2 z], ...]
 var _alone: Array[Vector3i] = []                     ## the engines that stand by themselves
 var _belt_wheels: Array[Vector3i] = []
+var _with_mounts: Array[Vector3i] = []               ## those with a place for an engine
+var _near_wheels := []                               ## those of them that are seen to turn: near enough
+var _near_belts := []
 var _moving_belts := []                              ## [[its node, meters a second], ...]
 static var _collisions := {}                         ## name -> [Shape3D, is it large]
 
@@ -89,11 +94,14 @@ func _put_up() -> void:
 			Openable.set_open(_nodes[at][2], open, true)
 	_alone.clear()
 	_belt_wheels.clear()
+	_with_mounts.clear()
 	for at: Vector3i in _nodes:
 		if Belts.is_wheel(_nodes[at][0]):
 			_belt_wheels.append(at)
 		elif ObjectRegistry.facts(_nodes[at][0]).has("engine"):
 			_alone.append(at)
+		elif ObjectRegistry.mounts_of(_nodes[at][0]):
+			_with_mounts.append(at)
 	_turn_lines()
 	_lights.clear()
 	for at: Vector3i in _nodes:
@@ -196,14 +204,15 @@ func _put_up_belts() -> void:
 
 func _process(delta: float) -> void:
 	SweepBoards.clock += delta
-	for wheel: Array in _wheels:
-		wheel[0].rotation.x = fposmod(wheel[0].rotation.x + wheel[1] * TAU / 60.0 * delta, TAU)
-	for belt: Array in _moving_belts:
+	for wheel: Array in _near_wheels:
+		wheel[0].rotation[wheel[2]] = fposmod(wheel[0].rotation[wheel[2]] + wheel[1] * TAU / 60.0 * delta, TAU)
+	for belt: Array in _near_belts:
 		Belts.move(belt[0], belt[1] * delta)
 	_look_in -= delta
 	if _look_in > 0.0:
 		return
 	_look_in = LOOK_EVERY
+	_look_what_is_near()
 	if _boards.keys().any(func(key: Array) -> bool: return key[1].any(func(at: Vector3i) -> bool: return _world.objects[at].has("loop"))):
 		_put_up_boards()
 	if _lights.is_empty():
@@ -233,16 +242,26 @@ func _turn_lines() -> void:
 		if _speeds[at] == 0.0 or not _nodes.has(at):
 			continue
 		var one: Node3D = _nodes[at][2]
-		if not (Belts.is_wheel(_nodes[at][0]) or PowerLines.is_shaft(_nodes[at][0])):
+		if not (Belts.is_wheel(_nodes[at][0]) or PowerLines.carries(_nodes[at][0])):
 			_run_alone(one, ObjectRegistry.facts(_nodes[at][0]), _speeds[at] * PowerLines.engine_way(at, _world.objects[at]))
 			continue
 		var turning := _turning_of(_nodes[at][0], one)
 		if turning:
-			_wheels.append([turning, _speeds[at] * signf(one.basis.x.dot(Vector3.ONE))])
+			_wheels.append([turning, _speeds[at] * signf(one.basis.x.dot(Vector3.ONE)), 0])
+		if _nodes[at][0] == PowerLines.GEARBOX:
+			_wheels.append([one.find_child(TURN_2, true, false), _speeds[at] * signf(one.basis.z.dot(Vector3.ONE)), 2])
 	for key: Array in _belts:
 		var rpm: float = _speeds.get(key[0], 0.0)
 		if rpm != 0.0:
 			_moving_belts.append([_belts[key], rpm * TAU / 60.0 * Belts.WHEELS[key[1]]["radius"]])
+	_look_what_is_near()
+
+func _look_what_is_near() -> void:
+	var camera := get_viewport().get_camera_3d()
+	var near := func(its: Array) -> bool:
+		return camera == null or camera.global_position.distance_squared_to(its[0].global_position) < TURNS_WITHIN * TURNS_WITHIN
+	_near_wheels = _wheels.filter(near)
+	_near_belts = _moving_belts.filter(near)
 
 ## What of a belt wheel or a driveshaft turns: its piece "Turn". One the editor exported before there was such a piece is
 ## all turned, if it is nothing but a wheel on its shaft. null for a generator without one: its box would turn as well.
@@ -278,7 +297,7 @@ func belt_wheels() -> Array[Vector3i]:
 
 ## Those that have a place for one.
 func with_engines() -> Array:
-	return _nodes.keys().filter(func(at: Vector3i) -> bool: return not ObjectRegistry.mounts_of(_nodes[at][0]).is_empty())
+	return _with_mounts
 
 ## Where its engines' shafts are, there or not.
 func mounts_at(at: Vector3i) -> Array:

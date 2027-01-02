@@ -8,6 +8,10 @@ class_name PowerLines
 ## The driveshafts, of one block each, and how far up their line is. It is along the object's x, from side to side.
 const SHAFTS: Array[String] = ["driveshaft", "driveshaft-bearing", "driveshaft-wall"]
 const SHAFT_UP := 0.5
+## Two shafts that cross in one block, with an end on all four sides: for corners, tees and crossings. Its gears are
+## 1 to 1, and both its shafts turn the same way round, one as seen along x and one as seen along z. So no way around
+## a street of them can disagree about the direction.
+const GEARBOX := "gearbox"
 const ALONE := 100.0                                 ## rpm an engine is shown at, as its clip is made
 const MOST := EngineMount.SHOWN_MOST                 ## rpm the fastest of a line is shown at: with it, all go slower
 ## How far apart two ends may be: along the shaft, and to the side. An engine's is not quite at the side of its block.
@@ -22,9 +26,16 @@ static func is_engine(object: Dictionary) -> bool:
 static func is_shaft(id: String) -> bool:
 	return id in SHAFTS
 
+## Whether it is all shafts, and turns with what meets its ends.
+static func carries(id: String) -> bool:
+	return is_shaft(id) or id == GEARBOX
+
 ## Where a thing's shaft can be joined to another's: [[the end, which way it points], ...].
 static func ends_of(at: Vector3i, object: Dictionary) -> Array:
 	var id: String = object["id"]
+	if id == GEARBOX:
+		return [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD].map(func(way: Vector3) -> Array:
+			return [Vector3(at) + Vector3.UP * SHAFT_UP + way * 0.5, way])
 	if is_shaft(id) or Belts.is_wheel(id):
 		var middle := Vector3(at) + Vector3.UP * SHAFT_UP if is_shaft(id) else Belts.middle_of(at, object)
 		var axle := Belts.axle_of(object)
