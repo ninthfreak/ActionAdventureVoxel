@@ -65,6 +65,7 @@ func _run() -> void:
 	_check_jams()
 	await _check_shafts()
 	await _check_gearbox()
+	await _check_machines()
 	await _check_drawn()
 	await _check_claude()
 	await _check_e(main)
@@ -219,6 +220,48 @@ func _check_gearbox() -> void:
 			all[box + side[0]] = {"id": "driveshaft", "turn": side[1]} if i % 4 else {"id": "gearbox", "turn": 0}
 	_put(all)
 	_expect(_speeds().size() == 17 and not _speeds().values().has(0.0), "a square of shafts turns and does not jam")
+
+## The machines at the homes: each turns as fast as the wheel over it, what it drives too, and the pump's rod stays on its pin.
+func _check_machines() -> void:
+	for turn in 4:
+		var found := _engine((turn + 1) % 4)             # its shaft goes front to back, a wheel's across
+		var over: Vector3i = found[2] + Vector3i.UP * 3
+		for id: String in ["belt-washer", "belt-pump", "belt-grindstone"]:
+			# its wheel is in its back block, which is to be right under the other wheel
+			var at: Vector3i = found[2]
+			for cell in ObjectRegistry.cells_of(Vector3i.ZERO, {"id": id, "turn": turn}):
+				if (Belts.middle_of(Vector3i.ZERO, {"id": id, "turn": turn}) - Vector3(cell)).length() < 0.6:
+					at = over + Vector3i.DOWN * 3 - cell
+			var wheel := {"id": BIG, "turn": turn}
+			var machine := {"id": id, "turn": turn}
+			_expect(Belts.trouble(over, wheel, at, machine, func(_cell: Vector3i) -> Vector3i: return Vector3i.ZERO,
+				func(_cell: Vector3i) -> Array: return []) == "", "%s, turned %d, takes a belt" % [id, turn])
+			_put({at: Belts.with(machine, over), over: Belts.with(wheel, at)})
+			await _ticks(2)
+			_expect(_speeds().is_empty(), "and stands still with no engine")
+			var one: Node3D = _objects._nodes[at][2]
+			var turns := one.find_child("Turn", true, false) as Node3D
+			var drives := one.find_child("Turn 2", true, false) as Node3D
+			var rod := one.find_child("Stroke", true, false) as Node3D
+			_expect(turns != null and drives != null and (rod != null) == (id == "belt-pump"), "it has its pieces")
+			_put({at: Belts.with(machine, over), over: Belts.with(wheel, at), found[0] + Vector3i.UP * 3: found[1]})
+			await _ticks(2)
+			var speed: float = _speeds().get(at, 0.0)
+			_expect(_near(absf(speed), 100.0) and _near(speed, _speeds().get(over, 0.0)), "%s turns as its wheel does, %.1f rpm" % [id, speed])
+			var before := [turns.rotation.x, drives.rotation.x]
+			var low := INF
+			var high := -INF
+			var off := 0.0
+			for i in 40:
+				await _ticks(1)
+				if rod:
+					var pin := drives.transform * Vector3(0.0, 0.0, -4.0 / 24.0)
+					off = maxf(off, absf(pin.y - rod.position.y))
+					low = minf(low, rod.position.y)
+					high = maxf(high, rod.position.y)
+			_expect(not is_equal_approx(turns.rotation.x, before[0]) and not is_equal_approx(drives.rotation.x, before[1]), "its wheel and what it drives are seen to turn")
+			if rod:
+				_expect(off < 0.001 and high - low > 0.32, "the rod follows its pin, %.2f m up and down (off by %.4f)" % [high - low, off])
 
 func _check_drawn() -> void:
 	var chain := _chain()

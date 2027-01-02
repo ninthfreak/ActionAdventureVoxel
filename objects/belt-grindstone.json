@@ -1,0 +1,137 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "belt_grindstone",
+	"name": "Belt grindstone",
+	"size": {
+		"across": 1,
+		"deep": 2,
+		"tall": 1
+	},
+	"roles": [
+		"wheel",
+		"groove",
+		"shaft",
+		"marks",
+		"stand",
+		"case",
+		"stone",
+		"trough",
+		"water"
+	],
+	"first_palette": "rust",
+	"palettes": {
+		"rust": {
+			"wheel": {
+				"color": "brown 2",
+				"value": "#9e4539"
+			},
+			"groove": {
+				"color": "red 1",
+				"value": "#6e2727"
+			},
+			"shaft": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"marks": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
+			"stand": {
+				"color": "brown 2",
+				"value": "#9e4539"
+			},
+			"case": {
+				"color": "red 1",
+				"value": "#6e2727"
+			},
+			"stone": {
+				"color": "warm gray 5",
+				"value": "#ab947a"
+			},
+			"trough": {
+				"color": "sage 2",
+				"value": "#374e4a"
+			},
+			"water": {
+				"color": "teal 3",
+				"value": "#0eaf9b"
+			}
+		},
+		"steel": {
+			"wheel": {
+				"color": "cool gray 2",
+				"value": "#7f708a"
+			},
+			"groove": {
+				"color": "cool gray 1",
+				"value": "#694f62"
+			},
+			"shaft": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"marks": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
+			"stand": {
+				"color": "cool gray 1",
+				"value": "#694f62"
+			},
+			"case": {
+				"color": "cool gray 2",
+				"value": "#7f708a"
+			},
+			"stone": {
+				"color": "warm gray 5",
+				"value": "#ab947a"
+			},
+			"trough": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"water": {
+				"color": "teal 3",
+				"value": "#0eaf9b"
+			}
+		}
+	},
+	"pieces": [
+		{
+			"name": "Turn",
+			"on": "",
+			"path": "Turn",
+			"pivot": [
+				0.0,
+				0.5,
+				0.5
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		},
+		{
+			"name": "Turn 2",
+			"on": "",
+			"path": "Turn 2",
+			"pivot": [
+				0.0,
+				0.5,
+				-0.5
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		}
+	],
+	"spots": [],
+	"clips": [],
+	"needs_kw": 0.5
+}

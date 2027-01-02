@@ -19,7 +19,8 @@ const FADE_FROM := 60.0
 const FADE_OVER := 15.0
 const TURNS_WITHIN := 70.0                           ## meters from the camera: farther, nobody sees a shaft turn
 const TURN := "Turn"                                 ## the piece of an object that turns with its shaft
-const TURN_2 := "Turn 2"                             ## and a gearbox's other one, front to back
+const TURN_2 := "Turn 2"                             ## and a gearbox's other one, front to back; or what a belt machine drives, across
+const STROKE := "Stroke"                             ## the rod of a pump, which a pin on its "Turn 2" moves up and down
 
 @export var voxel_world_path: NodePath
 @export var player_path: NodePath
@@ -35,7 +36,7 @@ var _moving := {}                                    ## those whose moving piece
 var _lights: Array[Light3D] = []
 var _look_in := 0.0
 var _speeds := {}                                    ## cell -> rpm, of all that turns (PowerLines)
-var _wheels := []                                    ## [[what turns of a belt wheel or a driveshaft, its rpm, about its own: 0 x, 2 z], ...]
+var _wheels := []                                    ## [[what turns of a belt wheel or a driveshaft, its rpm, about its own: 0 x, 2 z, and a pump's rod, its middle, its reach], ...]
 var _alone: Array[Vector3i] = []                     ## the engines that stand by themselves
 var _belt_wheels: Array[Vector3i] = []
 var _with_mounts: Array[Vector3i] = []               ## those with a place for an engine
@@ -206,6 +207,8 @@ func _process(delta: float) -> void:
 	SweepBoards.clock += delta
 	for wheel: Array in _near_wheels:
 		wheel[0].rotation[wheel[2]] = fposmod(wheel[0].rotation[wheel[2]] + wheel[1] * TAU / 60.0 * delta, TAU)
+		if wheel.size() > 3:                             # the pin is straight out to the front when it has not turned
+			wheel[3].position.y = wheel[4] + wheel[5] * sin(wheel[0].rotation.x)
 	for belt: Array in _near_belts:
 		Belts.move(belt[0], belt[1] * delta)
 	_look_in -= delta
@@ -250,6 +253,12 @@ func _turn_lines() -> void:
 			_wheels.append([turning, _speeds[at] * signf(one.basis.x.dot(Vector3.ONE)), 0])
 		if _nodes[at][0] == PowerLines.GEARBOX:
 			_wheels.append([one.find_child(TURN_2, true, false), _speeds[at] * signf(one.basis.z.dot(Vector3.ONE)), 2])
+		elif Belts.is_wheel(_nodes[at][0]) and one.find_child(TURN_2, true, false):
+			var drives := [one.find_child(TURN_2, true, false), _speeds[at] * signf(one.basis.x.dot(Vector3.ONE)), 0]
+			for piece: Dictionary in ObjectRegistry.facts(_nodes[at][0]).get("pieces", []):
+				if piece["name"] == STROKE:
+					drives.append_array([one.find_child(STROKE, true, false), piece["pivot"][1], piece["high"]])
+			_wheels.append(drives)
 	for key: Array in _belts:
 		var rpm: float = _speeds.get(key[0], 0.0)
 		if rpm != 0.0:

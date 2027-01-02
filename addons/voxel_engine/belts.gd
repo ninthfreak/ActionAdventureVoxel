@@ -14,6 +14,9 @@ const WHEELS := {
 	"belt-wheel-small": {"middle": Vector3(0.0, 12.0, 0.0) * UNIT, "radius": 5.0 * UNIT, "through": true},
 	"belt-wheel-big": {"middle": Vector3(0.0, 12.0, 0.0) * UNIT, "radius": 10.0 * UNIT, "through": true},
 	"belt-generator": {"middle": Vector3(0.0, 12.0, 12.0) * UNIT, "radius": 5.0 * UNIT},
+	"belt-washer": {"middle": Vector3(0.0, 12.0, 12.0) * UNIT, "radius": 10.0 * UNIT},
+	"belt-pump": {"middle": Vector3(0.0, 12.0, 12.0) * UNIT, "radius": 10.0 * UNIT},
+	"belt-grindstone": {"middle": Vector3(0.0, 12.0, 12.0) * UNIT, "radius": 10.0 * UNIT},
 }
 const RIM := 1.0 * UNIT                              ## how far a rim stands out of the groove
 const REACH := 8.0                                   ## meters, from middle to middle

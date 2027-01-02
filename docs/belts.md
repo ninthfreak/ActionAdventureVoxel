@@ -33,7 +33,8 @@ aligned that it can connect to."
 
 ## Rules
 
-- The wheels: `belt-wheel-small`, `belt-wheel-big`, and the one on `belt-generator`. Their sizes are in
+- The wheels: `belt-wheel-small`, `belt-wheel-big`, and those on `belt-generator` and on the machines
+  `belt-washer`, `belt-pump` and `belt-grindstone`. Their sizes are in
   `Belts.WHEELS`, as the editor was told to make them. A new one needs a line there.
 - Two can be joined if their axles point the same way and they are in line, at any slant, up to 8 blocks
   from middle to middle, with no block or object where the belt would go.
@@ -44,6 +45,6 @@ aligned that it can connect to."
 
 ## Left for later
 
-- Power: wheels and belts turn since 2027-01-01, with an engine that runs (`docs/power.md`), but no machine
-  needs them to yet.
+- Power: wheels and belts turn since 2027-01-01, with an engine that runs (`docs/power.md`), and so do a washer,
+  a pump and a grindstone, but nothing comes of it yet.
 - The same way of connecting two points would do for hanging wires between poles.
