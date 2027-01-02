@@ -1,0 +1,107 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "molded_bunk",
+	"name": "Molded bunk",
+	"size": {
+		"across": 2,
+		"deep": 1,
+		"tall": 1
+	},
+	"roles": [
+		"shell",
+		"pad",
+		"pillow",
+		"rungs"
+	],
+	"first_palette": "blue",
+	"palettes": {
+		"blue": {
+			"shell": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			},
+			"pad": {
+				"color": "flame 4",
+				"value": "#f79617"
+			},
+			"pillow": {
+				"color": "white",
+				"value": "#ffffff"
+			},
+			"rungs": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			}
+		},
+		"green": {
+			"shell": {
+				"color": "sage 4",
+				"value": "#92a984"
+			},
+			"pad": {
+				"color": "brown 2",
+				"value": "#9e4539"
+			},
+			"pillow": {
+				"color": "pink 6",
+				"value": "#fdcbb0"
+			},
+			"rungs": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			}
+		},
+		"white": {
+			"shell": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			},
+			"pad": {
+				"color": "blue 2",
+				"value": "#484a77"
+			},
+			"pillow": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			},
+			"rungs": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			}
+		},
+		"yellow": {
+			"shell": {
+				"color": "brown 5",
+				"value": "#fbb954"
+			},
+			"pad": {
+				"color": "sage 2",
+				"value": "#374e4a"
+			},
+			"pillow": {
+				"color": "sage 5",
+				"value": "#b2ba90"
+			},
+			"rungs": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			}
+		}
+	},
+	"pieces": [],
+	"spots": [
+		{
+			"name": "Edge",
+			"kind": "seat",
+			"on": "",
+			"path": "Edge",
+			"place": [
+				0.0,
+				0.5,
+				-0.4
+			],
+			"facing": 0.0
+		}
+	],
+	"clips": []
+}
