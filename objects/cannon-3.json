@@ -1,0 +1,374 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "cannon_3",
+	"name": "3 kg cannon",
+	"size": {
+		"across": 2,
+		"deep": 4,
+		"tall": 2
+	},
+	"roles": [
+		"plastic",
+		"iron",
+		"steel",
+		"slots",
+		"standard cap"
+	],
+	"first_palette": "default",
+	"palettes": {
+		"default": {
+			"plastic": {
+				"color": "sage 1",
+				"value": "#313638"
+			},
+			"iron": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"steel": {
+				"color": "sage 2",
+				"value": "#374e4a"
+			},
+			"slots": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
+			"standard cap": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			}
+		}
+	},
+	"pieces": [
+		{
+			"name": "Turn",
+			"on": "",
+			"path": "Turn",
+			"pivot": [
+				0.0,
+				0.0,
+				0.0
+			],
+			"motion": "hinge",
+			"axis": [
+				0.0,
+				1.0,
+				0.0
+			],
+			"low": -30.0,
+			"high": 30.0,
+			"units": "degrees"
+		},
+		{
+			"name": "Tilt",
+			"on": "Turn",
+			"path": "Turn/Tilt",
+			"pivot": [
+				0.0,
+				0.979167,
+				0.333333
+			],
+			"motion": "hinge",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			],
+			"low": -20.0,
+			"high": 5.0,
+			"units": "degrees"
+		},
+		{
+			"name": "Recoil",
+			"on": "Tilt",
+			"path": "Turn/Tilt/Recoil",
+			"pivot": [
+				0.0,
+				1.483333,
+				0.0
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"low": 0.0,
+			"high": 0.416667,
+			"units": "meters"
+		},
+		{
+			"name": "Yoke",
+			"on": "Recoil",
+			"path": "Turn/Tilt/Recoil/Yoke",
+			"pivot": [
+				0.0,
+				1.483333,
+				-0.441667
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"low": 0.0,
+			"high": 0.633333,
+			"units": "meters"
+		},
+		{
+			"name": "Gunner seat",
+			"on": "Turn",
+			"path": "Turn/Gunner seat",
+			"pivot": [
+				0.75,
+				0.516667,
+				1.041667
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				1.0,
+				0.0
+			],
+			"low": 0.0,
+			"high": 0.1125,
+			"units": "meters"
+		},
+		{
+			"name": "Ratchet",
+			"on": "Turn",
+			"path": "Turn/Ratchet",
+			"pivot": [
+				-0.5,
+				0.979167,
+				0.333333
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		},
+		{
+			"name": "Cocking wheel",
+			"on": "Turn",
+			"path": "Turn/Cocking wheel",
+			"pivot": [
+				-0.708333,
+				0.979167,
+				0.333333
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		},
+		{
+			"name": "Engine",
+			"on": "Turn",
+			"path": "Turn/Engine",
+			"pivot": [
+				-0.608333,
+				0.283333,
+				1.475
+			],
+			"motion": "spin",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		}
+	],
+	"spots": [
+		{
+			"name": "Gunner",
+			"kind": "seat",
+			"on": "Gunner seat",
+			"path": "Turn/Gunner seat/Gunner",
+			"place": [
+				0.75,
+				0.516667,
+				1.041667
+			],
+			"facing": 0.0,
+			"hands": {
+				"on": "Turn",
+				"R": {
+					"place": [
+						0.916667,
+						0.875,
+						0.758333
+					],
+					"thumb": [
+						0.0,
+						1.0,
+						0.0
+					]
+				},
+				"L": {
+					"place": [
+						0.583333,
+						0.875,
+						0.758333
+					],
+					"thumb": [
+						0.0,
+						1.0,
+						0.0
+					]
+				}
+			}
+		},
+		{
+			"name": "Crew, rear",
+			"kind": "stand",
+			"on": "Turn",
+			"path": "Turn/Crew, rear",
+			"place": [
+				-1.066667,
+				0.0,
+				1.016667
+			],
+			"facing": 270.0,
+			"hands": {
+				"on": "Cocking wheel",
+				"R": {
+					"place": [
+						-0.708333,
+						0.979167,
+						1.1375
+					],
+					"thumb": [
+						0.0,
+						0.0,
+						-1.0
+					]
+				},
+				"L": {
+					"place": [
+						-0.708333,
+						0.979167,
+						0.895833
+					],
+					"thumb": [
+						0.0,
+						0.0,
+						1.0
+					]
+				}
+			}
+		},
+		{
+			"name": "Crew, front",
+			"kind": "stand",
+			"on": "Turn",
+			"path": "Turn/Crew, front",
+			"place": [
+				-1.066667,
+				0.0,
+				-0.35
+			],
+			"facing": 270.0,
+			"hands": {
+				"on": "Cocking wheel",
+				"R": {
+					"place": [
+						-0.708333,
+						0.979167,
+						-0.229167
+					],
+					"thumb": [
+						0.0,
+						0.0,
+						-1.0
+					]
+				},
+				"L": {
+					"place": [
+						-0.708333,
+						0.979167,
+						-0.470833
+					],
+					"thumb": [
+						0.0,
+						0.0,
+						1.0
+					]
+				}
+			}
+		}
+	],
+	"clips": [
+		{
+			"name": "Fire",
+			"length": 1.2,
+			"loop": false,
+			"runs": false,
+			"pieces": [
+				"Recoil",
+				"Yoke"
+			]
+		},
+		{
+			"name": "Cock",
+			"length": 20.0,
+			"loop": false,
+			"runs": false,
+			"pieces": [
+				"Yoke",
+				"Ratchet",
+				"Engine"
+			]
+		},
+		{
+			"name": "Cock by hand",
+			"length": 60.0,
+			"loop": false,
+			"runs": false,
+			"pieces": [
+				"Yoke",
+				"Ratchet",
+				"Cocking wheel"
+			]
+		}
+	],
+	"outlets": [
+		{
+			"kind": "muzzle",
+			"on": "Recoil",
+			"path": "Turn/Tilt/Recoil/Muzzle",
+			"place": [
+				0.0,
+				1.483333,
+				-2.420833
+			],
+			"way": [
+				0.0,
+				0.0,
+				-1.0
+			]
+		},
+		{
+			"kind": "exhaust",
+			"on": "Recoil",
+			"path": "Turn/Tilt/Recoil/Exhaust",
+			"place": [
+				0.0,
+				2.108333,
+				0.416667
+			],
+			"way": [
+				0.0,
+				1.0,
+				0.0
+			]
+		}
+	],
+	"meets": 0.0,
+	"turns_at": 6.0
+}

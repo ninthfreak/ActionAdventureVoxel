@@ -6,14 +6,14 @@ extends RefCounted
 ## jack"; SPEC.md section 7.10), at their real sizes: 24 units are 1 m. ObjectShape.starter makes these with its own.
 ##
 ## The ladder and the pipes are one block each and carry on into the next: a ladder's rungs keep their 25 cm from block to
-## block going up, and every pipe's end is a flange at the middle of a side of its block, resting on the floor, so any two
+## block going up (a half and a quarter one go on top, for a roof that is not a whole block up), and every pipe's end is a flange at the middle of a side of its block, resting on the floor, so any two
 ## side by side join. The game turns an object about up only, so these pipes run level.
 ##
 ## The pump jack has a mount for an engine up to medium, and nods in its clip "Pump" when the engine there runs (EngineMount). It is worked out here, not keyed by hand: the crank turns evenly, and the beam, the
 ## arms from it to the crank, and the rod follow from their lengths (_stroke), so that the joints stay together.
 
-const IDS: Array[String] = ["ladder", "fuel_drum", "pipe", "pipe_corner", "pipe_valve", "pump_jack"]
-const NAMES := {"ladder": "Ladder", "fuel_drum": "Fuel drum", "pipe": "Pipe", "pipe_corner": "Pipe corner",
+const IDS: Array[String] = ["ladder", "ladder_half", "ladder_quarter", "fuel_drum", "pipe", "pipe_corner", "pipe_valve", "pump_jack"]
+const NAMES := {"ladder": "Ladder", "ladder_half": "Ladder, half height", "ladder_quarter": "Ladder, quarter height", "fuel_drum": "Fuel drum", "pipe": "Pipe", "pipe_corner": "Pipe corner",
 	"pipe_valve": "Pipe valve", "pump_jack": "Pump jack"}
 
 const ENGINE := "single_cylinder"       ## the engine the pump jack comes with: an item of its own (EngineShape)
@@ -45,7 +45,9 @@ const STROKE_KEYS := 20
 ## One of them, made on this new object (ObjectShape.make).
 static func build(it: GarmentItem) -> void:
 	match it.id:
-		"ladder": _ladder(it)
+		"ladder": _ladder(it, 24.0)
+		"ladder_half": _ladder(it, 12.0)
+		"ladder_quarter": _ladder(it, 6.0)
 		"fuel_drum": _drum(it)
 		"pipe": _pipe(it)
 		"pipe_corner": _pipe_corner(it)
@@ -59,29 +61,33 @@ static func _roles(it: GarmentItem, palettes: Dictionary) -> void:
 	it.roles.append_array((palettes.values()[0] as Dictionary).keys())
 
 
-## A ladder up a wall behind it, 50 cm wide, the rungs 17 cm out from it so that a boot fits.
-static func _ladder(it: GarmentItem) -> void:
+## A ladder up a wall behind it, 50 cm wide, the rungs 17 cm out from it so that a boot fits. `tall`: 24 for a whole block,
+## or 12 or 6 to end one below it. Its rungs are where the whole one's are, and it is held to the wall halfway up.
+static func _ladder(it: GarmentItem, tall: float) -> void:
 	_roles(it, {"rust": {"rails": "red 1", "rungs": "brown 2"}, "steel": {"rails": "warm gray 2", "rungs": "cool gray 3"},
 		"wood": {"rails": "olive 1", "rungs": "warm gray 5"}})
 	it.parts = []
 	for x: Array in [[-6.0, -5.0], [5.0, 6.0]]:
-		it.parts.append(ObjectShape._box("rails", x, [5.5, 8.0], [0.0, 24.0]))
-		it.parts.append(ObjectShape._box("rails", x, [8.0, 12.0], [11.0, 13.0]))
-	for z in [3.0, 9.0, 15.0, 21.0]:
+		it.parts.append(ObjectShape._box("rails", x, [5.5, 8.0], [0.0, tall]))
+		it.parts.append(ObjectShape._box("rails", x, [8.0, 12.0], [0.5 * tall - 1.0, 0.5 * tall + 1.0]))
+	for k in int(tall / 6.0):
+		var z := 3.0 + 6.0 * k
 		it.parts.append(_bar("rungs", "cylinder", [-5.0, 6.75, z], [5.0, 6.75, z], 1.1, 6))
 	it.spots = [ObjectShape._spot("Climb", ObjectShape.STAND, "", [0.0, -2.0, 0.0], 180.0)]
 
 
-## The 200 liter drum: 58 cm across and 88 tall.
+## The 200 liter drum: 58 cm across, and a whole block tall, not its real 88 cm, so that drums stack (owner, 2027-01). A beveled rim
+## at each end: without the groove they make, a stack looks like one long pipe.
 static func _drum(it: GarmentItem) -> void:
 	var palettes := {}
 	for color in DRUMS:
 		palettes[color] = {"drum": DRUMS[color], "caps": "cool gray 3"}
 	_roles(it, palettes)
-	var drum := ObjectShape._part("spin", "drum", [0.0, 0.0, 10.5], [14.0, 14.0, 21.0], [0.0, 0.0, 0.0], 14)
-	drum["points"] = [[15, 0], [15, 5], [16, 5], [16, 6], [15, 6], [15, 10], [16, 10], [16, 11], [15, 11], [15, 16], [14, 16], [14, 15]]
-	it.parts = [drum, ObjectShape._part("cylinder", "caps", [3.6, -1.5, 20.0], [2.0, 2.0, 0.8]),
-		ObjectShape._part("cylinder", "caps", [-3.6, 1.5, 19.9], [1.2, 1.2, 0.6], [0.0, 0.0, 0.0], 6)]
+	var drum := ObjectShape._part("spin", "drum", [0.0, 0.0, 12.0], [14.0, 14.0, 24.0], [0.0, 0.0, 0.0], 14)
+	drum["points"] = [[13, 0], [16, 1], [15, 2], [15, 5], [16, 5], [16, 6], [15, 6], [15, 10], [16, 10], [16, 11], [15, 11], [15, 14],
+		[16, 15], [14, 16], [13, 16], [13, 15]]
+	it.parts = [drum, ObjectShape._part("cylinder", "caps", [3.6, -1.5, 22.8], [2.0, 2.0, 0.8]),
+		ObjectShape._part("cylinder", "caps", [-3.6, 1.5, 22.7], [1.2, 1.2, 0.6], [0.0, 0.0, 0.0], 6)]
 
 
 ## A straight pipe, front to back.

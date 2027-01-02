@@ -36,6 +36,9 @@ func _run() -> void:
 	await _check_leap()
 	await _check_shut()
 	await _check_low()
+	for turn in 4:
+		await _check_roof(turn, "ladder-quarter", "slab-quarter", 0.25)
+	await _check_roof(1, "ladder-half", "slab-half", 0.5)
 	await _check_air()
 	await _check_build(main)
 	await _check_street(main)
@@ -198,6 +201,32 @@ func _check_low() -> void:
 	_expect(_player._ladder == null and absf(_feet().y) < 0.05, "a ladder taken away drops who is on it")
 
 ## One that ends above the ground is jumped to, and going down it drops at its end.
+## A house with a thin roof on it, and a short ladder on top of the whole ones, which ends level with the roof.
+func _check_roof(turn: int, short: String, slab: String, thick: float) -> void:
+	await _set_up(turn, 2, 2)
+	var into := Vector3i(_into(turn).round())
+	var roof := {}
+	for deep in range(1, 7):
+		for side in range(-3, 4):
+			roof[into * deep + Vector3i(into.z, 0, into.x) * side + Vector3i(0, 2, 0)] = \
+				Vector3i(ShapeRegistry.get_id(slab), MaterialRegistry.get_id("concrete"), 0)
+	_world.edit("roof", roof, {Vector3i(0, 2, 0): {"id": short, "turn": turn}})
+	await _ticks(3)
+	var ladder := Ladder.at(_world, Vector3i.ZERO)
+	_expect(absf(ladder.top - 2.0 - thick) < 0.03, "%s, facing %s: it ends at the roof (%.2f)" % [short, ObjectRegistry.FACES[turn], ladder.top])
+	await _stand(_into(turn) * -2.0)
+	var up := func() -> bool: return _player.is_on_floor() and _feet().y > 1.95 + thick and not _player._ladder and not _player._ledge
+	var ticks := await _until(KEYS[turn][0], up, 400)
+	Input.action_release(KEYS[turn][0])
+	await _ticks(20)
+	_expect(ticks > 0 and absf(_feet().y - 2.0 - thick) < 0.05, "  up onto the roof (%d ticks, feet %.2f)" % [ticks, _feet().y])
+	await _stand(_into(turn) * 1.6 + Vector3.UP * (2.0 + thick))
+	var on := await _until(KEYS[turn][1], func() -> bool: return _player._ladder != null, 120)
+	var off := await _until(KEYS[turn][1], func() -> bool: return _player._ladder == null, 400)
+	await _ticks(20)
+	Input.action_release(KEYS[turn][1])
+	_expect(on >= 0 and off > 30 and _feet().y < 0.1, "  and over the edge, down the ladder (on %d, off %d, feet %.2f)" % [on, off, _feet().y])
+
 func _check_air() -> void:
 	await _set_up(2, HIGH, HIGH - 1, 1)
 	await _stand(Vector3(0, 0, 0.9))

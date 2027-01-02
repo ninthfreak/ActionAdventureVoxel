@@ -11,7 +11,8 @@ extends Node3D
 ##                                    second): `built` is sent when they are there, `waiting` is true till then.
 ##                                    setup_rolled_later, wear_later and wear_outfit_later are the same for theirs
 ##   setup_rolled(game file, "villager", 7)   build villager number 7: the same number is the same person, so the
-##                                    game keeps the number, not the character (or set archetype_id and number)
+##                                    game keeps the number, not the character (or set archetype_id and number).
+##                                    What the game knows of them goes last: {"job": "miner", "city": "frostport"}
 ##   set_expression("angry", "frown") eyelids and mouth; the clothes are not dressed again
 ##   prepare_faces(["blink"])         a face made ready, so that the first time waits for nothing
 ##   blinks = false                   no more blinking by itself (it does, every 2 to 6 seconds)
@@ -76,6 +77,8 @@ signal moment(what: String, clip_name: String)
 ## With no character_id: an archetype's id in that game file, and which of its people this is.
 @export var archetype_id: String = ""
 @export var number: int = 0
+## What the game knows of that person: {"job": "miner", "city": "frostport"} (PersonRoll). What is left out is rolled.
+@export var facts: Dictionary = {}
 @export var pose: String = Poses.REST
 ## An animation to play from the start ("" = none: hold the pose). Cleared when it stops: stop(), set_pose, or the
 ## end of a clip that does not loop.
@@ -193,7 +196,7 @@ func _ready() -> void:
 	if definition == null and not character_id.is_empty():
 		setup(load_game(game_path), character_id)
 	elif definition == null and not archetype_id.is_empty():
-		setup_rolled(load_game(game_path), archetype_id, number)
+		setup_rolled(load_game(game_path), archetype_id, number, facts)
 
 
 ## Build a saved character. Returns false, and builds nothing, if the game file or the character is missing or its
@@ -204,8 +207,8 @@ func setup(p_game_file: GameFile, p_character_id: String) -> bool:
 
 ## Build a person of an archetype: the one of this number, the same each time (GameFile.roll). Returns false, and
 ## builds nothing, if the game file or the archetype is missing.
-func setup_rolled(p_game_file: GameFile, p_archetype_id: String, p_number: int) -> bool:
-	return _be_rolled(p_game_file, p_archetype_id, p_number) and _dress()
+func setup_rolled(p_game_file: GameFile, p_archetype_id: String, p_number: int, p_facts: Dictionary = {}) -> bool:
+	return _be_rolled(p_game_file, p_archetype_id, p_number, p_facts) and _dress()
 
 
 ## setup, without the wait: the figure is worked out on another thread (FigureBuilder) and is there a few frames later,
@@ -217,8 +220,8 @@ func setup_later(p_game_file: GameFile, p_character_id: String) -> bool:
 
 
 ## setup_rolled, without the wait (setup_later).
-func setup_rolled_later(p_game_file: GameFile, p_archetype_id: String, p_number: int) -> bool:
-	return _be_rolled(p_game_file, p_archetype_id, p_number) and _dress_later(true)
+func setup_rolled_later(p_game_file: GameFile, p_archetype_id: String, p_number: int, p_facts: Dictionary = {}) -> bool:
+	return _be_rolled(p_game_file, p_archetype_id, p_number, p_facts) and _dress_later(true)
 
 
 func _be_saved(p_game_file: GameFile, p_character_id: String) -> bool:
@@ -232,8 +235,8 @@ func _be_saved(p_game_file: GameFile, p_character_id: String) -> bool:
 	return true
 
 
-func _be_rolled(p_game_file: GameFile, p_archetype_id: String, p_number: int) -> bool:
-	var who := p_game_file.roll(p_archetype_id, p_number) if p_game_file != null else null
+func _be_rolled(p_game_file: GameFile, p_archetype_id: String, p_number: int, p_facts: Dictionary) -> bool:
+	var who := p_game_file.roll(p_archetype_id, p_number, p_facts) if p_game_file != null else null
 	if who == null:
 		push_error("no archetype '%s' in the game file" % p_archetype_id)
 		return false
@@ -241,6 +244,7 @@ func _be_rolled(p_game_file: GameFile, p_archetype_id: String, p_number: int) ->
 	character_id = ""
 	archetype_id = p_archetype_id
 	number = p_number
+	facts = p_facts.duplicate()
 	return true
 
 
@@ -879,7 +883,7 @@ func _set_spot(spot: String, item_id: String, palette: String) -> void:
 	_held_changed()
 
 
-## Other clothes, for this character here: Array of {"item": id, "palette": name}.
+## Other clothes, for this character here: Array of {"item": id, "palette": name, "symbols": {place: icon}, "open": how (wear_open), "version": which}.
 func wear(worn: Array) -> bool:
 	if definition == null:
 		return false
@@ -913,15 +917,35 @@ func wear_outfit_later(outfit_name: String) -> bool:
 ## clothing by its id, in a palette ("" = its first). What it already wears only changes palette. Nothing is taken off for
 ## it, a shirt under a tunic stays (the game takes it off if it wants to), but for a hat made of parts, which takes the
 ## place of another. The clip, what is held and the face go on as they were.
+## `symbols`: what is on it, {"back": "arrow"}, by the signs' icon names (ClothSymbols.PLACES), {} for none; left out, those it has stay.
+## `open`: how it is worn (wear_open); `version`: which of its versions, "" for its first; each left out, as it was.
 ## Returns false, and changes nothing, if the game file has no such thing to wear. It takes 90 to
 ## 180 ms (a container's processor); put_on_later 4 to 8 on this thread.
-func put_on(item_id: String, palette: String = "") -> bool:
-	return _put_on(item_id, palette, false)
+func put_on(item_id: String, palette: String = "", symbols: Variant = null, open: Variant = null, version: Variant = null) -> bool:
+	return _put_on(item_id, palette, symbols, open, version, false)
 
 
 ## put_on without the wait (setup_later): it is on a moment later, when `built` is sent.
-func put_on_later(item_id: String, palette: String = "") -> bool:
-	return _put_on(item_id, palette, true)
+func put_on_later(item_id: String, palette: String = "", symbols: Variant = null, open: Variant = null, version: Variant = null) -> bool:
+	return _put_on(item_id, palette, symbols, open, version, true)
+
+
+## Open or close one thing this character wears that has a zip or buttons (ClothWear): "closed", "to_chest", "to_belly",
+## "to_waist", "to_hem" (unzipped; to the waist for what has legs), or "" for as it is made; a helmet's visor, "visor_up" or "visor_down". Nothing else they wear changes.
+## Returns whether anything changed. It is dressed again, as by put_on.
+func wear_open(way: String, item_id: String, later: bool = false) -> bool:
+	if definition == null or game_file == null:
+		return false
+	var worn := definition.worn.duplicate(true)
+	for e: Dictionary in worn:
+		if e["item"] == item_id and ClothWear.can(game_file.worn_item(e)):
+			e.erase("open")
+			if not ClothWear.clean(way).is_empty():
+				e["open"] = way
+	if worn == definition.worn:
+		return false
+	definition.worn = worn
+	return _worn_changed(true, later)
 
 
 ## Take one thing off by its id. Returns whether this character wore it.
@@ -938,12 +962,22 @@ func is_wearing(item_id: String) -> bool:
 	return definition != null and definition.worn.any(func(e: Dictionary) -> bool: return String(e.get("item", "")) == item_id)
 
 
-func _put_on(item_id: String, palette: String, later: bool) -> bool:
+func _put_on(item_id: String, palette: String, symbols: Variant, open: Variant, version: Variant, later: bool) -> bool:
 	var it := game_file.item(item_id) if game_file != null else null
 	if definition == null or it == null or it.slot != GarmentItem.CLOTHES:
 		push_error("no '%s' to wear" % item_id)
 		return false
-	var entry := {"item": item_id, "palette": palette if it.has_palette(palette) else it.first_palette()}
+	var wanted: Variant = symbols
+	var way: Variant = open
+	var made: Variant = version
+	for e: Dictionary in definition.worn:
+		if made == null and String(e.get("item", "")) == item_id:
+			made = e.get("version")
+		if way == null and String(e.get("item", "")) == item_id:
+			way = e.get("open")
+		if wanted == null and String(e.get("item", "")) == item_id:
+			wanted = e.get("symbols")                      # its own stay
+	var entry := ClothSymbols.entry(item_id, palette if it.has_palette(palette) else it.first_palette(), wanted, way, made)
 	var worn: Array = []
 	for e: Dictionary in definition.worn:
 		var other := game_file.item(String(e.get("item", "")))
@@ -1044,7 +1078,7 @@ func _over_face_changed(was: CharacterRequest, later: bool) -> bool:
 ## game file was changed).
 func reload() -> bool:
 	if character_id.is_empty() and not archetype_id.is_empty():
-		return setup_rolled(game_file, archetype_id, number)
+		return setup_rolled(game_file, archetype_id, number, facts)
 	return setup(game_file, character_id)
 
 

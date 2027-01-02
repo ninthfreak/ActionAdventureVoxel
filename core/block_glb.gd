@@ -23,7 +23,7 @@ static func file_name(id: String) -> String:
 	return id.replace("_", "-") + ".glb"
 
 
-## The block as .glb bytes: positions and flat normals, a face's corners shared only within it.
+## The block as .glb bytes, its parts joined into one shape (BlockShape.joined_faces): positions and flat normals, a face's corners shared only within it.
 static func bytes_of(it: GarmentItem) -> PackedByteArray:
 	var vmap := {}
 	var positions := PackedFloat32Array()
@@ -31,7 +31,7 @@ static func bytes_of(it: GarmentItem) -> PackedByteArray:
 	var indices := PackedInt32Array()
 	var lo := Vector3(INF, INF, INF)
 	var hi := -lo
-	for f in BlockShape.faces(it):
+	for f in BlockShape.joined_faces(it):
 		var pts: PackedVector3Array = f["pts"]
 		var n := ObjectGlb.level(f["normal"])
 		var idx: Array = []

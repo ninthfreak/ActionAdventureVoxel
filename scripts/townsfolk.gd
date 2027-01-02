@@ -1,11 +1,13 @@
 class_name Townsfolk
 extends Node3D
 ## The people about town: so many of one kind, each rolled from a number (GameCharacter's
-## archetypes), so no two games have the same ones.
+## archetypes), so no two games have the same ones. They are of the shared game file the open map is in,
+## as it was last saved, by this game or by the editor. On any other map they are the built-in ones.
 
 @export var count := 12
 ## The kind in the game file (Archetype).
 @export var kind := "villager"
+## A game file to take them from whatever the map; "" for the open map's.
 @export_file("*.chargame") var game_path := ""
 @export var walkable_path: NodePath
 @export var player_path: NodePath
@@ -17,11 +19,15 @@ extends Node3D
 
 var people: Array[Townsperson] = []
 var _walkable: Walkable
+var _game_file: GameFile
+var _from := ""                                      ## the file _game_file was read from, "" for the built-in one
+var _stamp := ""                                     ## and what it said then
 
 func _ready() -> void:
 	if count <= 0:
 		return
 	add_to_group("cut_away")
+	add_to_group("of_the_game_file")
 	_walkable = get_node(walkable_path)
 	_walkable.ready_to_walk.connect(_on_walkable)
 	_walkable._world.strip_changed.connect(_on_strip)
@@ -33,27 +39,64 @@ func _on_strip() -> void:
 			who.queue_free()
 		people.clear()
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN and not people.is_empty():      # back from the editor, perhaps
+		look_again.call_deferred()                   # no child can be added while a notification goes round
+
+## Read the game file, if it is another one now or something but its maps was changed in it. Everybody is then made again
+## from it where they are: the same numbers, so what no policy changed stays as it was.
+func look_again() -> void:
+	var path := game_path
+	if not path and GamePackage.holds(_walkable._world.current_path):
+		path = GamePackage.package_of(_walkable._world.current_path)
+	var stamp := _stamp_of(path)
+	if _game_file and path == _from and stamp == _stamp:
+		return
+	_from = path
+	_stamp = stamp
+	var built_in := GameCharacter.load_game("")
+	_game_file = GameFile.load_from(path) if path else built_in
+	if not _game_file or not _game_file.archetypes.has(kind):
+		push_warning("townsfolk: no kind '%s' in %s, so they are the built-in ones" % [kind, path.get_file()])
+		_game_file = built_in
+	if _game_file != built_in:
+		_game_file.clips = built_in.clips            # all characters move by one file's clips, and the player's are these
+	for i in people.size():
+		var old := people[i]
+		people[i] = _make(old.number)
+		people[i].put(old.global_position)
+		old.queue_free()
+
+## What the file says of everything but the maps, in short (game.json names the pictures by what is in them).
+static func _stamp_of(path: String) -> String:
+	var zip := ZIPReader.new()
+	if not path or zip.open(path) != OK:
+		return ""
+	var out := ""
+	for entry: String in [GameFile.GAME_JSON, GameFile.PEOPLE_JSON]:
+		if zip.file_exists(entry):
+			out += zip.read_file(entry).get_string_from_utf8().md5_text()
+	return out
+
+func _make(number: int) -> Townsperson:
+	var who := Townsperson.make(_game_file, kind, number)
+	who.player = get_node_or_null(player_path)
+	who.next_place = func(from: Vector3) -> Vector3: return _place(from, farthest_walk)
+	add_child(who)
+	return who
+
 ## The world is there, or has changed: whoever is not here yet comes, and nobody is left in a
 ## wall, in the air or shut in somewhere.
 func _on_walkable() -> void:
 	if _walkable._world.strip:
 		return
-	var game_file: GameFile = null
+	look_again()
 	while people.size() < count:
 		var at := _place(middle, roam)
 		if at == Vector3.INF:                        # nowhere: an empty map
 			break
-		if not game_file:
-			game_file = GameCharacter.load_game(game_path)
-			if not game_file or not game_file.archetypes.has(kind):
-				push_warning("townsfolk: no kind '%s' in the game file" % kind)
-				return
-		var who := Townsperson.make(game_file, kind, randi_range(1, 999999))
-		who.player = get_node_or_null(player_path)
-		who.next_place = func(from: Vector3) -> Vector3: return _place(from, farthest_walk)
-		people.append(who)
-		add_child(who)
-		who.put(at)
+		people.append(_make(randi_range(1, 999999)))
+		people[-1].put(at)
 	for who in people:
 		if _can_reach(who.global_position) and not who.is_walled_in() \
 				and not _walkable.is_in_object(who.global_position + Vector3.UP * 0.5):

@@ -1,0 +1,119 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "net_cot",
+	"name": "Net cot",
+	"size": {
+		"across": 1,
+		"deep": 2,
+		"tall": 1
+	},
+	"roles": [
+		"frame",
+		"cord",
+		"pillow",
+		"blanket"
+	],
+	"first_palette": "blue",
+	"palettes": {
+		"blue": {
+			"frame": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"cord": {
+				"color": "blue 4",
+				"value": "#4d9be6"
+			},
+			"pillow": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			},
+			"blanket": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			}
+		},
+		"green": {
+			"frame": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"cord": {
+				"color": "green 3",
+				"value": "#1ebc73"
+			},
+			"pillow": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			},
+			"blanket": {
+				"color": "green 5",
+				"value": "#cddf6c"
+			}
+		},
+		"orange": {
+			"frame": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"cord": {
+				"color": "flame 3",
+				"value": "#fb6b1d"
+			},
+			"pillow": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			},
+			"blanket": {
+				"color": "brown 5",
+				"value": "#fbb954"
+			}
+		},
+		"white": {
+			"frame": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"cord": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			},
+			"pillow": {
+				"color": "cool gray 4",
+				"value": "#c7dcd0"
+			},
+			"blanket": {
+				"color": "teal 3",
+				"value": "#0eaf9b"
+			}
+		}
+	},
+	"pieces": [],
+	"spots": [
+		{
+			"name": "Left side",
+			"kind": "seat",
+			"on": "",
+			"path": "Left side",
+			"place": [
+				-0.266667,
+				0.4375,
+				0.0
+			],
+			"facing": 90.0
+		},
+		{
+			"name": "Right side",
+			"kind": "seat",
+			"on": "",
+			"path": "Right side",
+			"place": [
+				0.266667,
+				0.4375,
+				0.0
+			],
+			"facing": 270.0
+		}
+	],
+	"clips": []
+}

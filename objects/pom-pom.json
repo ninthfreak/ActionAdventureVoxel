@@ -1,0 +1,323 @@
+{
+	"generator": "VoxelCharacterMaker objects",
+	"id": "pom_pom",
+	"name": "Pom-pom",
+	"size": {
+		"across": 2,
+		"deep": 2,
+		"tall": 2
+	},
+	"roles": [
+		"plastic",
+		"iron",
+		"steel",
+		"slots",
+		"standard cap"
+	],
+	"first_palette": "default",
+	"palettes": {
+		"default": {
+			"plastic": {
+				"color": "sage 1",
+				"value": "#313638"
+			},
+			"iron": {
+				"color": "cool gray 3",
+				"value": "#9babb2"
+			},
+			"steel": {
+				"color": "sage 2",
+				"value": "#374e4a"
+			},
+			"slots": {
+				"color": "warm gray 1",
+				"value": "#2e222f"
+			},
+			"standard cap": {
+				"color": "blue 5",
+				"value": "#8fd3ff"
+			}
+		}
+	},
+	"pieces": [
+		{
+			"name": "Turn",
+			"on": "",
+			"path": "Turn",
+			"pivot": [
+				0.0,
+				0.0,
+				0.0
+			],
+			"motion": "hinge",
+			"axis": [
+				0.0,
+				1.0,
+				0.0
+			],
+			"low": -90.0,
+			"high": 90.0,
+			"units": "degrees"
+		},
+		{
+			"name": "Tilt",
+			"on": "Turn",
+			"path": "Turn/Tilt",
+			"pivot": [
+				0.0,
+				1.083333,
+				0.0
+			],
+			"motion": "hinge",
+			"axis": [
+				-1.0,
+				0.0,
+				0.0
+			],
+			"low": -50.0,
+			"high": 10.0,
+			"units": "degrees"
+		},
+		{
+			"name": "Right crank",
+			"on": "Tilt",
+			"path": "Turn/Tilt/Right crank",
+			"pivot": [
+				0.6,
+				1.083333,
+				0.0
+			],
+			"motion": "spin",
+			"axis": [
+				0.0,
+				1.0,
+				0.0
+			]
+		},
+		{
+			"name": "Left crank",
+			"on": "Tilt",
+			"path": "Turn/Tilt/Left crank",
+			"pivot": [
+				-0.6,
+				1.083333,
+				0.0
+			],
+			"motion": "spin",
+			"axis": [
+				0.0,
+				1.0,
+				0.0
+			]
+		},
+		{
+			"name": "Barrel",
+			"on": "Tilt",
+			"path": "Turn/Tilt/Barrel",
+			"pivot": [
+				0.0,
+				1.083333,
+				-1.166667
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"low": 0.0,
+			"high": 0.125,
+			"units": "meters"
+		},
+		{
+			"name": "Elevation seat",
+			"on": "Turn",
+			"path": "Turn/Elevation seat",
+			"pivot": [
+				0.479167,
+				0.5,
+				0.708333
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				1.0,
+				0.0
+			],
+			"low": 0.0,
+			"high": 0.1125,
+			"units": "meters"
+		},
+		{
+			"name": "Traverse seat",
+			"on": "Turn",
+			"path": "Turn/Traverse seat",
+			"pivot": [
+				-0.479167,
+				0.5,
+				0.708333
+			],
+			"motion": "slide",
+			"axis": [
+				0.0,
+				1.0,
+				0.0
+			],
+			"low": 0.0,
+			"high": 0.1125,
+			"units": "meters"
+		}
+	],
+	"spots": [
+		{
+			"name": "Elevation",
+			"kind": "seat",
+			"on": "Elevation seat",
+			"path": "Turn/Elevation seat/Elevation",
+			"place": [
+				0.479167,
+				0.5,
+				0.708333
+			],
+			"facing": 0.0,
+			"hands": {
+				"on": "Turn",
+				"R": {
+					"place": [
+						0.645833,
+						0.858333,
+						0.425
+					],
+					"thumb": [
+						0.0,
+						1.0,
+						0.0
+					]
+				},
+				"L": {
+					"place": [
+						0.3125,
+						0.858333,
+						0.425
+					],
+					"thumb": [
+						0.0,
+						1.0,
+						0.0
+					]
+				}
+			}
+		},
+		{
+			"name": "Traverse",
+			"kind": "seat",
+			"on": "Traverse seat",
+			"path": "Turn/Traverse seat/Traverse",
+			"place": [
+				-0.479167,
+				0.5,
+				0.708333
+			],
+			"facing": 0.0,
+			"hands": {
+				"on": "Turn",
+				"R": {
+					"place": [
+						-0.3125,
+						0.858333,
+						0.425
+					],
+					"thumb": [
+						0.0,
+						1.0,
+						0.0
+					]
+				},
+				"L": {
+					"place": [
+						-0.645833,
+						0.858333,
+						0.425
+					],
+					"thumb": [
+						0.0,
+						1.0,
+						0.0
+					]
+				}
+			}
+		}
+	],
+	"clips": [
+		{
+			"name": "Fire",
+			"length": 1.0,
+			"loop": true,
+			"runs": false,
+			"pieces": [
+				"Right crank",
+				"Left crank",
+				"Barrel"
+			]
+		},
+		{
+			"name": "Idle",
+			"length": 1.6,
+			"loop": true,
+			"runs": false,
+			"pieces": [
+				"Right crank",
+				"Left crank"
+			]
+		}
+	],
+	"outlets": [
+		{
+			"kind": "muzzle",
+			"on": "Barrel",
+			"path": "Turn/Tilt/Barrel/Muzzle",
+			"place": [
+				0.0,
+				1.083333,
+				-2.183333
+			],
+			"way": [
+				0.0,
+				0.0,
+				-1.0
+			]
+		},
+		{
+			"kind": "exhaust",
+			"on": "Tilt",
+			"path": "Turn/Tilt/Exhaust",
+			"place": [
+				-0.733333,
+				1.083333,
+				0.225
+			],
+			"way": [
+				-1.0,
+				0.0,
+				0.0
+			]
+		},
+		{
+			"kind": "exhaust",
+			"on": "Tilt",
+			"path": "Turn/Tilt/Exhaust 2",
+			"place": [
+				0.733333,
+				1.083333,
+				0.225
+			],
+			"way": [
+				1.0,
+				0.0,
+				0.0
+			]
+		}
+	],
+	"meets": 0.0,
+	"turns_at": 15.0
+}

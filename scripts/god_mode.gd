@@ -7,11 +7,13 @@ extends Node
 @export var voxel_world_path: NodePath
 @export var free_camera_path: NodePath
 
+const NONE := -1
+
 var active := false
 var _world: Node
 var _camera: Camera3D
 var _tools: Array[GodTool] = []
-var _tool_idx := 0
+var _tool_idx := NONE                                ## whenever God mode opens: a click that only meant to look changed the map
 
 var _layer: CanvasLayer
 var _panel: PanelContainer
@@ -53,7 +55,7 @@ func set_active(v: bool) -> void:
 		if v:
 			_camera.current = true
 	if v:
-		_select_tool(_tool_idx)
+		_select_tool(NONE)
 		_apply_slice()
 	else:
 		for t in _tools:
@@ -65,8 +67,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		get_viewport().gui_release_focus()              # done typing a mark's name
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var hit := _raycast()
-		_tools[_tool_idx].on_primary(hit)
+		if _tool_idx != NONE:
+			_tools[_tool_idx].on_primary(_raycast())
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed:
 		if event.keycode == KEY_PAGEUP and _floor_slider:
@@ -110,15 +112,19 @@ func _apply_slice() -> void:
 		_floor_label.text = "All" if _slice_floor > Floors.MAX_FLOOR else str(_slice_floor)
 
 func _select_tool(idx: int) -> void:
-	if idx < 0 or idx >= _tools.size():
+	if idx >= _tools.size():
 		return
-	_tools[_tool_idx].on_deactivate()
+	if _tool_idx != NONE:
+		_tools[_tool_idx].on_deactivate()
 	_tool_idx = idx
 	for i in _tool_buttons.size():
 		_tool_buttons[i].button_pressed = (i == idx)
 	for c in _options.get_children():
 		_options.remove_child(c)
 		c.queue_free()
+	if idx == NONE:
+		_help.text = "No tool picked, so a click does nothing. Pick one above; click it again to put it away. Right-drag to fly."
+		return
 	var active_tool := _tools[idx]
 	active_tool.build_options(_options)
 	_help.text = active_tool.get_help()
@@ -159,7 +165,7 @@ func _build_ui() -> void:
 		btn.toggle_mode = true
 		btn.focus_mode = Control.FOCUS_NONE
 		var idx := i
-		btn.pressed.connect(func(): _select_tool(idx))
+		btn.pressed.connect(func(): _select_tool(NONE if idx == _tool_idx else idx))
 		vbox.add_child(btn)
 		_tool_buttons.append(btn)
 

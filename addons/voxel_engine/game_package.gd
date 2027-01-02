@@ -1,7 +1,7 @@
 class_name GamePackage
 ## The shared game file (docs/shared-game-file.md): a .chargame, which is a ZIP that VoxelCharacterMaker's editor
-## makes and writes too. What is under world/ in it is this game's, the maps; all the rest is the editor's, and a save
-## copies it as it is on disk at that moment.
+## makes and writes too. What is under world/ in it is this game's, the maps; the rest is the editor's, and saving a map
+## copies it as it is on disk at that moment. The policies are both's: PeopleLink saves those.
 ##
 ## A map in one has a path like one in a folder: ".../Diesel_world.chargame/world/maps/coco-homes.vxel".
 
@@ -162,7 +162,7 @@ static func save_map(path: String, map_name: String, save_data: Dictionary) -> S
 		files[MAPS + id + ".vxel"] = map
 		var wrong := _write(package + PART, files)
 		if not wrong:
-			wrong = _back_up(package)
+			wrong = back_up(package)
 		if wrong:
 			DirAccess.remove_absolute(package + PART)
 			return wrong
@@ -194,7 +194,7 @@ static func _write(part: String, files: Dictionary) -> String:
 	return "" if _entries(part, func(_entry: String) -> bool: return true).get("files") == files else failed
 
 ## A copy of the file as it is, before the first save of a day, and the last KEPT of those.
-static func _back_up(package: String) -> String:
+static func back_up(package: String) -> String:
 	var folder := package.get_base_dir().path_join(BACKUPS)
 	var base := package.get_file().get_basename() + " "
 	var copy := folder.path_join(base + Time.get_date_string_from_system() + ENDING)

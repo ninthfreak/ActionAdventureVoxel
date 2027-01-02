@@ -105,13 +105,14 @@ static func texture(id: String, look: String) -> Texture2D:
 	var had: Array = _cache.get(key, [])
 	if not had.is_empty() and typeof(had[0]) == typeof(source) and had[0] == source:
 		return had[1]
-	var made := _texture_from(source)
+	var made := texture_from(source)
 	if made:
 		_cache[key] = [source, made]
 	return made
 
 
-static func _texture_from(source: Variant) -> Texture2D:
+## A drawing (its PNG's bytes, or a path to it) as a texture with mipmaps; null if it cannot be read.
+static func texture_from(source: Variant) -> Texture2D:
 	var image: Image = null
 	if source is PackedByteArray:
 		image = Image.new()

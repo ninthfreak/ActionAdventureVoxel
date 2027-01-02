@@ -72,6 +72,25 @@ AnimationPlayer. The pump jack has a mount, and every vehicle (for those, `docs/
   less three that were the same as another under a second name (Big single, Inline six, V12).
 - `tools/engine_test.gd` checks it.
 
+### Engines from a code
+
+Owner, 2027-01-01: the game builds engines itself, rather than have all 11,880 saved. A code such as
+`engine-i6-300-pushrod-water-duty-injection-feet` is an object's id like any other (VoxelCharacterMaker's
+`docs/ENGINE_CODES.md` says what its parts are). `ObjectRegistry.is_coded` knows one.
+
+- No list has them: not Build mode's, not the engine window's. Claude's step `object` takes one, and
+  `list_blocks` says how a code is made up. `uses_of` leaves them out: the editor has nothing to export.
+- One takes 0.03 to 0.15 s to build. When a map opens they are built on another thread, one after another
+  (`ObjectRegistry.is_ready`), and until then there is nothing where they stand. One that is needed at once,
+  as when Claude puts it there, is built there and then.
+- **Nobody waits for that thread**: it needs the main thread to make a mesh. Quitting does see it through
+  (`stop_building`), or the game would hang.
+- `"runs": true` on an object that is an engine: it turns over, at 100 rpm, and whatever is joined to its shaft turns with it (`docs/power.md`).
+  Saved with the map, and a step of Undo. Without it an engine stands still, as they all did.
+- `tools/coded_engine_test.gd` checks it.
+- **Left for later**: a page "Build one" in the engine window, to choose the parts of one. How it looks is the
+  owner's to decide.
+
 ## Vehicles
 
 Owner, 2027-01-01: "We replaced the old car with new cars". Six from the editor's `examples/Vehicles.chargame`. Each

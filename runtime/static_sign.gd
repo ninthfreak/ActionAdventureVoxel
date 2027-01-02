@@ -23,8 +23,9 @@ extends Node3D
 ##   to_dict() / from_dict(d)       what the game saves
 ##
 ## A change shows at once; a sign does nothing each frame. The node's origin is at the middle of the floor of the
-## sign's first block, the one at the viewer's left; the face is at the block's front (Godot -z), as the sweep
-## board's, and further blocks go toward -x, a block a meter.
+## sign's first block, the one at the viewer's left. The sign looks toward Godot -z and stands at the back of its block,
+## DEPTH deep, touching the block behind, as the sweep board does: it hangs on a wall (owner, 2027-01). Further blocks
+## go toward -x, a block a meter.
 ##
 ## Everything it draws is in one child node, Parts, and a build (a join, a split, a new setting) makes only that
 ## again: what the game adds to the node (a collider, a light) stays. The node can move or change length on a join
@@ -39,10 +40,11 @@ const DEFAULTS := {
 const VERSION := 1
 const PARTS := "Parts"                  ## the one child it draws into
 const FACE_HEIGHT := 0.9                 # as the sweep board's, so the two line up side by side
-const FACE_Z := -0.44
+const DEPTH := 0.12                      ## from the front of the frame to the back of the block (a game's collider: this deep)
+const FRONT := 0.5 - DEPTH               # the front of the frame
+const FACE_Z := FRONT + 0.06
 const BOARD := 0.03                      # the board's thickness, behind the face
 const BAND := 0.05                       # the frame above and below the face
-const FRAME_DEPTH := 0.1                 # from the block's front
 const CAP := 0.03                        # the frame at each end
 const FRAME_COLOR := "warm gray 2"
 const BACKING_COLOR := "warm gray 3"     # the board's back and edges; its face is all slots
@@ -380,18 +382,16 @@ func _build() -> void:
 	var long := float(blocks)
 	var mid_x := 0.5 - long / 2.0
 	var frame := GameColors.color(FRAME_COLOR)
-	var front := -0.5
 	# The board, its face just behind the slots (which cover it all).
 	_parts.add_child(_box("Board", Vector3(long, FACE_HEIGHT, BOARD), Vector3(mid_x, 0.5, FACE_Z + BOARD / 2.0 + 0.001),
 		GameColors.color(BACKING_COLOR)))
-	# The frame: a band above and below and a cap at each end, standing proud of the face to the block's front.
-	var depth := FRAME_DEPTH
-	var mid_z := front + depth / 2.0
-	_parts.add_child(_box("Top", Vector3(long, BAND, depth), Vector3(mid_x, 1.0 - BAND / 2.0, mid_z), frame))
-	_parts.add_child(_box("Bottom", Vector3(long, BAND, depth), Vector3(mid_x, BAND / 2.0, mid_z), frame))
+	# The frame: a band above and below and a cap at each end, standing proud of the face and back to the wall.
+	var mid_z := FRONT + DEPTH / 2.0
+	_parts.add_child(_box("Top", Vector3(long, BAND, DEPTH), Vector3(mid_x, 1.0 - BAND / 2.0, mid_z), frame))
+	_parts.add_child(_box("Bottom", Vector3(long, BAND, DEPTH), Vector3(mid_x, BAND / 2.0, mid_z), frame))
 	for end in 2:
 		var x := 0.5 - CAP / 2.0 if end == 0 else 0.5 - long + CAP / 2.0
-		_parts.add_child(_box("Cap%d" % end, Vector3(CAP, FACE_HEIGHT, depth), Vector3(x, 0.5, mid_z), frame))
+		_parts.add_child(_box("Cap%d" % end, Vector3(CAP, FACE_HEIGHT, DEPTH), Vector3(x, 0.5, mid_z), frame))
 	# Two battens across the back, holding the boards together.
 	var back := FACE_Z + BOARD + 0.001
 	for y in [0.27, 0.73]:

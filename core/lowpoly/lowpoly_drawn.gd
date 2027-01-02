@@ -585,9 +585,9 @@ static func ponytail(p: Dictionary) -> Array:
 	var length := 4.0 + 2.5 * clampi(LowpolyShapes._whole(p["length"], 3), 1, 5)
 	var W := 2.4 + 0.8 * clampi(LowpolyShapes._whole(p["thickness"], 2), 1, 3)
 	var root := "tie" if LowpolyShapes._flag(p["tie"]) else "hair"
-	var path := [[-0.6, 0.0, 0.6, 0.55, root], [0.5, -0.1, 0.65, 0.6, "hair"], [1.4, -0.55, 0.95, 0.75, "hair"],
-		[1.9, -0.3 * length, 1.0, 0.75, "hair"], [1.5, -0.58 * length, 0.85, 0.65, "hair"],
-		[0.6, -0.82 * length, 0.55, 0.45, "hair"], [0.0, -length, 0.0, 0.0, "hair"]]
+	var path := [[-0.6, 0.0, 0.7, 0.65, root], [0.6, 0.1, 0.75, 0.7, "hair"], [1.9, -0.1, 1.2, 1.0, "hair"],
+		[2.7, -0.28 * length, 1.5, 1.15, "hair"], [2.2, -0.58 * length, 1.35, 1.0, "hair"],
+		[1.2, -0.84 * length, 0.85, 0.65, "hair"], [0.5, -length, 0.0, 0.0, "hair"]]
 	var out: Array = []
 	for e in path:
 		out.append(_sec(0.0, float(e[0]), float(e[1]), W * float(e[2]), W * float(e[3]), String(e[4])))
@@ -599,7 +599,7 @@ static func bun(p: Dictionary) -> Array:
 	var R := 1.6 + 0.5 * clampi(LowpolyShapes._whole(p["size"], 2), 1, 3)
 	var c := 1.2 if LowpolyShapes._text(p["position"]) == "top" else 0.0      # on top, a little toward the back
 	var out: Array = []
-	for e in [[-0.5, 1.2], [0.2, 1.85], [0.9, 2.0], [1.55, 1.5], [1.95, 0.0]]:
+	for e in [[-0.9, 1.7], [-0.35, 2.35], [0.25, 2.45], [0.8, 1.8], [1.1, 0.0]]:
 		out.append(_sec(0.0, float(e[0]) * R, c, float(e[1]) * R, float(e[1]) * R, "hair"))
 	return out
 

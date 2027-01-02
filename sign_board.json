@@ -1,0 +1,9 @@
+{
+	"ground": "cool gray 4",
+	"ground_value": "#c7dcd0",
+	"look": "stencil",
+	"max_merge": 16,
+	"paint": "warm gray 1",
+	"paint_value": "#2e222f",
+	"version": 1
+}

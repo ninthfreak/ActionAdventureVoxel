@@ -6,7 +6,8 @@ extends RefCounted
 ## (SpecialItem). lowpoly/front.py holds the same rule, and the Godot tests hold this to it corner for corner.
 ##
 ##   front   an open front: a V from the base of the neck down to its lowest button (to the chest, the belly or the
-##           waist), lapels rolled back from it (none, narrow, usual or wide; their own color role, "lapel"), and below
+##           waist), or open to the hem (owner, 2027-01: a jacket unzipped), the two fronts hanging HEM_APART from the
+##           middle; lapels rolled back from it (none, narrow, usual or wide; their own color role, "lapel"), and below
 ##           the button the fronts parted (closed, or 0.6, 1.2 or 1.8 apart at the waist line on each side, straight
 ##           down from there). Inside the V and the cutaway the item does not cover, and what is worn under it shows.
 ##   collar  a shirt's collar: a band round the neck ("collar"), with points, or with points spread and the neck open.
@@ -32,7 +33,9 @@ const NECK_HI := 1.2
 const WAIST := 14.0                 ## the waist line: where a skirt hangs from (the top of the hips)
 const V_TOP := 25.0                 ## a V starts at the base of the neck, this far out from the middle
 const V_TOP_X := 1.9
-const DEPTHS := {"to_chest": 18.5, "to_belly": 16.0, "to_waist": 14.8}       ## where the V ends: the button
+const DEPTHS := {"to_chest": 18.5, "to_belly": 16.0, "to_waist": 14.8, "to_hem": 16.0}  ## where the V ends: the
+                                    ## button; open to the hem there is no V, and it is where the lapels end
+const HEM_APART := 2.1              ## open to the hem: how far each front hangs from the middle from the waist line down
 const LAPEL_WIDTH := [0.0, 0.9, 1.5, 2.3]          ## none, narrow, usual, wide: out from the V at the gorge
 const LAPEL_GORGE := [0.0, 22.6, 22.6, 22.2]       ## the gorge: where the lapel is widest (it meets the collar)
 const LAPEL_STAND := 1.8                           ## how far a lapel stands over its item along the V
@@ -88,8 +91,12 @@ static func lapels_of(params: Dictionary) -> int:
 
 ## How far each front stands from the middle at the waist line (0: they meet), on the average body: drawn as wide as the
 ## body's front (width). A skirt on the same item parts as far there (LowpolyAssembler._layers, LowpolyShapes.skirt).
+## Open to the hem, it is HEM_APART whatever the cutaway.
 static func cutaway_of(params: Dictionary) -> float:
-	return float(CUTAWAY[clampi(LowpolyShapes._whole(settings("front", params)["cutaway"], 2), 0, CUTAWAY.size() - 1)])
+	var p := settings("front", params)
+	if LowpolyShapes._text(p["depth"]) == "to_hem":
+		return HEM_APART
+	return float(CUTAWAY[clampi(LowpolyShapes._whole(p["cutaway"], 2), 0, CUTAWAY.size() - 1)])
 
 
 ## What a shape cuts: [[what, corners, role, stand, rolls]], what "open" or "claim"; corners [[x out from the middle on
@@ -98,15 +105,23 @@ static func shapes(kind: String, params: Dictionary, regions: RegionMap) -> Arra
 	var p := settings(kind, params)
 	if kind == "front":
 		var button := float(DEPTHS.get(LowpolyShapes._text(p["depth"]), DEPTHS["to_belly"]))
+		var low := float(regions.band("hips").z0) - BELOW
+		var n := lapels_of(params)
+		if LowpolyShapes._text(p["depth"]) == "to_hem":             # one opening, straight-sided: the fronts hang apart
+			var lean := (V_TOP_X - HEM_APART) / (V_TOP - WAIST)
+			var fronts: Array = [["open", [[-1.0, low], [HEM_APART, low], [HEM_APART, WAIST], [V_TOP_X + lean * ABOVE, V_TOP + ABOVE],
+				[-1.0, V_TOP + ABOVE]], "", 0.0, false]]
+			if n > 0:
+				fronts.append(["claim", [[HEM_APART + lean * (button - WAIST), button], [V_TOP_X + float(LAPEL_WIDTH[n]), float(LAPEL_GORGE[n])],
+					[V_TOP_X, V_TOP]], "lapel", LAPEL_STAND, true])
+			return fronts
 		var slope := V_TOP_X / (V_TOP - button)
 		var out: Array = [["open", [[-1.0, button], [0.0, button], [V_TOP_X + slope * ABOVE, V_TOP + ABOVE], [-1.0, V_TOP + ABOVE]],
 			"", 0.0, false]]
 		var apart := cutaway_of(params)
 		if apart > 0.0:
 			var top := maxf(minf(button - 0.5, CUTAWAY_TOP), WAIST + CUTAWAY_LOW)
-			var low := float(regions.band("hips").z0) - BELOW
 			out.append(["open", [[-1.0, low], [apart, low], [apart, WAIST], [0.0, top], [-1.0, top]], "", 0.0, false])
-		var n := lapels_of(params)
 		if n > 0:
 			out.append(["claim", [[0.0, button], [V_TOP_X + float(LAPEL_WIDTH[n]), float(LAPEL_GORGE[n])], [V_TOP_X, V_TOP]],
 				"lapel", LAPEL_STAND, true])

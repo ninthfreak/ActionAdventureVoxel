@@ -22,17 +22,23 @@ extends RefCounted
 ## shaft's end is the point it is mounted by (its outlet "shaft"). Its clip "Running" is one whole cycle, two turns of the
 ## crank, and does not run by itself: the game starts it (EngineMount).
 ##
-## It is one of four sizes (ROOMS; owner, 2026-12: small, medium, large, huge), worked out, never chosen: the smallest whose
+## It is one of five sizes (ROOMS; owner, 2026-12: small, medium, large, huge; 2027-01: giant, for what stays where it is built), worked out, never chosen: the smallest whose
 ## room it does not stick out of. A room is a box back from the shaft's end, the shaft in the middle of its width and "up" over
 ## its floor. A mount in equipment has a size too, and takes an engine of that size or any smaller one. On feet, an engine
 ## stands as high as its size's shaft does; bare, the game's stand makes up what is left.
+##
+## Wider than 30 cm (HOUSE), it is an engine house's: on feet it stands on a solid base down to the floor, and it is set in its blocks by
+## its shaft, whose end is the end of them, in the middle of an odd number of blocks, so that it meets a shaft in a wall. None of that
+## touches a smaller engine, one of the size "giant" too: maps hold their codes.
 
 const INLINE := "inline"
 const VEE := "vee"
 const FLAT := "flat"
 const LAYOUTS: Array[String] = [INLINE, VEE, FLAT]
 const COUNTS := {INLINE: [1, 2, 3, 4, 5, 6, 8], VEE: [2, 4, 6, 8, 10, 12], FLAT: [2, 4, 6, 8, 12]}
-const BORES: Array = [5.0, 6.5, 8.0, 9.0, 10.0, 11.5, 13.0, 16.0, 20.0, 25.0, 30.0]
+const BORES: Array = [5.0, 6.5, 8.0, 9.0, 10.0, 11.5, 13.0, 16.0, 20.0, 25.0, 30.0, 45.0, 60.0]
+const HOUSE := 30.0                   ## cm of bore: wider, it is built in an engine house
+const MOST_BLOCKS := 11               ## an engine is this many blocks each way at most (any other object ObjectShape.MAX_BLOCKS)
 const VALVES: Array[String] = ["pushrod", "sohc", "dohc"]
 const COOLINGS: Array[String] = ["air", "water"]
 const FUELS: Array[String] = ["standard", "spec", "duty"]
@@ -42,10 +48,11 @@ const CHOICES := {"layout": LAYOUTS, "bore": BORES, "valves": VALVES, "cooling":
 const START := {"layout": INLINE, "cylinders": 1, "bore": 6.5, "valves": "pushrod", "cooling": "air", "fuel": "standard", "feed": "carburetor", "mount": "feet"}
 const PLACE_NAME := "Engine"            ## a mount for one, in another object
 const SIZES := EngineMount.SIZES
-const SIZE_LABELS := {"small": "Small", "medium": "Medium", "large": "Large", "huge": "Huge"}
+const SIZE_LABELS := {"small": "Small", "medium": "Medium", "large": "Large", "huge": "Huge", "giant": "Giant"}
 ## Each size's room, in meters: how wide, how deep back from the shaft's end, how tall, and how far up the shaft is in it.
-const ROOMS := {"small": {"wide": 0.5, "deep": 0.5, "tall": 0.55, "up": 0.19}, "medium": {"wide": 0.8, "deep": 1.2, "tall": 0.9, "up": 0.3},
-	"large": {"wide": 1.4, "deep": 2.2, "tall": 1.5, "up": 0.6}, "huge": {"wide": 2.0, "deep": 4.0, "tall": 3.0, "up": 0.9}}
+const ROOMS := {"small": {"wide": 0.56, "deep": 0.55, "tall": 0.59, "up": 0.19}, "medium": {"wide": 0.9, "deep": 1.33, "tall": 0.97, "up": 0.3},
+	"large": {"wide": 1.56, "deep": 2.43, "tall": 1.6, "up": 0.6}, "huge": {"wide": 2.22, "deep": 4.4, "tall": 3.2, "up": 0.9},
+	"giant": {"wide": 5.8, "deep": 11.0, "tall": 6.1, "up": 2.5}}
 const MOST_TURNS := 1000.0
 const MOST_KW := 5000.0
 ## The power rules (owner, 2026-12: "simple engine power rules. We'll revise them later"): all of them are these numbers.
@@ -60,6 +67,8 @@ const PRESSURE := {"standard": 13.0, "spec": 16.0, "duty": 14.0}
 const IDLE_SPEED := 2.5
 const HP := 1.341                     ## to a kW
 const OPEN_WHEELS := 9.0              ## cm of bore
+const CODE := "engine-"               ## how an engine's code begins (code_of), and its letter for each layout
+const KINDS := {INLINE: "i", VEE: "v", FLAT: "f"}
 const CRANK := "Crank"
 const FAN := "Fan"
 const MAGNETO := "Magneto"
@@ -70,9 +79,11 @@ const RUN_TIME := 1.2                 ## seconds (so 100 rpm), and how many time
 const TURNS := {CRANK: 2, FAN: 3, MAGNETO: 4}
 const PAINT := {"iron": "cool gray 3", "paint": "brown 3", "steel": "sage 2", "bright": "cool gray 4", "exhaust": "warm gray 3", "rubber": "sage 1", "slots": "warm gray 1", "lead": "brown 5"}
 const CAPS := {"standard": ["standard cap", "blue 5"], "spec": ["spec cap", "purple 2"], "duty": ["duty cap", "green 4"]}
+const BOLD := 1.1                     ## an engine is drawn this much bigger than its bore makes it (owner, 2027-01: "10% larger than real-world
+                                      ## scale"), and its covers, fan, rails, pipes, hoses and filters are bigger still, to read from afar
 const DECK := 2.45                    ## bores from the crank to the top of the block
 const HEAD := 3.2                     ## to the top of the head
-const COVER := 3.75                   ## and of its cover
+const COVER := 3.97                   ## and of its cover
 static var _made := {}                 ## an engine's values, as text -> MADE, as made from them, and its "size" and "over"
 
 static var _lock := Mutex.new()
@@ -88,6 +99,7 @@ var ends := []                        ## its lowest and highest corners
 var on := ""                          ## the piece the parts being made are in
 var air: bool
 var feet: bool
+var house: bool                       ## wider than HOUSE
 
 static func make(id: String, name: String, raw: Dictionary = START) -> GarmentItem:
 	var item := ObjectShape.make(id, name)
@@ -297,7 +309,7 @@ static func _made_of(item: GarmentItem) -> Dictionary:
 			over.append(maker._over(size))
 		var fits := over.find("")
 		var size: String = SIZES[fits] if fits >= 0 else ""
-		if maker.feet and not size.is_empty() and ROOMS[size]["up"] / FigureAxes.UNIT > maker.lift:
+		if maker.feet and not size.is_empty() and (size != SIZES[-1] or maker.house) and ROOMS[size]["up"] / FigureAxes.UNIT > maker.lift:
 			maker = EngineShape.new()
 			maker._make(one, ROOMS[size]["up"] / FigureAxes.UNIT)
 			ends = maker.ends
@@ -326,6 +338,42 @@ static func full_kind_of(values: Dictionary) -> String:
 	return kind_of(values) + ("" if values["valves"] == "pushrod" else " " + String(values["valves"]).to_upper())
 
 
+## An engine's code: all its values in one short id, "engine-v8-100-dohc-water-spec-injection-bare" (the bore in mm). The game
+## keeps it where it would keep an object's id, and builds the engine from it (docs/ENGINE_CODES.md): none has to be saved.
+## Maps hold codes, so what one means never changes: no word of CHOICES is renamed, and a value added later is left out of the
+## code of an engine that has the first of its choices.
+static func code_of(raw: Dictionary) -> String:
+	var values := clean(raw)
+	return CODE + "-".join([KINDS[values["layout"]] + str(values["cylinders"]), str(roundi(10.0 * float(values["bore"]))), values["valves"],
+		values["cooling"], values["fuel"], values["feed"], values["mount"]])
+
+
+## The values a code says; {} for what is not exactly an engine's code.
+static func from_code(code: String) -> Dictionary:
+	if not code.begins_with(CODE):
+		return {}
+	var words := code.trim_prefix(CODE).split("-")
+	if words.size() != 7 or words[0].length() < 2:
+		return {}
+	var layout: Variant = KINDS.find_key(words[0][0])
+	if layout == null:
+		return {}
+	var values := clean({"layout": layout, "cylinders": words[0].substr(1).to_int(), "bore": words[1].to_int() / 10.0,
+		"valves": words[2], "cooling": words[3], "fuel": words[4], "feed": words[5], "mount": words[6]})
+	return values if code_of(values) == code else {}
+
+
+## The engine a code says, its code for its id, named for people; null for what is no code.
+static func make_coded(code: String) -> GarmentItem:
+	var values := from_code(code)
+	return null if values.is_empty() else make(code, name_of(values), values)
+
+
+## An engine's name by its values: "V8 DOHC, 10 cm".
+static func name_of(values: Dictionary) -> String:
+	return "%s, %s cm" % [full_kind_of(values), str(float(values["bore"])).trim_suffix(".0")]
+
+
 ## How far it sticks out of a size's room, in words: "" if it does not.
 func _over(size: String) -> String:
 	var shaft := shaft_of(it)
@@ -349,18 +397,20 @@ func _make(item: GarmentItem, up: float = 0.0) -> void:
 	it.outlets.clear()
 	it.clips.clear()
 	it.spots.clear()
-	b = 0.24 * float(v["bore"])
+	b = 0.24 * BOLD * float(v["bore"])
 	air = v["cooling"] == "air"
 	feet = v["mount"] == "feet"
+	house = v["bore"] > HOUSE
 	var n: int = v["cylinders"]
 	m = n if v["layout"] == INLINE else n / 2
 	pitch = (1.72 if air else 1.28) * b
 	long = m * pitch + (0.0 if m == n or air else 0.3 * b) + (0.25 * b if not air else 0.0)
-	lift = (1.75 if n == 1 else 2.45) * b
+	var true_b := b / BOLD                                                         # the shaft is no higher for being drawn bold: maps and mounts go by it
+	lift = (1.75 if n == 1 else 2.45) * true_b
 	if feet:
-		lift += 0.45 * b
+		lift += 0.45 * true_b
 	if big_wheel():
-		lift = maxf(lift, 2.75 * b)
+		lift = maxf(lift, 2.75 * true_b)
 	lift = maxf(lift, up)
 	_turning(CRANK, at(0, 0, 0))
 	if n > 1:
@@ -400,18 +450,23 @@ static func _colors(item: GarmentItem) -> void:
 	item.finishes = LightSettings.clean_finishes(item.finishes, item.roles)
 
 
-## Set it in the middle of the fewest blocks that hold it.
+## Set it in the middle of the fewest blocks that hold it; an engine house's by its shaft, in the middle of an odd number of them across,
+## its end at the end of them.
 func _settle() -> void:
 	var lo: Vector3 = ends[0]
 	var hi: Vector3 = ends[1]
 	var by := -0.5 * (lo + hi)
+	var size := (hi - lo) / BlockShape.CELL
+	if house:
+		size.x = 2.0 * maxf(-lo.x, hi.x) / BlockShape.CELL
+		size.x = 2.0 * ceilf(0.5 * (size.x - 0.01 - 1.0)) + 1.0
+		by = Vector3(0.0, 0.5 * ceilf(size.y - 0.01) * BlockShape.CELL - hi.y, 0.0)
 	ends = [lo + Vector3(by.x, by.y, 0.0), hi + Vector3(by.x, by.y, 0.0)]
 	for list: Array in [[it.parts, "position"], [it.pieces, "pivot"], [it.outlets, "place"]]:
 		for thing: Dictionary in list[0]:
 			var p: Array = thing[list[1]]
 			thing[list[1]] = [_r(float(p[0]) + by.x), _r(float(p[1]) + by.y), _r(float(p[2]))]
-	var size := (hi - lo) / BlockShape.CELL
-	it.blocks_size = ObjectShape.clean_size([ceili(size.x - 0.01), ceili(size.y - 0.01), ceili(hi.z / BlockShape.CELL - 0.01)])
+	it.blocks_size = ObjectShape.clean_size([ceili(size.x - 0.01), ceili(size.y - 0.01), ceili(hi.z / BlockShape.CELL - 0.01)], MOST_BLOCKS)
 
 
 static func _r(x: float) -> float:
@@ -532,26 +587,26 @@ func _bottom() -> void:
 	var e := 0.5 * long
 	if v["cylinders"] == 1:
 		spin("iron", at(0, -0.85 * b, 0), at(0, 0.85 * b, 0), 2.7, [[13, 0], [16, 2], [16, 14], [13, 16]], 10)
-		box("iron", [-0.95, 0.95], [-0.8 * b, 0.8 * b], [-1.6, 0.0])
-		box("steel", [-1.05, 1.05], [-0.95 * b, 0.95 * b], [-1.75, -1.5])
+		box("iron", [-0.95, 0.95], [-0.8 * b, 0.8 * b], [-1.5, 0.0])
+		box("steel", [-1.05, 1.05], [-0.95 * b, 0.95 * b], [-1.75 / BOLD, -1.4])
 		bar("slots", at(0.9, 0.5 * b, -0.9), at(1.25, 0.5 * b, -0.75), 0.4, 6)      # where its oil goes in
 		return
 	if v["layout"] == FLAT:
 		outline("iron", [-1.25, 1.25], [-e, e], [-1.25, 1.15], EIGHT)
-		outline("steel", [-1.0, 1.0], [-e + 0.1 * b, e - 0.1 * b], [-1.9, -1.2], [[3, 0], [13, 0], [16, 16], [0, 16]])
+		outline("steel", [-1.0, 1.0], [-e + 0.1 * b, e - 0.1 * b], [-1.9 / BOLD, -1.2], [[3, 0], [13, 0], [16, 16], [0, 16]])
 	else:
 		outline("iron", [-1.15, 1.15], [-e, e], [-1.0, 1.15], [[0, 0], [16, 0], [16, 10], [13, 16], [3, 16], [0, 10]])
 		if v["layout"] == VEE:
 			box("iron", [-0.62, 0.62], [-e, e], [1.0, 1.75])
 		box("steel", [-1.25, 1.25], [-e, e], [-1.12, -0.98])                       # the oil pan and its lip
-		outline("steel", [-1.05, 1.05], [-e + 0.1 * b, e - 0.1 * b], [-2.3, -1.1],
+		outline("steel", [-1.05, 1.05], [-e + 0.1 * b, e - 0.1 * b], [-2.3 / BOLD, -1.1],
 			[[3, 0], [13, 0], [16, 10], [16, 16], [0, 16], [0, 10]])
 	for k in m + 1:                                                                # ribs down the crankcase
 		var y := lerpf(-e + 0.08 * b, e - 0.08 * b, k / float(m))
 		for s: float in [-1.0, 1.0]:
 			box("iron", [minf(s * 1.1, s * 1.3), maxf(s * 1.1, s * 1.3)], [y - 0.07 * b, y + 0.07 * b], [-0.98, 0.4])
 	var oil := -e + 0.5 * b
-	spin("paint", at(1.2, oil, -0.35), at(1.95, oil, -0.35), 0.75, [[16, 0], [16, 13], [12, 16]], 10)
+	spin("paint", at(1.2, oil, -0.35), at(1.95, oil, -0.35), 0.92, [[16, 0], [16, 13], [12, 16]], 10)
 
 
 ## A bank of cylinders: its block and head in one, or a finned cylinder and head for each.
@@ -568,11 +623,11 @@ func _bank(bank: Array) -> void:
 		var half := 1.0 if twin else 0.76
 		lbox("iron", [-half, half], ends, [DECK + 0.07, HEAD], lean)
 		if v["valves"] == "pushrod":
-			outline("paint", [-0.5, 0.5], [ends[0] + 0.12 * b, ends[1] - 0.12 * b], [HEAD, COVER], LID, lean)
+			outline("paint", [-0.66, 0.66], [ends[0] + 0.08 * b, ends[1] - 0.08 * b], [HEAD, COVER], LID, lean)
 		if o > 0.0:
 			var oil: float = ends[0] + 0.5 * b
 			var cw := 0.56 if twin else 0.0
-			bar("slots", tilted(cw, oil, COVER - 0.05, lean), tilted(cw, oil, COVER + 0.22, lean), 0.5, 8)
+			bar("slots", tilted(cw, oil, COVER - 0.05, lean), tilted(cw, oil, COVER + 0.26, lean), 0.62, 8)
 		if v["cylinders"] == 1:                                                    # a hopper: water round it, that boils away
 			outline("iron", [-1.0, 1.0], [-0.95 * b, 0.95 * b], [0.9, 2.3], [[2, 0], [14, 0], [16, 4], [16, 16], [0, 16], [0, 4]])
 			box("steel", [-1.08, 1.08], [-1.03 * b, 1.03 * b], [2.2, 2.34])
@@ -592,13 +647,13 @@ func _bank(bank: Array) -> void:
 		var foot := tilted(0.0 if twin else (-o * 0.35 if air else o * 0.62), y + plug_y, HEAD - 0.05 if air or twin else HEAD - 0.2, lean)
 		var tip := tilted(w, y + plug_y, u, lean)
 		if v["fuel"] == "duty":                                                    # an injector, or a plug and its lead
-			bar("bright", foot, tip, 0.3, 6)
+			bar("bright", foot, tip, 0.38, 6)
 		else:
 			var mid := [lerpf(foot[0], tip[0], 0.5), lerpf(foot[1], tip[1], 0.5), lerpf(foot[2], tip[2], 0.5)]
-			bar("bright", foot, mid, 0.22, 6)
-			bar("rubber", mid, tip, 0.3, 6)
+			bar("bright", foot, mid, 0.3, 6)
+			bar("rubber", mid, tip, 0.4, 6)
 	if v["fuel"] != "duty" and m > 1:                                              # the leads, gathered in a tube
-		bar("lead", tilted(w, off + _ys(0) + plug_y, u, lean), tilted(w, off + _ys(m - 1) + plug_y, u, lean), 0.17, 6)
+		bar("lead", tilted(w, off + _ys(0) + plug_y, u, lean), tilted(w, off + _ys(m - 1) + plug_y, u, lean), 0.26, 6)
 	_exhaust(lean, o, off)
 
 
@@ -606,8 +661,8 @@ func _bank(bank: Array) -> void:
 ## one; else on the outside.
 func _plug_tip(o: float) -> Vector2:
 	if v["valves"] == "dohc":
-		return Vector2(0.0, HEAD + 0.68)
-	return Vector2(-o * 0.62, HEAD + 0.55) if air else Vector2(o * 1.12, HEAD + 0.22)
+		return Vector2(0.0, COVER + 0.22)
+	return Vector2(-o * 0.86, HEAD + 0.62) if air else Vector2(o * 1.16, HEAD + 0.26)
 
 
 ## A cam or two over a bank: a cover all along it for each, its round end showing at the front, and the case their chain runs
@@ -617,15 +672,15 @@ func _cams(bank: Array, ends: Array, twin: bool) -> void:
 	var y: Array = [-0.5 * long - 0.26 * b, ends[0] + 0.12 * b]
 	if v["cylinders"] == 1:
 		y = [0.72 * b, (0.94 if big_wheel() else 1.02) * b]
-	var half := 0.44 if air else 0.6
+	var half := 0.52 if air else 0.68
 	var top := COVER - 0.05
 	outline("steel", [-half, half], y, [0.7, HEAD], [[0, 0], [16, 0], [16, 16], [0, 16]], lean)
 	if twin:                                                                       # wider where it reaches the two
-		outline("steel", [-0.95, 0.95], y, [DECK - 0.15, top], [[3, 0], [13, 0], [16, 5], [16, 12], [14, 16], [2, 16], [0, 12], [0, 5]], lean)
+		outline("steel", [-1.03, 1.03], y, [DECK - 0.15, top], [[3, 0], [13, 0], [16, 5], [16, 12], [14, 16], [2, 16], [0, 12], [0, 5]], lean)
 	else:
 		outline("steel", [-half - 0.06, half + 0.06], y, [HEAD - 0.1, top], LID, lean)
 	for w: float in [-0.56, 0.56] if twin else [0.0]:
-		var wide := 0.34 if twin else half
+		var wide := 0.41 if twin else half
 		outline("paint", [w - wide, w + wide], [ends[0] + 0.1 * b, ends[1] - 0.06 * b], [HEAD, COVER], LID, lean)
 		if v["cylinders"] > 1:
 			bar("bright", tilted(w, y[0] + 0.05 * b, HEAD + 0.2, lean), tilted(w, y[0] - 0.08 * b, HEAD + 0.2, lean), 0.5, 10)
@@ -640,7 +695,7 @@ func _finned(y: float, lean: float, o: float) -> void:
 		lbox("iron", [-0.85, 0.85], [y - 0.8 * b, y + 0.8 * b], [DECK + 0.05 + 0.25 * f, DECK + 0.18 + 0.25 * f], lean)
 	if v["valves"] != "pushrod":
 		return
-	outline("paint", [-0.55, 0.55], [y - 0.55 * b, y + 0.55 * b], [HEAD, HEAD + 0.4], LID, lean)
+	outline("paint", [-0.66, 0.66], [y - 0.66 * b, y + 0.66 * b], [HEAD, HEAD + 0.58], LID, lean)
 	for q: float in [-0.3, 0.3]:                                                   # its push rods
 		bar("bright", tilted(o * 0.86, y + q * b, 0.8, lean), tilted(o * 0.72, y + q * b, DECK + 0.1, lean), 0.17, 6)
 
@@ -652,9 +707,10 @@ func _exhaust(lean: float, o: float, off: float) -> void:
 		bar("exhaust", at(0.5, 0, u), at(1.45, 0, u), 0.5, 8)
 		if big_wheel():                                                            # up in the air
 			bar("exhaust", at(1.4, 0, u - 0.15), at(1.4, 0, u + 0.9), 0.5)
-			bar("exhaust", at(1.4, 0, u + 0.8), at(1.4, 0, u + 2.4), 1.0, 10)
-			bar("slots", at(1.4, 0, u + 2.35), at(1.4, 0, u + 2.9), 0.42, 8)
-			_exhaust_at(at(1.4, 0, u + 2.9), "+z")
+			var less := 0.35 if house else 0.0                                     # under the roof
+			bar("exhaust", at(1.4, 0, u + 0.8), at(1.4, 0, u + 2.4 - less), 1.0, 10)
+			bar("slots", at(1.4, 0, u + 2.35 - less), at(1.4, 0, u + 2.9 - less), 0.42, 8)
+			_exhaust_at(at(1.4, 0, u + 2.9 - less), "+z")
 			return
 		spin("exhaust", at(1.65, -0.85 * b, u), at(1.65, 0.85 * b, u), 1.15, [[13, 0], [16, 2], [16, 14], [13, 16]], 8)
 		for k in 4:
@@ -665,17 +721,17 @@ func _exhaust(lean: float, o: float, off: float) -> void:
 	var out := o * 1.3
 	for k in m:
 		var y := off + _ys(k)
-		pipe("exhaust", [tilted(o * 0.7, y, u, lean), tilted(o * 1.05, y, u, lean), tilted(out, y + 0.2 * b, u - 0.35, lean)], 0.42, 6)
+		pipe("exhaust", [tilted(o * 0.7, y, u, lean), tilted(o * 1.05, y, u, lean), tilted(out, y + 0.2 * b, u - 0.35, lean)], 0.52, 6)
 	var back := off + _ys(m - 1) + 0.75 * b
-	bar("exhaust", tilted(out, off + _ys(0) - 0.05 * b, u - 0.42, lean), tilted(out, back, u - 0.42, lean), 0.55, 8)
+	bar("exhaust", tilted(out, off + _ys(0) - 0.05 * b, u - 0.42, lean), tilted(out, back, u - 0.42, lean), 0.7, 8)
 	var from := tilted(out, back - 0.1 * b, u - 0.42, lean)
 	var end := [from[0], back + 1.1 * b, from[2]]
 	if v["layout"] == FLAT:
-		bar("exhaust", from, end, 0.5)
+		bar("exhaust", from, end, 0.62)
 	else:
 		end[2] = lift - 1.05 * b
-		pipe("exhaust", [from, [from[0], back + 0.25 * b, from[2] - 0.35 * b], [from[0], back + 0.35 * b, lift - 0.9 * b], end], 0.5)
-	bar("steel", [end[0], end[1] - 0.1 * b, end[2]], [end[0], end[1] + 0.05 * b, end[2]], 0.75, 8)
+		pipe("exhaust", [from, [from[0], back + 0.25 * b, from[2] - 0.35 * b], [from[0], back + 0.35 * b, lift - 0.9 * b], end], 0.62)
+	bar("steel", [end[0], end[1] - 0.1 * b, end[2]], [end[0], end[1] + 0.05 * b, end[2]], 0.88, 8)
 	_exhaust_at([end[0], end[1] + 0.05 * b, end[2]], "+y")
 
 
@@ -708,7 +764,7 @@ func _intake() -> void:
 	elif v["layout"] == FLAT:
 		z = 1.95
 	elif _lean() < 40.0:
-		z = port_z + 0.75
+		z = port_z + (0.6 if house else 0.75)                                      # a house has a roof
 	var half := 0.42 if v["layout"] == VEE else 0.38
 	var end := 0.5 * m * pitch - 0.25 * pitch
 	if carb and v["layout"] != INLINE:
@@ -723,33 +779,38 @@ func _intake() -> void:
 			if v["layout"] == FLAT:
 				path.append(at(bank[1] * (u - 0.25), y, z - 0.25))
 			path.append(port.call(bank, y))
-			pipe("iron", path, 0.42, 6)
+			pipe("iron", path, 0.52, 6)
 	if carb:
 		box("bright", [x - 0.42, x + 0.42], [-0.42 * b, 0.42 * b], [z + 0.3, z + 0.95])
 		bar("bright", at(x, -0.4 * b, z + 0.55), at(x, -0.75 * b, z + 0.55), 0.3, 6)
 		if not feet:
 			_cap(at(x, -0.75 * b, z + 0.62), 0.45)
 		bar("steel", at(x, 0, z + 0.9), at(x, 0, z + 1.05), 0.8, 10)
-		spin("paint", at(x, 0, z + 1.05), at(x, 0, z + 1.6), 2.5, [[15, 0], [16, 3], [16, 13], [14, 16]], 14)
-		bar("slots", at(x, 0, z + 1.58), at(x, 0, z + 1.75), 0.35, 6)
+		spin("paint", at(x, 0, z + 1.05), at(x, 0, z + 1.7), 2.8, [[15, 0], [16, 3], [16, 13], [14, 16]], 14)
+		bar("slots", at(x, 0, z + 1.68), at(x, 0, z + 1.87), 0.42, 6)
 		return
 	if feet:                                                                       # the filter stands up, clear of the tank
 		var y := end - 0.4 * b
 		bar("steel", at(x, y, z + 0.3), at(x, y, z + 0.6), 0.55, 8)
-		spin("rubber", at(x, y, z + 0.55), at(x, y, z + 1.8), 1.2, [[12, 0], [16, 2], [16, 14], [12, 16]], 10)
+		spin("rubber", at(x, y, z + 0.55), at(x, y, z + 1.9), 1.45, [[12, 0], [16, 2], [16, 14], [12, 16]], 10)
 	else:                                                                          # or lies behind, over the gearbox
 		bar("steel", at(x, end - 0.1 * b, z), at(x, end + 0.45 * b, z), 0.55, 8)
-		spin("rubber", at(x, end + 0.4 * b, z), at(x, end + 1.85 * b, z), 1.2, [[12, 0], [16, 2], [16, 14], [12, 16]], 10)
+		spin("rubber", at(x, end + 0.4 * b, z), at(x, end + 1.85 * b, z), 1.45, [[12, 0], [16, 2], [16, 14], [12, 16]], 10)
 	for bank: Array in banks:                                                      # the rail, and an injector for each
-		var w: float = -bank[1] * (1.12 if v["valves"] == "dohc" else 0.62)
+		var w: float = -bank[1] * _rail_w()
 		var ru := HEAD + 0.28 if v["valves"] != "dohc" else HEAD + 0.1
-		bar("bright", tilted(w, bank[2] + _ys(0) - 0.25 * b, ru, bank[0]), tilted(w, bank[2] + _ys(m - 1) + 0.25 * b, ru, bank[0]), 0.2, 6)
+		bar("bright", tilted(w, bank[2] + _ys(0) - 0.25 * b, ru, bank[0]), tilted(w, bank[2] + _ys(m - 1) + 0.25 * b, ru, bank[0]), 0.38, 8)
 		for k in m:
-			bar("bright", tilted(w * 0.92, bank[2] + _ys(k), HEAD - 0.2, bank[0]), tilted(w, bank[2] + _ys(k), ru, bank[0]), 0.3, 6)
+			bar("bright", tilted(w * 0.92, bank[2] + _ys(k), HEAD - 0.2, bank[0]), tilted(w, bank[2] + _ys(k), ru, bank[0]), 0.42, 6)
 	if v["layout"] == INLINE:
 		_pump(-1.05, -0.12 * long, 0.75, mini(m, 6))
 	else:
 		_pump(-1.6, -0.5 * long + 0.7 * b, -0.45, mini(m, 6))
+
+
+## How far from the middle of a head its fuel rail is: beside its covers.
+func _rail_w() -> float:
+	return 1.2 if v["valves"] == "dohc" else 0.9
 
 
 ## The pump that injects the fuel, a row of plungers, and the lines from it.
@@ -758,20 +819,20 @@ func _pump(x: float, y: float, z: float, n: int) -> void:
 	var plunger := func(k: int, up: float) -> Array: return at(x, y + (k - 0.5 * (n - 1)) * 0.28 * b, z + up)
 	box("steel", [x - 0.32, x + 0.32], [y - 0.5 * l, y + 0.5 * l], [z - 0.4, z + 0.25])
 	for k in n:
-		bar("bright", plunger.call(k, 0.2), plunger.call(k, 0.5), 0.2, 6)
+		bar("bright", plunger.call(k, 0.2), plunger.call(k, 0.5), 0.23, 6)
 	if v["cylinders"] == 1:
-		pipe("bright", [at(x, y, z + 0.45), at(x - 0.05, y, 2.0), at(-0.62, 0.3 * b, HEAD + 0.5)], 0.12, 5)
+		pipe("bright", [at(x, y, z + 0.45), at(x - 0.05, y, 2.0), at(-0.72, 0.3 * b, HEAD + 0.5)], 0.18, 5)
 		return
 	box("steel", [x - 0.2, x + 0.2], [y + 0.5 * l - 0.05 * b, y + 0.5 * l + 0.55 * b], [z - 0.3, z + 0.12])
 	if not feet:
 		_cap(at(x, y + 0.5 * l + 0.28 * b, z + 0.12), 0.5)
 	if v["layout"] == INLINE:
 		for k in n:
-			pipe("bright", [plunger.call(k, 0.45), at(-0.95, _ys(k) - 0.15 * b, DECK - 0.2), at(-0.62, _ys(k) - 0.15 * b, HEAD + 0.28)], 0.12, 5)
+			pipe("bright", [plunger.call(k, 0.45), at(-0.95, _ys(k) - 0.15 * b, DECK - 0.2), at(-_rail_w(), _ys(k) - 0.15 * b, HEAD + 0.28)], 0.17, 5)
 		return
 	for bank: Array in _banks():
 		pipe("bright", [at(x, y - 0.5 * l + 0.2 * b, z + 0.45), at(-0.95, -0.5 * long - 0.12 * b, 0.6),
-			tilted(-bank[1] * 0.62, bank[2] + _ys(0) - 0.2 * b, HEAD + 0.28, bank[0])], 0.14, 5)
+			tilted(-bank[1] * _rail_w(), bank[2] + _ys(0) - 0.2 * b, HEAD + 0.28, bank[0])], 0.22, 5)
 
 
 func _front() -> void:
@@ -784,7 +845,7 @@ func _front() -> void:
 			on = ""
 			return
 		f = -0.8 * b                                                               # its flywheel is its fan, in a cover
-		spin("paint", at(0, f, 0), at(0, f - 0.95 * b, 0), 3.4, [[16, 0], [16, 11], [13, 16]], 14)
+		spin("paint", at(0, f, 0), at(0, f - 0.95 * b, 0), 3.16, [[16, 0], [16, 11], [13, 16]], 14)
 		if air:                                                                    # which leads its air up to the fins
 			outline("paint", [-0.95, 0.95], [f - 0.5 * b, f + 0.1 * b], [1.0, DECK + 0.35], [[0, 0], [16, 0], [14, 16], [2, 16]])
 		bar("slots", at(0, f - 0.9 * b, 0), at(0, f - 1.0 * b, 0), 2.1, 12)
@@ -814,17 +875,17 @@ func _front() -> void:
 				at(pulley[1] + r * cos(a), f - 0.78 * b, pulley[2] + r * sin(a)), 0.16 * pulley[3], 6)
 	on = ""
 	bar("steel", at(0, f, fan_z), at(0, f - 0.3 * b, fan_z), 0.75, 8)
-	bar("rubber", at(-1.2, f + 0.8 * b, 0.95), at(-1.2, f - 0.32 * b, 0.95), 0.72, 10)
+	bar("rubber", at(-1.2, f + 0.8 * b, 0.95), at(-1.2, f - 0.32 * b, 0.95), 0.86, 10)
 	var y := f - 0.51 * b                                                          # the belt round the three
-	strap("slots", at(0.72, y, 0.1), at(0.45, y, fan_z + 0.08), 0.12, 0.24)
-	strap("slots", at(-0.3, y, fan_z + 0.42), at(-1.42, y, 1.22), 0.12, 0.24)
-	strap("slots", at(-1.5, y, 0.8), at(-0.62, y, -0.42), 0.12, 0.24)
+	strap("slots", at(0.72, y, 0.1), at(0.45, y, fan_z + 0.08), 0.17, 0.32)
+	strap("slots", at(-0.3, y, fan_z + 0.42), at(-1.42, y, 1.22), 0.17, 0.32)
+	strap("slots", at(-1.5, y, 0.8), at(-0.62, y, -0.42), 0.17, 0.32)
 	on = FAN
 	var fy := f - 0.95 * b
-	bar("steel", at(0, f - 0.7 * b, fan_z), at(0, fy - 0.12 * b, fan_z), 0.6, 8)
+	bar("steel", at(0, f - 0.7 * b, fan_z), at(0, fy - 0.12 * b, fan_z), 0.75, 8)
 	for k in 6:
 		var a := TAU * (k + 0.25) / 6.0
-		_add(ObjectShape._part("box", "paint", at(0.98 * cos(a), fy, fan_z + 0.98 * sin(a)), [1.5 * b, 0.07 * b, 0.56 * b], _twisted(a)))
+		_add(ObjectShape._part("box", "paint", at(1.12 * cos(a), fy, fan_z + 1.12 * sin(a)), [1.76 * b, 0.1 * b, 0.74 * b], _twisted(a)))
 	on = ""
 	if not air:
 		_hoses(f)
@@ -837,42 +898,42 @@ func _front() -> void:
 				var over := 1.12 if v["layout"] == FLAT and bank[1] < 0.0 else -1.12
 				var first: float = bank[2] + _ys(0)
 				pipe("lead", [tilted(0, first, u, bank[0]), tilted(over, first - 0.2 * b, u, bank[0]), tilted(over, first - 0.3 * b, HEAD - 0.3, bank[0]),
-					at(-1.2, f + 0.3 * b, 1.25)], 0.17, 6)
+					at(-1.2, f + 0.3 * b, 1.25)], 0.24, 6)
 				continue
 			pipe("lead", [tilted(w, bank[2] + _ys(0) + (0.25 * b if air else 0.0), u, bank[0]), tilted(w, f - 0.1 * b, u - 0.5, bank[0]),
-				at(-1.2, f + 0.3 * b, 1.25)], 0.17, 6)
+				at(-1.2, f + 0.3 * b, 1.25)], 0.24, 6)
 
 
 ## The water out of each head; on feet, to a radiator in front of the fan, and back from it.
 func _hoses(f: float) -> void:
-	var top := 3.35
+	var top := 4.25                                                                # over the fan
 	for bank: Array in _banks():
 		var y: float = bank[2] - 0.5 * m * pitch
 		var path := [tilted(0, y + 0.1 * b, HEAD - 0.35, bank[0]), tilted(0, y - (0.4 if v["valves"] == "pushrod" else 0.62) * b, HEAD - 0.35, bank[0])]
 		if v["layout"] == INLINE:
-			path.append(at(0.3, f - 0.55 * b, HEAD + 0.3))
+			path.append(at(0.3, f - 0.4 * b, top if feet else HEAD + 0.3))
 		elif v["layout"] == VEE:
-			path.append(at(0.45 * bank[1], f - 0.55 * b, 3.0))
+			path.append(at(0.45 * bank[1], f - 0.4 * b, top if feet else 3.0))
 		else:
 			path.append(at(0.3 * bank[1], f - 0.2 * b, 1.75))
 		if feet and v["layout"] != FLAT:
 			path.append(at(path[-1][0] / b, f - 1.7 * b, top))
-		pipe("rubber", path, 0.5, 8)
+		pipe("rubber", path, 0.6, 8)
 	if not feet:
 		return
 	var r := f - 1.65 * b
 	var bottom := -1.5
-	box("slots", [-1.75, 1.75], [r - 0.32 * b, r - 0.08 * b], [bottom, top])        # the radiator
+	box("slots", [-1.95, 1.95], [r - 0.32 * b, r - 0.08 * b], [bottom, top])        # the radiator
 	for k in 7:
-		var x := lerpf(-1.6, 1.6, k / 6.0)
+		var x := lerpf(-1.8, 1.8, k / 6.0)
 		box("steel", [x - 0.09, x + 0.09], [r - 0.38 * b, r], [bottom, top])
 	for z: float in [bottom, top]:
-		box("iron", [-1.85, 1.85], [r - 0.5 * b, r + 0.05 * b], [z - 0.25, z + 0.25])
+		box("iron", [-2.05, 2.05], [r - 0.5 * b, r + 0.05 * b], [z - 0.25, z + 0.25])
 	bar("bright", at(0, r - 0.22 * b, top + 0.2), at(0, r - 0.22 * b, top + 0.45), 0.5, 8)
 	for s: float in [-1.0, 1.0]:
 		box("steel", [minf(s * 1.3, s * 1.55), maxf(s * 1.3, s * 1.55)], [r - 0.35 * b, r - 0.05 * b], [-lift / b + 0.2, bottom])
 	if v["layout"] == FLAT:
-		bar("rubber", at(0.9, r, top), at(0.9, f - 0.2 * b, 1.2), 0.45, 8)
+		pipe("rubber", [at(1.1, r, top), at(1.1, f - 0.4 * b, top), at(1.1, f - 0.3 * b, 1.0)], 0.5, 8)
 	bar("rubber", at(0.95, r - 0.05 * b, bottom), at(0.95, f - 0.1 * b, -0.6), 0.45, 8)
 
 
@@ -914,7 +975,7 @@ func _back() -> void:
 			var a := TAU * k / 5.0
 			bar("slots", at(0.85 * cos(a), y + 0.83 * b, 0.85 * sin(a)), at(0.85 * cos(a), y + 0.93 * b, 0.85 * sin(a)), 0.26, 6)
 		on = ""
-		bar("rubber", at(1.45, maxf(y - 1.1 * b, -y + 0.95 * b), -0.45), at(1.45, y + 0.35 * b, -0.45), 0.7, 10)    # the starter
+		bar("rubber", at(1.45, maxf(y - 1.1 * b, -y + 0.95 * b), -0.45), at(1.45, y + 0.35 * b, -0.45), 0.84, 10)    # the starter
 		bar("bright", at(1.45, y + 0.3 * b, -0.45), at(1.45, y + 0.5 * b, -0.45), 0.5, 8)
 
 
@@ -935,6 +996,27 @@ func _shaft() -> void:
 	it.outlets.append(ItemPoints.clean_outlet({"kind": ItemPoints.SHAFT, "place": at(0, end, 0), "way": "+y"}))
 
 
+## What an engine house's stands on: a bed of cast iron from the floor up to its crankcase, under its radiator and its tank too, with a
+## door to each crank in its sides. Under a big single it is low where its wheels turn.
+func _base(front: float, back: float, z: float) -> void:
+	var one: bool = v["cylinders"] == 1
+	var top := -2.65 if one else -1.75
+	var wide := 1.95 if one else 1.7
+	if one:
+		front = -1.8 * b
+		back = 1.8 * b
+		outline("iron", [-1.45, 1.45], [-0.8 * b, 0.8 * b], [top - 0.05, -1.55], [[0, 0], [16, 0], [13, 16], [3, 16]])
+	else:
+		outline("iron", [-1.6, 1.6], [-0.5 * long, 0.5 * long], [top - 0.05, -1.0], [[0, 0], [16, 0], [14, 16], [2, 16]])
+	box("iron", [-wide, wide], [front + 0.1 * b, back - 0.1 * b], [z, top])
+	box("steel", [-wide - 0.2, wide + 0.2], [front, back], [z, z + 0.2])
+	for s: float in [-1.0, 1.0]:
+		for k in m:
+			var y := _ys(k)
+			box("steel", [minf(s * wide, s * (wide + 0.08)), maxf(s * wide, s * (wide + 0.08))], [y - 0.44 * b, y + 0.44 * b], [z + 0.4, top - 0.2])
+			bar("slots", at(s * wide, y, 0.5 * (z + top) + 0.1), at(s * (wide + 0.16), y, 0.5 * (z + top) + 0.1), 0.3, 8)
+
+
 ## Two rails to stand on, and its own tank.
 func _feet() -> void:
 	var one: bool = v["cylinders"] == 1
@@ -946,8 +1028,10 @@ func _feet() -> void:
 		back = 0.5 * long + 1.5 * b
 		if not air:
 			front = -0.5 * long - 2.2 * b
-	var top := -1.75 if one else -0.9
-	for s: float in [-1.0, 1.0]:
+	var top := -1.6 if one else -0.9
+	if house:
+		_base(front, back, z)
+	for s: float in [-1.0, 1.0] if not house else []:
 		var x := [minf(s * 0.75, s * 1.35), maxf(s * 0.75, s * 1.35)] if one else [minf(s * 1.15, s * 1.6), maxf(s * 1.15, s * 1.6)]
 		box("steel", x, [front, back], [z, z + 0.35])
 		for q: float in [-1.0, 1.0]:

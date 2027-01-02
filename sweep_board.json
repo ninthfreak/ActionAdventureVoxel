@@ -1,0 +1,18 @@
+{
+	"carriage_accel": 120.0,
+	"carriage_speed": 40.0,
+	"color_a": "warm gray 1",
+	"color_a_value": "#2e222f",
+	"color_b": "flame 5",
+	"color_b_value": "#f9c22b",
+	"flip_time": 0.08,
+	"max_merge": 16,
+	"park_side": "right",
+	"pixels_per_block": 32,
+	"row_jitter": 0.006,
+	"sound": true,
+	"sound_bus": "Master",
+	"sound_volume_db": -6.0,
+	"turnaround_pause": 0.25,
+	"version": 1
+}
