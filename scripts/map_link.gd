@@ -379,16 +379,19 @@ func _undo_edit() -> Dictionary:
 
 func _list_marks() -> String:
 	if _world.marks.is_empty():
-		return "There are no marks. The person makes one by pointing at a block and pressing K."
+		return "There are no marks. The person puts one down with the Marker tool: in Build mode, Tab, then Marker Tool."
 	var out: Array[String] = ["Marks:"]
 	for id: int in _world.marks:
 		var mark: Dictionary = _world.marks[id]
 		var at: Vector3i = mark["at"]
 		var block: Vector2i = _world.get_block(at.x, at.y, at.z)
-		out.append("%d%s, put by %s: block %s, which is %s" % [id, " \"%s\"" % mark["name"] if mark["name"] else "",
-			"you" if mark["by"] else "the person", _text(at), "air" if block == Blocks.AIR else
-			"%s %s" % [MaterialRegistry.get_name_of(block.y), ShapeRegistry.get_name_of(block.x)]])
+		out.append("%d%s, put by %s: in %s, which is %s" % [id, " \"%s\"" % mark["name"] if mark["name"] else "",
+			"you" if mark["by"] else "the person", _text(at), _named(block) if block != Blocks.AIR else
+			"air, over %s" % _named(_world.get_block(at.x, at.y - 1, at.z))])
 	return "\n".join(out)
+
+static func _named(block: Vector2i) -> String:
+	return "air" if block == Blocks.AIR else "%s %s" % [MaterialRegistry.get_name_of(block.y), ShapeRegistry.get_name_of(block.x)]
 
 func _put_mark(args: Dictionary) -> Dictionary:
 	var at := MapEdit.read_spot(args.get("at"))

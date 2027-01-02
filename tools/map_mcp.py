@@ -26,11 +26,11 @@ the south, y up. The town's ground is y -1, so what stands on it starts at y 0. 
 down to y -128, for mines and caves. Look at them with picture from above and hide_above, or
 read_blocks: from anywhere else the ground is in the way.
 
-Marks are how you and the person point at places. They press K on a block to mark it; "at
-mark 2" means what list_marks says. To check a place, use put_mark (and show_place) and ask.
+Marks are how you and the person point at places. They put down a numbered marker block with
+the Marker tool (Build mode, Tab); "at mark 2" means what list_marks says. To check a place, use put_mark (and show_place) and ask.
 To let them see something up close, move_player stands their character there.
-If they name a place you cannot find for sure, ask them to mark it. A mark is the block itself:
-to build on top of it, start one higher.
+If they name a place you cannot find for sure, ask them to mark it. Their marker stands in an
+empty cell, against what it points at: what goes "at" it goes in that cell. A mark on a block means that block.
 
 Before changing something, look: picture, read_heights, read_blocks. After a change, take a
 picture and check it. Put everything that belongs together in one edit_map, with a short name:

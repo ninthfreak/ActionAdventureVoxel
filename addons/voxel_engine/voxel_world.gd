@@ -299,13 +299,36 @@ func remove_mark(id: int) -> void:
 	marks.erase(id)
 	marks_changed.emit()
 
-## Mark a block, or take away the mark it has.
-func toggle_mark(at: Vector3i) -> void:
+## The number of the mark in this cell, or 0.
+func mark_in(at: Vector3i) -> int:
 	for id: int in marks:
 		if marks[id]["at"] == at:
-			remove_mark(id)
-			return
-	add_mark(at)
+			return id
+	return 0
+
+## The person's own hand puts a marker in a cell, or takes one away, as a step of the history.
+func put_marker(at: Vector3i) -> void:
+	if mark_in(at):
+		return
+	var id: int = marks.keys().max() + 1 if marks else 1
+	history.create_action("Place Marker %d" % id)
+	history.add_do_method(_set_mark.bind(id, {"at": at, "name": "", "by": ""}))
+	history.add_undo_method(_set_mark.bind(id, {}))
+	history.commit_action()
+
+func take_marker(id: int) -> void:
+	history.create_action("Delete Marker %d" % id)
+	history.add_do_method(_set_mark.bind(id, {}))
+	history.add_undo_method(_set_mark.bind(id, marks[id]))
+	history.commit_action()
+
+func _set_mark(id: int, mark: Dictionary) -> void:
+	if mark:
+		marks[id] = mark.duplicate()
+		marks.sort()                                 # listed by number
+	else:
+		marks.erase(id)
+	marks_changed.emit()
 
 # --- Objects ------------------------------------------------------------------
 

@@ -5,15 +5,17 @@ extends Node
 ##            which block that is and where, outlines it, and changes nothing.
 ##   PLACE  — LMB places the selected block; a full-color translucent ghost
 ##            previews the exact cell and rotation before you click.
-##   DELETE — LMB removes the targeted block, which is shown with a bright
-##            outline. Right-click never deletes.
+##   DELETE — LMB removes the targeted block, object or marker, which is shown
+##            with a bright outline. Right-click never deletes.
+##   MARK   — LMB puts a numbered marker block (scripts/marks.gd) where a block
+##            would go: on a block, an object or another marker.
 ## R taps spin the pending block 90°; holding R opens an orientation picker
 ## covering all 24 orientations: Up/Down arrows choose which way the block's
 ## top faces, Left/Right spin it, release R to confirm.
 ## The selector has objects too (ObjectRegistry). One stands upright, so R only turns it; and
 ## against a wall it turns its back to that. Where there is no room its ghost is dark.
 
-enum Tool { PLACE, DELETE, LOOK }
+enum Tool { PLACE, DELETE, LOOK, MARK }
 
 @export var voxel_world_path: NodePath
 @export var camera_path: NodePath
@@ -39,6 +41,7 @@ var _sfx: BlockSfx
 var _ghost: MultiMeshInstance3D                      ## of one block, as a block's material rides on a MultiMesh
 var _outline: MeshInstance3D
 var _object_ghost: Node3D
+var _marker_ghost: MeshInstance3D
 var _object_trouble := ""                            ## why it cannot go where it is aimed
 var _ghost_id := ""
 var _ghost_look := StandardMaterial3D.new()          ## of an object with no room: dark, whatever its colors
@@ -54,6 +57,7 @@ var _picker_buttons: Array[Button] = []
 var _up_label: Label
 const BLOCK_MIDDLE := Vector3(0.0, 0.5, 0.0)         ## from the middle of its bottom, which its cell is named by
 const HOLD_THRESHOLD := 0.32
+const REACH := 200.0                                 ## meters that a click goes
 const SPIN_NAMES := ["0°", "90°", "180°", "270°"]
 
 # hold-Tab copy menu (tap Tab = block selector, via selector_requested)
@@ -108,6 +112,11 @@ func _ready() -> void:
 	_ghost_look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_ghost_look.albedo_color = Color(0.0, 0.0, 0.0, 0.6)
 
+	_marker_ghost = Marks.block("")
+	_marker_ghost.visible = false
+	_marker_ghost.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(_marker_ghost)
+
 	_build_picker_ui()
 	_build_copy_ui()
 	_refresh_ghost_mesh()
@@ -124,6 +133,7 @@ func set_active(v: bool) -> void:
 			_outline.visible = false
 		if _object_ghost:
 			_object_ghost.visible = false
+		_marker_ghost.visible = false
 		_close_picker()
 		_close_copy()
 	editor_toggled.emit(active)
@@ -180,7 +190,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not active:
 		return
 
-	if event.is_action_pressed("editor_rotate") and not event.is_echo() and tool != Tool.LOOK:
+	if event.is_action_pressed("editor_rotate") and not event.is_echo() and tool != Tool.LOOK and tool != Tool.MARK:
 		_rotate_held = true
 		_rotate_hold_time = 0.0
 		get_viewport().set_input_as_handled()
@@ -271,6 +281,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if tool == Tool.PLACE:
 			_place_block()
+		elif tool == Tool.MARK:
+			_place_marker()
 		elif tool == Tool.LOOK:
 			var found := _raycast_cursor()
 			_look_at(null if found.is_empty() else _get_remove_position(found))
@@ -295,6 +307,7 @@ func _process(delta: float) -> void:
 	var result := _raycast_cursor()
 	if _object_ghost:
 		_object_ghost.visible = false
+	_marker_ghost.visible = false
 	if _is_placing_object():
 		_ghost.visible = false
 		_outline.visible = false
@@ -308,6 +321,14 @@ func _process(delta: float) -> void:
 		var pos := _get_place_position(result)
 		_ghost.transform = Orientations.block_transform(cursor_rot, Vector3(pos))
 		_ghost.visible = true
+	elif tool == Tool.MARK:
+		_ghost.visible = false
+		_outline.visible = false
+		var at: Variant = _marker_place(result)
+		if at != null:
+			_marker_ghost.position = Vector3(at) + BLOCK_MIDDLE
+			(_marker_ghost.get_child(0) as Label3D).text = str(next_marker())
+			_marker_ghost.visible = true
 	elif tool == Tool.LOOK:
 		_ghost.visible = false
 		if _looked == null:
@@ -318,6 +339,12 @@ func _process(delta: float) -> void:
 			_outline_cell(_looked)
 	else:
 		_ghost.visible = false
+		var marker := _marker_aimed_at(result)
+		if marker:
+			_outline.position = Vector3(marker[0])
+			_outline.scale = Vector3.ONE
+			_outline.visible = true
+			return
 		if result.is_empty() or _is_air(_get_remove_position(result)):
 			_outline.visible = false
 			return
@@ -374,8 +401,38 @@ func _place_block() -> void:
 	_world.edit("Place Block", {pos: Vector3i(selected.x, selected.y, cursor_rot)})
 	_sfx.play_place(Vector3(pos) + BLOCK_MIDDLE)
 
+## The number the next marker gets.
+func next_marker() -> int:
+	return _world.marks.keys().max() + 1 if _world.marks else 1
+
+## The marker that is aimed at, before what the ray hit (Marks.aimed_at).
+func _marker_aimed_at(result: Dictionary) -> Array:
+	if not _camera:
+		return []
+	var ray := _aim()
+	return Marks.aimed_at(_world, ray[0], ray[1], REACH if result.is_empty() else ray[0].distance_to(result["position"]))
+
+## The cell a marker would go in, or null.
+func _marker_place(result: Dictionary) -> Variant:
+	var on := _marker_aimed_at(result)
+	if on.is_empty() and result.is_empty():
+		return null
+	var at: Vector3i = on[0] + on[1] if on else _get_place_position(result)
+	return null if _world.mark_in(at) else at
+
+func _place_marker() -> void:
+	var at: Variant = _marker_place(_raycast_cursor())
+	if at != null:
+		_world.put_marker(at)
+		_sfx.play_place(Vector3(at) + BLOCK_MIDDLE)
+
 func _delete_block() -> void:
 	var result := _raycast_cursor()
+	var marker := _marker_aimed_at(result)
+	if marker:
+		_world.take_marker(_world.mark_in(marker[0]))
+		_sfx.play_break(Vector3(marker[0]) + BLOCK_MIDDLE)
+		return
 	if result.is_empty():
 		return
 	var pos := _get_remove_position(result)
@@ -446,15 +503,20 @@ func _show_object_ghost(result: Dictionary) -> void:
 func object_trouble() -> String:
 	return _object_trouble
 
+## [where one aims from, which way].
+func _aim() -> Array[Vector3]:
+	var screen := _camera.get_viewport().get_visible_rect().size * 0.5 if aim_from_center \
+		else _camera.get_viewport().get_mouse_position()
+	return [_camera.project_ray_origin(screen), _camera.project_ray_normal(screen)]
+
 func _raycast_cursor() -> Dictionary:
 	if not _camera:
 		return {}
-	var screen := _camera.get_viewport().get_visible_rect().size * 0.5 if aim_from_center \
-		else _camera.get_viewport().get_mouse_position()
-	var origin := _camera.project_ray_origin(screen)
-	var direction := _camera.project_ray_normal(screen)
+	var ray := _aim()
+	var origin := ray[0]
+	var direction := ray[1]
 	var space := _camera.get_world_3d().direct_space_state
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * 200.0,
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * REACH,
 		1 | PlacedObjects.LARGE | PlacedObjects.SMALL)   # not people
 	var result := space.intersect_ray(query)
 	if not result.is_empty():

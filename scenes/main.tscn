@@ -179,8 +179,6 @@ editor_path = NodePath("../BlockEditor")
 physics_interpolation_mode = 2
 script = ExtResource("18_marks")
 voxel_world_path = NodePath("../VoxelWorld")
-god_path = NodePath("../GodMode")
-player_path = NodePath("../Player")
 
 [node name="MapLink" type="Node" parent="."]
 script = ExtResource("19_maplink")

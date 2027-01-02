@@ -1,6 +1,6 @@
 class_name MarkTool
 extends GodTool
-## The marks on the map (scripts/marks.gd): click a block to mark it, or its mark away.
+## The marks on the map (scripts/marks.gd): a click puts a marker block on what is clicked, another marker too.
 ## The list names them, flies to them and takes them away.
 
 var _camera: Camera3D
@@ -15,7 +15,7 @@ func get_display_name() -> String:
 	return "Marks"
 
 func get_help() -> String:
-	return "LMB: mark a block, or take its mark away. K does the same in every mode. Tell Claude \"at mark 1\"."
+	return "LMB: put a marker on a block or on another marker. X takes one away. Tell Claude \"at mark 1\"."
 
 func build_options(container: VBoxContainer) -> void:
 	_list = VBoxContainer.new()
@@ -27,8 +27,13 @@ func on_deactivate() -> void:
 	_list = null
 
 func on_primary(hit: Dictionary) -> void:
-	if not hit.is_empty():
-		world.toggle_mark(Marks.cell_of(hit))
+	var mouse := _camera.get_viewport().get_mouse_position()
+	var from := _camera.project_ray_origin(mouse)
+	var on := Marks.aimed_at(world, from, _camera.project_ray_normal(mouse), 500.0 if hit.is_empty() else from.distance_to(hit["position"]))
+	if on:
+		world.put_marker(on[0] + on[1])
+	elif not hit.is_empty():
+		world.put_marker(Orientations.cell_at(hit["position"] + hit["normal"] * 0.05))
 
 func _fill_list() -> void:
 	if not is_instance_valid(_list):
@@ -64,5 +69,5 @@ func _fill_list() -> void:
 		away.text = "X"
 		away.tooltip_text = "Take the mark away"
 		away.focus_mode = Control.FOCUS_NONE
-		away.pressed.connect(func() -> void: world.remove_mark(id))
+		away.pressed.connect(func() -> void: world.take_marker(id))
 		row.add_child(away)

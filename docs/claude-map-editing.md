@@ -15,8 +15,8 @@ Claude Desktop  --stdin/stdout, MCP-->  tools/map_mcp.py  --port 47810-->  the r
 | `tools/map_mcp.py` | The bridge Claude Desktop starts. Describes the tools to Claude and passes calls on. Plain Python, nothing to install |
 | `scripts/map_link.gd` | Listens in the game, and does what is asked |
 | `scripts/map_edit.gd` | Works out a list of steps (boxes, hills, houses, copies) into blocks |
-| `scripts/marks.gd` | Draws the marks, and the K key |
-| `scripts/god_tools/mark_tool.gd` | God mode's list of marks |
+| `scripts/marks.gd` | Draws the marks |
+| `scripts/god_tools/mark_tool.gd` | God mode's Marks tool: puts markers down and lists them |
 | `tools/map_link_test.gd` | Checks all of it but the bridge and the pictures |
 
 ## What Claude can do
@@ -35,7 +35,10 @@ Claude Desktop  --stdin/stdout, MCP-->  tools/map_mcp.py  --port 47810-->  the r
   steps changes nothing, and Claude is told which step and why.
 - **Claude cannot save, open or make maps,** or take back the owner's own changes.
   It takes away the owner's marks only when asked to, and has to say so (`person_asked`).
-- **A mark is a block**, saved in the map file (`marks`). Undo leaves marks alone.
+- **A mark is a marker block** that the owner puts down with Build mode's Marker tool (owner, 2027-01-01: "where you lay
+  down a marker block rather than select an existing block"; it was the K key, on the block pointed at). It takes the
+  cell a block would, and nobody bumps into it. It is saved in the map file (`marks`). The Delete tool takes it away. Undo
+  takes back what the owner did to marks, not what Claude did.
 - **Only this computer can connect**, and only to a game started from Godot, not an exported one.
   Any program on this computer could connect, though: there is no password.
 - Houses and trees are the map generator's own (`MapGenerator._place_building`).
@@ -81,7 +84,7 @@ caverns can be dug anywhere, by hand or by Claude. Minecraft's goes about as far
 - A picture with `hide_above` cuts the game's own view too, for one frame.
 - God mode opens with no tool picked, so a click there changes nothing until one is (the terrain brush raised
   mounds by accident). Clicking the picked tool again puts it away.
-- The Marks list is in God mode only; K works in every mode.
+- The Marks list is in God mode only. Markers are put down in Build mode and God mode.
 - Only one running game can be reached: a second one finds the port taken, and says so in the
   output.
 - Checked with the official MCP client (Python, 2.4.1), in the 2026-07-28 protocol and the

@@ -67,7 +67,7 @@ Switch with the keys, or in the **Mode** menu.
 | Fly speed | Mouse wheel, while flying |
 | Hide the floors above | Page Up / Page Down |
 
-**Any mode:** K marks the block you point at, or takes its mark away. Ctrl+S saves the map. The File menu has New, Open and Save As.
+**Any mode:** Ctrl+S saves the map. The File menu has New, Open and Save As.
 New asks what to generate: hills, a lake, a river, a town, trees, ore boulders, a mine, caves. Nothing checked is flat grass.
 Ctrl+Z undoes, and Ctrl+Shift+Z redoes.
 
@@ -82,11 +82,12 @@ python3 tools/map_mcp.py --setup
 After that:
 
 1. Start the game from Godot, then talk to Claude Desktop.
-2. Point at a block and press **K**. It gets a number.
+2. In Build mode press **Tab**, pick **Marker Tool**, and click to put down a marker. It gets a number.
 3. Say what you want: "Put a well at mark 1", "Build a wall from mark 2 to mark 3".
 
 - Your marks are blue. Claude's are yellow and say "Claude".
-- God mode's **Marks** tool lists them: name one, fly to it, or take it away.
+- The Delete tool takes a marker away, and Ctrl+Z brings it back.
+- God mode's **Marks** tool puts them down too, and lists them: name one, fly to it, or take it away.
 - Say "remove my marks" and they are gone. This has no undo.
 - Say "take me to mark 4" and Claude stands your character there.
 - Ctrl+Z takes back what Claude did. Claude cannot save: Ctrl+S is yours.
