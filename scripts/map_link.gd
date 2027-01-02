@@ -97,7 +97,10 @@ func answer_to(tool: String, args: Dictionary) -> Dictionary:
 		"read_blocks": return _read_blocks(args)
 		"read_heights": return _read_heights(args)
 		"picture": return await _picture(args)
-		"edit_map": return _edit_map(args)
+		"edit_map":
+			while _world.is_building():                  # a step may be about what is not there yet
+				await get_tree().process_frame
+			return _edit_map(args)
 		"undo_edit": return _undo_edit()
 		"list_marks": return _good(_list_marks())
 		"put_mark": return _put_mark(args)

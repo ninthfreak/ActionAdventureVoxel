@@ -244,6 +244,7 @@ func _check_palettes(main: Node) -> void:
 	_editor._copy_layer.visible = false
 	main.get_node("ModeManager").set_frozen(false)
 	_expect(_editor.selected_object == "door" and _editor.selected_palette == "plastic orange", "Tab held on it copies the skin too")
+	await _check_copies(main)
 	await _check_picker(main)
 	_world.edit("no skin named", {}, {Vector3i(5, 0, 5): {"id": "door", "turn": 0}})
 	_expect(_drawn(objects, Vector3i(5, 0, 5), "door").is_equal_approx(_color("door", "steel", "door")), "with none named a door is steel, not oak")
@@ -268,6 +269,30 @@ func _check_palettes(main: Node) -> void:
 	_expect(_drawn(objects, Vector3i.ZERO, "door").is_equal_approx(_color("door", "white", "door")), "another skin is drawn")
 	_world.history.undo()
 	_expect(_drawn(objects, Vector3i.ZERO, "door").is_equal_approx(_color("door", "steel", "door")), "and undone, the one before")
+
+## What else there is to an object is copied with it, in Build mode and by Claude.
+func _check_copies(main: Node) -> void:
+	var was := {Vector3i(-6, 0, 8): {"id": "pump-jack", "turn": 0, "engines": {"Engine": ""}},
+		Vector3i(6, 0, 8): {"id": SweepBoards.ID, "turn": 2, "pictures": {"size": "large", "icons": ["arrow"]}},
+		Vector3i(8, 0, 8): {"id": "door", "turn": 2, "open": true}}
+	_world.edit("to copy", {}, was)
+	await _ticks(3)
+	for from: Vector3i in was:
+		_editor.select_object("telephone")
+		_editor._copy_object = was[from].duplicate(true)
+		_editor._apply_copy()
+		var there: Array = _world.objects.keys()
+		await _click(Vector3(-8, 8, -5), Vector3(-8, 0, -12))
+		var put: Array = _world.objects.keys().filter(func(at: Vector3i) -> bool: return not at in there)
+		_expect(put.size() == 1 and _world.objects[put[0]].merged({"turn": 0}, true) == was[from].merged({"turn": 0}, true),
+			"Build mode copies all there is to a %s (%s)" % [was[from]["id"], _world.objects.get(put[0]) if put else "none put"])
+		_world.history.undo()
+	var answer := await _edit([{"do": "copy", "from": [8, 0, 8], "to": [8, 1, 8], "to_corner": [12, 0, 8], "turn": 1}])
+	_expect(answer["ok"] and _world.objects.get(Vector3i(12, 0, 8)) == {"id": "door", "turn": 3, "open": true}, "Claude's copy of an open door is open")
+	_world.history.undo()
+	_world.history.undo()
+	_editor.select_object("telephone")
+	_expect(_editor.selected_more.is_empty(), "and something chosen after is as usual")
 
 ## The picker by mouse: an object, then its color.
 func _check_picker(main: Node) -> void:

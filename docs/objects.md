@@ -82,7 +82,7 @@ Owner, 2027-01-01: the game builds engines itself, rather than have all 11,880 s
   `list_blocks` says how a code is made up. `uses_of` leaves them out: the editor has nothing to export.
 - One takes 0.03 to 0.15 s to build. When a map opens they are built on another thread, one after another
   (`ObjectRegistry.is_ready`), and until then there is nothing where they stand. One that is needed at once,
-  as when Claude puts it there, is built there and then.
+  as when Claude puts it there, or something is to be built where it may be (`VoxelWorld.build_near`), is built there and then.
 - **Nobody waits for that thread**: it needs the main thread to make a mesh. Quitting does see it through
   (`stop_building`), or the game would hang.
 - `"runs": true` on an object that is an engine: it turns over, at 100 rpm, and whatever is joined to its shaft turns with it (`docs/power.md`).

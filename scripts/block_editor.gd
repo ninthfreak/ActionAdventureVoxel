@@ -27,6 +27,7 @@ var _looked: Variant = null                          ## the cell that was clicke
 var _looked_text := ""
 var selected := Blocks.AIR
 var selected_palette := ""                           ## of that object; "": its usual one
+var selected_more := {}                              ## and what else it is placed with, when it is a copy: engines, pictures
 var selected_object := ""                            ## placed instead of the block, if there is one
 var object_turn := 0
 var cursor_rot := 0
@@ -66,8 +67,7 @@ var _copy_labels: Array[Label] = []
 var _copy_choice := 2
 var _copy_block := Blocks.AIR
 var _copy_rot := 0
-var _copy_object := ""
-var _copy_palette := ""
+var _copy_object := {}                               ## as in VoxelWorld.objects; {} for a block
 const COPY_OPTIONS := ["Copy It", "Copy Orientation", "Copy Both"]
 
 signal editor_toggled(is_active: bool)
@@ -136,9 +136,10 @@ func aiming() -> bool:
 func set_camera(cam: Camera3D) -> void:
 	_camera = cam
 
-func select_object(object: String, palette := "") -> void:
+func select_object(object: String, palette := "", more := {}) -> void:
 	selected_object = object
 	selected_palette = palette
+	selected_more = more
 	_make_ghost(object)
 	_object_trouble = ""
 	set_tool(Tool.PLACE)
@@ -149,7 +150,7 @@ func _make_ghost(object: String) -> void:
 		_object_ghost.queue_free()
 	_ghost_id = object
 	_object_ghost = ObjectRegistry.make(object, selected_palette)
-	ObjectRegistry.fit_engines(_object_ghost, {"id": object})
+	ObjectRegistry.fit_engines(_object_ghost, {"id": object, "engines": selected_more.get("engines", {})})
 	_object_ghost.visible = false
 	_object_ghost.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	for found: Array in ObjectRegistry.meshes(_object_ghost):
@@ -362,13 +363,14 @@ func _place_block() -> void:
 	if _is_placing_object():
 		var wanted := _object_place(result)
 		if _trouble_at(wanted) == "":
-			var object := {"id": wanted[2], "turn": wanted[1]}
+			var object := {"id": wanted[2], "turn": wanted[1]}.merged(selected_more.duplicate(true))
 			if selected_palette:
 				object["palette"] = selected_palette
 			_world.edit("Place %s" % ObjectRegistry.label(selected_object), {}, {wanted[0]: object})
 			_sfx.play_place(ObjectRegistry.transform_of(wanted[2], wanted[0], wanted[1]).origin + BLOCK_MIDDLE)
 		return
 	var pos := _get_place_position(result)
+	_world.build_near([pos])
 	if _world.object_at(pos) != null:
 		return
 	_world.edit("Place Block", {pos: Vector3i(selected.x, selected.y, cursor_rot)})
@@ -541,13 +543,12 @@ func _try_open_copy() -> void:
 	var object: Variant = _world.object_at(pos)
 	if object == null and block == Blocks.AIR:
 		return
-	_copy_object = _world.objects[object]["id"] if object != null else ""
-	_copy_palette = _world.objects[object].get("palette", "") if object != null else ""
+	_copy_object = Belts.without(_world.objects[object].duplicate(true)) if object != null else {}
 	_copy_block = block
 	_copy_rot = _world.objects[object]["turn"] if object != null else _world.get_rot(pos.x, pos.y, pos.z)
 	_copy_choice = 2  # block + orientation is the common case
 	_copy_open = true
-	_copy_title.text = ObjectRegistry.label(_copy_object) if _copy_object else Blocks.label(block)
+	_copy_title.text = ObjectRegistry.label(_copy_object["id"]) if _copy_object else Blocks.label(block)
 	_update_copy_labels()
 	_copy_layer.visible = true
 	if _mode_manager:
@@ -558,7 +559,10 @@ func _apply_copy() -> void:
 		if _copy_choice != 0:
 			object_turn = _copy_rot
 		if _copy_choice != 1:
-			select_object(ObjectRegistry.chosen_as(_copy_object), _copy_palette)
+			var more := _copy_object.duplicate()
+			for its_own: String in ["id", "turn", "palette"]:
+				more.erase(its_own)
+			select_object(ObjectRegistry.chosen_as(_copy_object["id"]), _copy_object.get("palette", ""), more)
 		return
 	match _copy_choice:
 		0:

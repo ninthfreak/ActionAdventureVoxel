@@ -126,6 +126,8 @@ func _check_other_names() -> void:
 	many["mat_palette"] = range(MaterialRegistry.MOST).map(func(i: int) -> String: return "none-%d" % i)
 	print("  (an error about room belongs here)")
 	_expect(VoxelSave.has_room(file) and not VoxelSave.has_room(many), "one with more missing than there is room for is refused")
+	var said: String = load("res://scripts/menu_bar_ui.gd").open_trouble("user://full.vxel", ERR_OUT_OF_MEMORY)
+	_expect("full.vxel" in said and "not in the game now" in said and not "memory" in said, "and the person is told why")
 	for shelf: Node in [to, again, whole]:
 		shelf.free()
 

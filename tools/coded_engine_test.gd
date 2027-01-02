@@ -54,6 +54,12 @@ func _check_codes() -> void:
 	_expect(ObjectRegistry.has(SIX) and ObjectRegistry.size_of(SIX) == Vector3i(2, 3, 4) and ObjectRegistry.size_of(SIX, 1) == Vector3i(4, 3, 2),
 		"a code is an object, of its size (%s, %s)" % [ObjectRegistry.label(SIX), ObjectRegistry.size_of(SIX)])
 	_expect(not ObjectRegistry.has(NONE) and ObjectRegistry.facts(NONE).is_empty(), "one of no engine is none")
+	var most := Vector3i.ZERO
+	for kind: String in ["i8", "v12", "f12"]:
+		for rest: String in ["air-standard-carburetor-feet", "water-duty-injection-feet", "air-duty-injection-bare"]:
+			var its := ObjectShape.blocks_of(EngineShape.make_coded("engine-%s-%d-dohc-%s" % [kind, roundi(EngineShape.BORES.max() * 10.0), rest]))
+			most = most.max(Vector3i(maxi(its[0], its[1]), its[2], maxi(its[0], its[1])))
+	_expect(most == ObjectRegistry.CODED_MOST, "the largest there can be is as large as CODED_MOST (%s)" % most)
 	_expect(ObjectRegistry.names().size() == listed and not SIX in ObjectRegistry.engines(), "no list has it")
 
 func _check_steps() -> void:
@@ -86,7 +92,8 @@ func _check_steps() -> void:
 func _check_mounted() -> void:
 	_world.edit("jack", {}, {JACK: {"id": "pump-jack", "turn": 0, "engines": {"Engine": V8}}})
 	var tries := 0
-	while not _objects._nodes.has(JACK) and tries < 600:
+	var by := Time.get_ticks_msec() + 20000           # by the clock: the other thread does not go faster when frames do
+	while not _objects._nodes.has(JACK) and Time.get_ticks_msec() < by:
 		tries += 1
 		await process_frame
 	_expect(EngineMount.engines_in(_objects._nodes[JACK][2]).size() == 1, "in the pump jack, built meanwhile (%d frames)" % tries)
@@ -120,6 +127,9 @@ func _check_opening() -> void:
 	EngineShape._made.clear()
 	_expect(_world.load_map(FILE) == OK and _world.objects == was, "a map of them saved and opened again")
 	_expect(not ObjectRegistry._scenes.has(codes[9]), "with nothing waiting for them")
+	var last := Vector3i(-20 + 4 * 9, 0, 6)
+	_expect(_world.is_building() and not _world.has_room(last + Vector3i.UP, {"id": "telephone", "turn": 0}), "there is no room where one is still being built")
+	_expect(ObjectRegistry._scenes.has(codes[9]) and not ObjectRegistry._scenes.has(codes[4]), "which has that one there at once, and not those farther off")
 	var frames := 0
 	var worst := 0
 	var begun := Time.get_ticks_msec()

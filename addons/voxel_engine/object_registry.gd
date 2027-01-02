@@ -109,6 +109,8 @@ static func has(object: String) -> bool:
 # An engine's code is an object too (VoxelCharacterMaker's docs/ENGINE_CODES.md), built the first time it is needed
 # and in no list: there are 11,880.
 
+## How many cells the largest there can be takes up at most, whichever way it is turned (tools/coded_engine_test.gd).
+const CODED_MOST := Vector3i(11, 7, 11)
 static var _coded := {}                              ## what begins as a code does -> whether it is one
 static var _ahead: Array[String] = []                ## codes to be built on another thread, the first of them now
 static var _task := -1

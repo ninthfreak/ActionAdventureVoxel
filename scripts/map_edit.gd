@@ -217,17 +217,8 @@ func _do_copy(step: Dictionary) -> void:
 		set_block_no_rebuild(at.x, at.y, at.z, Vector2i(put.x, put.y), put.z)
 	var now_at := {}
 	for at: Vector3i in also:
-		var object := {"id": also[at]["id"], "turn": (also[at]["turn"] + turns) % 4}
-		if also[at].has("palette"):
-			object["palette"] = also[at]["palette"]
-		if also[at].has("engines"):
-			object["engines"] = also[at]["engines"]
-		if also[at].has("runs"):
-			object["runs"] = true
-		if also[at].has("pictures"):
-			object["pictures"] = also[at]["pictures"]
-		if also[at].has("loop"):
-			object["loop"] = also[at]["loop"]
+		var object := Belts.without(also[at].duplicate(true))
+		object["turn"] = (object["turn"] + turns) % 4
 		var far := at + ObjectRegistry.size_of(also[at]["id"], also[at]["turn"]) - Vector3i.ONE
 		now_at[at] = _placed(at - box.position).min(_placed(far - box.position))
 		_stand(now_at[at], object)

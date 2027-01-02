@@ -338,8 +338,32 @@ func object_in(cell: Vector3i) -> Array:
 	var at: Variant = object_at(cell)
 	return [] if at == null else [at, objects[at]]
 
+## Whether an engine of a map just opened is still being built: where it is, there seems to be nothing.
+func is_building() -> bool:
+	return _waits
+
+## Have the engines that may be in these cells there now, before something is put in them.
+func build_near(cells: Array) -> void:
+	if not _waits or cells.is_empty():
+		return
+	var low: Vector3i = cells[0]
+	var high := low
+	for cell: Vector3i in cells:
+		low = low.min(cell)
+		high = high.max(cell)
+	var box := AABB(low, high - low + Vector3i.ONE)
+	var found := false
+	for at: Vector3i in objects:
+		var id: String = objects[at]["id"]
+		if ObjectRegistry.is_coded(id) and not ObjectRegistry.is_ready({"id": id}) and box.intersects(AABB(at, ObjectRegistry.CODED_MOST)):
+			ObjectRegistry.facts(id)
+			found = true
+	if found:
+		_take_objects(objects)
+
 ## Whether there is nothing where an object would be.
 func has_room(at: Vector3i, object: Dictionary) -> bool:
+	build_near(ObjectRegistry.cells_of(at, object))
 	return ObjectRegistry.cells_of(at, object).all(func(cell: Vector3i) -> bool:
 		return object_at(cell) == null and cell.y >= Floors.LOWEST_Y and get_block(cell.x, cell.y, cell.z) == Blocks.AIR)
 
@@ -366,10 +390,12 @@ func set_engine(at: Vector3i, mount: String, engine: String) -> void:
 	objects[at]["engines"] = engines
 	_take_objects(objects)
 
-## What is on sweep boards: a cell -> as SweepBoards has it. No step of the history either.
+## What is on sweep boards: a cell -> as SweepBoards has it. No step of the history either: so the object itself is
+## changed, which the steps before and after share, or taking back another step would take these back as well.
 func set_pictures(now: Dictionary) -> void:
 	for at: Vector3i in now:
-		objects[at] = SweepBoards.with(objects[at], now[at])
+		objects[at].erase("loop")
+		objects[at]["pictures"] = now[at]
 	objects_changed.emit()
 
 func remove_object(step_name: String, at: Vector3i) -> void:
@@ -407,6 +433,7 @@ func remove_belt(step_name: String, at: Vector3i) -> void:
 ## Vector3i(shape, material, rot). Anything put in a cell of an object, air too, takes the
 ## object away. `new_objects`: where -> an object as in `objects`, or {} to take one away.
 func edit(step_name: String, cells: Dictionary, new_objects: Dictionary = {}) -> void:
+	build_near(cells.keys())
 	var objects_after := objects.duplicate()
 	if objects:
 		for at: Vector3i in cells:
@@ -467,19 +494,21 @@ func regenerate(world_seed: int) -> void:
 	clear_world()
 	MapGenerator.generate(self, params)
 	history.create_action("Regenerate World")
-	history.add_do_method(_put_world.bind(_chunks, world_seed, {}, false))
-	history.add_undo_method(_put_world.bind(old_chunks, old_seed, objects, strip))
+	history.add_do_method(_put_world.bind(_chunks, world_seed, {}, false, {}))
+	history.add_undo_method(_put_world.bind(old_chunks, old_seed, objects, strip, missing))
 	strip = false
+	missing = {}
 	_take_objects({})
 	history.commit_action(false)                     # done already
 
-func _put_world(chunks: Dictionary, world_seed: int, its_objects: Dictionary, is_strip: bool) -> void:
+func _put_world(chunks: Dictionary, world_seed: int, its_objects: Dictionary, is_strip: bool, its_missing: Dictionary) -> void:
 	_get_params().world_seed = world_seed            # a save says which seed made it
 	clear_world()
 	_chunks = chunks
 	rebuild_all()
 	_take_objects(its_objects)
 	strip = is_strip
+	missing = its_missing
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:

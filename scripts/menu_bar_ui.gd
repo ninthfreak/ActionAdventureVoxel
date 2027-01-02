@@ -218,7 +218,14 @@ func _on_open_selected(path: String) -> void:
 	if err == OK:
 		_tell_missing()
 	if err != OK:
-		_say("Open Failed", "Could not open \"%s\"\n(%s). The current map is unchanged." % [path.get_file(), error_string(err)])
+		_say("Open Failed", open_trouble(path, err))
+
+## Why a map could not be opened, for people.
+static func open_trouble(path: String, err: Error) -> String:
+	var its := GamePackage.name_of(path) if GamePackage.holds(path) else path.get_file()
+	if err == ERR_OUT_OF_MEMORY:                     # VoxelSave.has_room
+		return "\"%s\" has too many kinds of shapes or materials that are not in the game now.\nIt was not opened, so that none of its blocks are lost.\n\nExport them from the editor again, then open it. The current map is unchanged." % its
+	return "Could not open \"%s\"\n(%s). The current map is unchanged." % [its, error_string(err)]
 
 func _say(title: String, text: String) -> void:
 	var alert := AcceptDialog.new()
