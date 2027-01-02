@@ -60,6 +60,8 @@ const PRESSURE := {"standard": 13.0, "spec": 16.0, "duty": 14.0}
 const IDLE_SPEED := 2.5
 const HP := 1.341                     ## to a kW
 const OPEN_WHEELS := 9.0              ## cm of bore
+const CODE := "engine-"               ## how an engine's code begins (code_of), and its letter for each layout
+const KINDS := {INLINE: "i", VEE: "v", FLAT: "f"}
 const CRANK := "Crank"
 const FAN := "Fan"
 const MAGNETO := "Magneto"
@@ -324,6 +326,42 @@ static func kind_of(values: Dictionary) -> String:
 ## The same with its cams, if it has them over its heads: "V8 DOHC".
 static func full_kind_of(values: Dictionary) -> String:
 	return kind_of(values) + ("" if values["valves"] == "pushrod" else " " + String(values["valves"]).to_upper())
+
+
+## An engine's code: all its values in one short id, "engine-v8-100-dohc-water-spec-injection-bare" (the bore in mm). The game
+## keeps it where it would keep an object's id, and builds the engine from it (docs/ENGINE_CODES.md): none has to be saved.
+## Maps hold codes, so what one means never changes: no word of CHOICES is renamed, and a value added later is left out of the
+## code of an engine that has the first of its choices.
+static func code_of(raw: Dictionary) -> String:
+	var values := clean(raw)
+	return CODE + "-".join([KINDS[values["layout"]] + str(values["cylinders"]), str(roundi(10.0 * float(values["bore"]))), values["valves"],
+		values["cooling"], values["fuel"], values["feed"], values["mount"]])
+
+
+## The values a code says; {} for what is not exactly an engine's code.
+static func from_code(code: String) -> Dictionary:
+	if not code.begins_with(CODE):
+		return {}
+	var words := code.trim_prefix(CODE).split("-")
+	if words.size() != 7 or words[0].length() < 2:
+		return {}
+	var layout: Variant = KINDS.find_key(words[0][0])
+	if layout == null:
+		return {}
+	var values := clean({"layout": layout, "cylinders": words[0].substr(1).to_int(), "bore": words[1].to_int() / 10.0,
+		"valves": words[2], "cooling": words[3], "fuel": words[4], "feed": words[5], "mount": words[6]})
+	return values if code_of(values) == code else {}
+
+
+## The engine a code says, its code for its id, named for people; null for what is no code.
+static func make_coded(code: String) -> GarmentItem:
+	var values := from_code(code)
+	return null if values.is_empty() else make(code, name_of(values), values)
+
+
+## An engine's name by its values: "V8 DOHC, 10 cm".
+static func name_of(values: Dictionary) -> String:
+	return "%s, %s cm" % [full_kind_of(values), str(float(values["bore"])).trim_suffix(".0")]
 
 
 ## How far it sticks out of a size's room, in words: "" if it does not.

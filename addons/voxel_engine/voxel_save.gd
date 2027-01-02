@@ -10,7 +10,7 @@ class_name VoxelSave
 ##   mats           Vector3i -> its materials (ChunkData.mats)
 ##   rots           Vector3i -> how each block is turned (ChunkData.rots)
 ##   marks          number -> {at, name, by} (voxel_world.gd); none in a map from before 2026-12-30
-##   objects        cell -> {id, turn, open if it is, palette and engines if not its usual, belt, pictures and loop (SweepBoards) if it has them} (voxel_world.gd); none in a map from before 2026-12-30
+##   objects        cell -> {id, turn, open if it is, runs if it is an engine that does by itself, palette and engines if not its usual, belt, pictures and loop (SweepBoards) if it has them} (voxel_world.gd); none in a map from before 2026-12-30
 ##   depth          how far down its rock goes; none in a map from before 2026-12-30, which had a thin crust
 ##   strip          true for a driving strip (StripMaker): there is land that is not blocks
 ##   ids            "game.json" for a map in the shared game file (GamePackage), whose blocks, objects and engines
@@ -177,10 +177,10 @@ static func uses_of(save_data: Dictionary) -> Dictionary:
 		var chosen := ObjectRegistry.chosen_as(object["id"])
 		if chosen != object["id"]:
 			placed[[_as_the_editor(chosen), object["id"].trim_prefix(chosen + "-")]] = true
-		else:
+		elif not ObjectRegistry.is_coded(chosen):         # an engine's code says all there is to it
 			objects[_as_the_editor(chosen)] = true
 		for engine: String in object.get("engines", {}).values():
-			if engine:
+			if engine and not ObjectRegistry.is_coded(engine):
 				objects[_as_the_editor(engine)] = true
 	var out := {"blocks": shapes.values(), "materials": materials.values(), "objects": objects.keys(), "placed": placed.keys()}
 	for what: String in out:
@@ -320,6 +320,8 @@ static func _objects_in(found: Variant) -> Dictionary:
 			out[at] = {"id": RENAMED.get(object["id"], object["id"]), "turn": posmod(object["turn"], 4)}
 			if object.get("open") == true:
 				out[at]["open"] = true
+			if object.get("runs") == true:
+				out[at]["runs"] = true
 			if object.get("palette") is String:
 				out[at]["palette"] = object["palette"]
 			if object.get("engines") is Dictionary:

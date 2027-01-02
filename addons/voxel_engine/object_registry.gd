@@ -78,14 +78,14 @@ static func names() -> Array[String]:
 ## What stands in the world for one that is chosen, on the "floor", the "wall" or the "ceiling":
 ## "" if it cannot be there. An object is the same everywhere.
 static func placed_as(object: String, on: String) -> String:
-	if not has(object) or _scenes.has(object) or is_table(object) or is_board(object):
+	if not has(object) or _scenes.has(object) or is_table(object) or is_board(object) or is_coded(object):
 		return object
 	var id: String = "%s-%s" % [object, WAYS.find_key(on)]
 	return id if _placed.has(id) else ""
 
 ## Where one that is chosen can be: among "floor", "wall" and "ceiling". [] for an object: anywhere.
 static func places_of(object: String) -> Array:
-	return [] if not has(object) or _scenes.has(object) or is_table(object) or is_board(object) else WAYS.values().filter(
+	return [] if not has(object) or _scenes.has(object) or is_table(object) or is_board(object) or is_coded(object) else WAYS.values().filter(
 		func(on: String) -> bool: return placed_as(object, on) != "")
 
 ## What was chosen for one that stands in the world, and what it is on ("" for an object).
@@ -104,10 +104,78 @@ static func is_board(object: String) -> bool:
 	return object == SweepBoards.ID and has(object) and not _scenes.has(object)
 
 static func has(object: String) -> bool:
-	return object in names() or _placed.has(object)
+	return object in names() or _placed.has(object) or is_coded(object)
+
+# An engine's code is an object too (VoxelCharacterMaker's docs/ENGINE_CODES.md), built the first time it is needed
+# and in no list: there are 11,880.
+
+static var _coded := {}                              ## what begins as a code does -> whether it is one
+static var _ahead: Array[String] = []                ## codes to be built on another thread, the first of them now
+static var _task := -1
+static var _built := []                              ## what that thread made
+
+static func is_coded(object: String) -> bool:
+	if not object.begins_with(EngineShape.CODE):
+		return false
+	if not _coded.has(object):
+		_coded[object] = not EngineShape.from_code(object).is_empty() and not object in names()
+	return _coded[object]
+
+## Whether all it takes to draw an object of the world ({id, engines}) is there. If not, it is being built, on
+## another thread: ask again each frame.
+static func is_ready(object: Dictionary) -> bool:
+	_take_built()
+	var ready := true
+	for id: String in [object["id"]] + object.get("engines", {}).values():
+		if is_coded(id) and not _scenes.has(id):
+			ready = false
+			if not id in _ahead:
+				_ahead.append(id)
+	_build_ahead()
+	return ready
+
+## One at a time. Nobody may wait for the task before it is done: it needs the main thread to make a mesh.
+static func _build_ahead() -> void:
+	if _task == -1 and _ahead:
+		GameColors.color(GameColors.names()[0])       # its table is made here, not on two threads at once
+		var code := _ahead[0]
+		_task = WorkerThreadPool.add_task(func() -> void: _built = ObjectGlb.packed_of(EngineShape.make_coded(code)))
+
+static func _take_built() -> void:
+	if _task == -1 or not WorkerThreadPool.is_task_completed(_task):
+		return
+	WorkerThreadPool.wait_for_task_completion(_task)
+	_task = -1
+	_keep(_ahead.pop_front(), _built)
+	_built = []
+	_build_ahead()
+
+## As the game is quit: Godot would wait for the thread, and the thread for a mesh of the main thread, for good.
+## So what it asks for is seen to here until it is done.
+static func stop_building() -> void:
+	_ahead = _ahead.slice(0, 1)
+	while _task != -1:
+		RenderingServer.force_sync()
+		OS.delay_msec(1)
+		_take_built()
+
+## Needed at once: here, now.
+static func _build(code: String) -> void:
+	if not _scenes.has(code):
+		_keep(code, ObjectGlb.packed_of(EngineShape.make_coded(code)))
+
+static func _keep(code: String, packed: Array) -> void:
+	if packed.is_empty():
+		push_error("the engine %s cannot be built" % code)
+		_coded[code] = false
+	elif not _scenes.has(code):
+		_scenes[code] = packed[0]
+		_facts[code] = packed[1]
 
 ## What its .json says, {} for one there is no more: for Running and ObjectPalette.
 static func facts(object: String) -> Dictionary:
+	if is_coded(object):
+		_build(object)
 	return _facts[object] if has(object) else {}
 
 ## The vehicles there are, light to heavy: each a frame with a body on it (VoxelCharacterMaker's SPEC.md 7.17).
@@ -230,19 +298,19 @@ static func palette_label(object: String, palette: String) -> String:
 
 ## For people: "Telephone".
 static func label(object: String) -> String:
-	return str(_facts[object].get("name", object.capitalize())) if has(object) else object.capitalize()
+	return str(facts(object).get("name", object.capitalize()))
 
 ## How many cells it takes up, x, y and z, turned so. One, if there is no such object any more.
 static func size_of(object: String, turn: int = 0) -> Vector3i:
-	if not has(object) or not _facts[object].has("size"):
+	var size: Dictionary = facts(object).get("size", {})
+	if size.is_empty():
 		return Vector3i.ONE
-	var size: Dictionary = _facts[object]["size"]
 	var out := Vector3i(int(size["across"]), int(size["tall"]), int(size["deep"]))
 	return out if turn % 2 == 0 else Vector3i(out.z, out.y, out.x)
 
 ## The places on it to be at, as its .json has them: where to stand and climb it, or to sit.
 static func spots_of(object: String) -> Array:
-	return _facts[object].get("spots", []) if has(object) else []
+	return facts(object).get("spots", [])
 
 ## Where its origin is and how it is turned, for its lowest corner's cell.
 static func transform_of(object: String, at: Vector3i, turn: int) -> Transform3D:
@@ -271,11 +339,12 @@ static func make(object: String, palette := "") -> Node3D:
 	if is_board(object):
 		return SweepBoards.make(1, PackedByteArray(), false)
 	if has(object):
+		var its := facts(object)
 		var one: Node3D = _scenes[object if _scenes.has(object) else placed_as(object, places_of(object)[0])].instantiate()
 		if _bodies.has(object):
 			one.find_child("Body").add_child(_bodies[object].instantiate())
 			bolt_on(one, object)
-		var light: Variant = _facts[object].get("light")
+		var light: Variant = its.get("light")
 		if light is Dictionary and not light.is_empty():
 			ItemLight.light_up(one, light)
 		var wears := palette if palette in ObjectPalette.names(facts(object)) else usual_palette(object)

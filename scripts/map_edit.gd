@@ -222,6 +222,8 @@ func _do_copy(step: Dictionary) -> void:
 			object["palette"] = also[at]["palette"]
 		if also[at].has("engines"):
 			object["engines"] = also[at]["engines"]
+		if also[at].has("runs"):
+			object["runs"] = true
 		if also[at].has("pictures"):
 			object["pictures"] = also[at]["pictures"]
 		if also[at].has("loop"):
@@ -347,13 +349,16 @@ func _do_object(step: Dictionary) -> void:
 	var id := str(step.get("object", ""))
 	var turn := ObjectRegistry.FACES.find(str(step.get("faces", "south")))
 	if not error and not ObjectRegistry.has(id):
-		error = "needs an object there is: %s" % (", ".join(ObjectRegistry.names()) if ObjectRegistry.names() else "there are none yet")
+		error = "has no such engine: %s" % id if id.begins_with(EngineShape.CODE) else "needs an object there is: %s" % (", ".join(ObjectRegistry.names()) if ObjectRegistry.names() else "there are none yet")
 	if not error and turn < 0:
 		error = "faces north, west, south or east, not %s" % step.get("faces")
 	var palette := str(step.get("palette", ""))
 	if not error and palette and not ObjectRegistry.is_palette(id, palette):
 		error = "has no palette %s for the %s: use %s" % [palette, id, "one material for all of it, or three: top/frame/legs"
 			if ObjectRegistry.is_table(id) else ", ".join(ObjectRegistry.palettes_of(id))]
+	var runs: bool = step.get("runs", false) == true
+	if not error and runs and not ObjectRegistry.facts(id).has("engine"):
+		error = "has \"runs\", which is for an engine: the %s is none" % id
 	if error:
 		return
 	var places := ObjectRegistry.places_of(id)
@@ -373,6 +378,8 @@ func _do_object(step: Dictionary) -> void:
 	var object := {"id": id, "turn": turn}
 	if palette:
 		object["palette"] = palette
+	if runs:
+		object["runs"] = true
 	_stand(at - Vector3i((size.x - 1) / 2, 0, (size.z - 1) / 2), object)
 
 ## A belt between two wheels, or none any more on one.

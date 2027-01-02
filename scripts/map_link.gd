@@ -142,10 +142,18 @@ func _list_blocks() -> String:
 			"; a belt wheel, its axle along x" if Belts.is_wheel(id) else "",
 			"; on: %s" % " or ".join(places) if places else "",
 			"; palette: %s, or %s if not named" % [", ".join(palettes), ObjectRegistry.usual_palette(id)] if palettes.size() > 1 else ""])
-	return "Shapes: %s\nObjects, for the step object: %s\nMaterials: %s (water, and what else can be walked through: %s)" % [", ".join(MapEdit._shapes()),
-		", ".join(objects) if objects else "none yet",
+	return "Shapes: %s\nObjects, for the step object: %s\n%s\nMaterials: %s (water, and what else can be walked through: %s)" % [", ".join(MapEdit._shapes()),
+		", ".join(objects) if objects else "none yet", _engine_codes(),
 		", ".join(MapEdit._materials()), ", ".join(range(MaterialRegistry.known()).filter(
 			func(id: int) -> bool: return not MaterialRegistry.collides(id)).map(MaterialRegistry.get_name_of))]
+
+static func _engine_codes() -> String:
+	var counts: Array = EngineShape.COUNTS.keys().map(func(layout: String) -> String:
+		return "%s %s" % [EngineShape.KINDS[layout], "/".join(EngineShape.COUNTS[layout])])
+	var words: Array = ["valves", "cooling", "fuel", "feed", "mount"].map(func(part: String) -> String: return "/".join(EngineShape.CHOICES[part]))
+	return "Engines by code, objects too: engine-<layout and cylinders>-<bore in mm>-<valves>-<cooling>-<fuel>-<feed>-<mount>, as %s. Layout: %s (inline, vee, flat); bore: %s; then %s. duty is always with injection; feet stands by itself, bare goes in a machine" % [
+		EngineShape.code_of({"layout": "vee", "cylinders": 8, "bore": 10.0, "cooling": "water"}), ", ".join(counts),
+		"/".join(EngineShape.BORES.map(func(bore: float) -> String: return str(roundi(bore * 10.0)))), "; ".join(words)]
 
 static func _shown(pictures: Dictionary) -> String:
 	return "%s: %s" % [pictures["size"], ", ".join(pictures["icons"].map(func(icon: String) -> String: return icon if icon else "blank"))]
@@ -192,7 +200,7 @@ func _read_blocks(args: Dictionary) -> Dictionary:
 		if its.any(box.has):
 			legend.append("object %s, in %s to %s (shown as air), faces %s" % [ObjectRegistry.chosen_as(object["id"]) +
 				(" on the %s" % ObjectRegistry.is_on(object["id"]) if ObjectRegistry.is_on(object["id"]) else ""), _text(its[0]), _text(its[-1]),
-				ObjectRegistry.FACES[object["turn"]] + (", open" if object.get("open") else "") +
+				ObjectRegistry.FACES[object["turn"]] + (", open" if object.get("open") else "") + (", runs" if object.get("runs") else "") +
 				(", palette %s" % object["palette"] if object.has("palette") else "") +
 				(", belt to the one at %s" % _text(object["belt"]) if object.has("belt") else "") +
 				(", shows %s" % _shown(object["pictures"]) if object.has("pictures") else "") +

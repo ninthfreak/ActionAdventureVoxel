@@ -463,6 +463,18 @@ static func half_scene_of(it: GarmentItem, which: String, game: GameFile = null)
 	return root
 
 
+## An object ready for the game with no files: [its scene, as loading its .glb gives one, and its facts, as its .json has them]. For
+## engines built from their codes (EngineShape.make_coded). It may be called on another thread, but the main thread must never stand still
+## for it (WorkerThreadPool.wait_for_task_completion): making a mesh there needs the main thread, and both would wait for good. Look each
+## frame whether it is done; if one is needed at once, build it on the main thread.
+static func packed_of(it: GarmentItem) -> Array:
+	var root := scene_of(it)
+	var scene := PackedScene.new()
+	var err := scene.pack(root)
+	root.free()
+	return [scene, JSON.parse_string(JSON.stringify(facts_of(it)))] if err == OK else []
+
+
 ## The names of an object's files.
 static func files_of(it: GarmentItem) -> Array[String]:
 	var name := base_name(it.id)

@@ -22,7 +22,7 @@ const FADE_OVER := 15.0
 @export var player_path: NodePath
 
 var _world: Node
-var _nodes := {}                                     ## cell -> [the object's name, its turn, its node, its palette, its engines]
+var _nodes := {}                                     ## cell -> [the object's name, its turn, its node, its palette, its engines, whether it runs]
 var _tables := {}                                    ## [its materials, its lowest cell, its cells] -> a BlockTable: those side by side are one
 var _belts := {}                                     ## [a wheel's cell, its id, its turn, the other's...] -> the belt's node
 var _boards := {}                                    ## [a sweep board's turn, its cells] -> its SweepSign
@@ -43,7 +43,7 @@ func _put_up() -> void:
 	for at: Vector3i in _nodes.keys():
 		var now: Dictionary = _world.objects.get(at, {})
 		if now.get("id") != _nodes[at][0] or now.get("turn") != _nodes[at][1] or now.get("palette", "") != _nodes[at][3] \
-				or now.get("engines", {}) != _nodes[at][4]:
+				or now.get("engines", {}) != _nodes[at][4] or now.get("runs", false) != _nodes[at][5]:
 			_nodes[at][2].queue_free()
 			_nodes.erase(at)
 			_opens.erase(at)
@@ -53,7 +53,7 @@ func _put_up() -> void:
 	_put_up_boards()
 	for at: Vector3i in _world.objects:
 		var id: String = _world.objects[at]["id"]
-		if _nodes.has(at) or ObjectRegistry.is_table(id) or ObjectRegistry.is_board(id):
+		if _nodes.has(at) or ObjectRegistry.is_table(id) or ObjectRegistry.is_board(id) or not ObjectRegistry.is_ready(_world.objects[at]):
 			continue
 		var turn: int = _world.objects[at]["turn"]
 		var palette: String = _world.objects[at].get("palette", "")
@@ -69,13 +69,15 @@ func _put_up() -> void:
 			engine.add_child(_body(id, _shape_of(engine)))
 		add_child(one)
 		Running.start(one, ObjectRegistry.facts(id))
+		if _world.objects[at].get("runs", false):
+			_run_alone(one, ObjectRegistry.facts(id))
 		if not ObjectRegistry.is_vehicle(id):           # parked
 			EngineMount.start(one, ObjectRegistry.facts(id))
 		for light: Light3D in one.find_children("*", "Light3D", true, false):
 			light.distance_fade_enabled = true
 			light.distance_fade_begin = FADE_FROM
 			light.distance_fade_length = FADE_OVER
-		_nodes[at] = [id, turn, one, palette, _world.objects[at].get("engines", {})]
+		_nodes[at] = [id, turn, one, palette, _world.objects[at].get("engines", {}), _world.objects[at].get("runs", false)]
 	for at: Vector3i in _opens:
 		var open: bool = _world.objects[at].get("open", false)
 		if Openable.is_open(_nodes[at][2]) != open:
@@ -198,6 +200,11 @@ func _process(delta: float) -> void:
 		_lights[i].shadow_enabled = i < SHADOWS
 
 # --- Engines ------------------------------------------------------------------
+
+## An engine that stands by itself turns over, for the look of it: at the speed its clip is made in, 100 rpm.
+static func _run_alone(engine: Node3D, facts: Dictionary) -> void:
+	Running.start(engine, {"clips": facts.get("clips", []).filter(func(clip: Dictionary) -> bool: return clip.has("turns")).map(
+		func(clip: Dictionary) -> Dictionary: return clip.merged({"runs": true}, true))})
 
 ## Those that have a place for one.
 func with_engines() -> Array:
@@ -324,6 +331,8 @@ static func faces_in(objects: Dictionary) -> Array:
 	var out := []
 	for at: Vector3i in objects:
 		var id: String = objects[at]["id"]
+		if not ObjectRegistry.is_ready(objects[at]):    # the world says when it is
+			continue
 		var found := collision_of(id)
 		if found[1]:
 			out.append([_faces_with_engines(objects[at]) if ObjectRegistry.mounts_of(id) else (found[0] as ConcavePolygonShape3D).get_faces(), ObjectRegistry.transform_of(id, at, objects[at]["turn"])])

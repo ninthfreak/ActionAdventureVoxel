@@ -51,6 +51,7 @@ var objects := {}
 ## The open map's blocks that there is no shape or no material for: "slab-half in brick" -> how many
 ## there were when it was opened. They are kept, and drawn checkered.
 var missing := {}
+var _waits := false                                  ## some of `objects` cannot be drawn yet
 var _object_cells := {}                              ## each cell one is in -> where that is in `objects`
 
 ## What Undo and Redo go through (Godot's UndoRedo): the edits made in Build and God
@@ -305,10 +306,22 @@ func toggle_mark(at: Vector3i) -> void:
 
 # --- Objects ------------------------------------------------------------------
 
+func _exit_tree() -> void:
+	ObjectRegistry.stop_building()
+
+func _process(_delta: float) -> void:
+	if _waits and objects.values().all(ObjectRegistry.is_ready):
+		_take_objects(objects)
+
 func _take_objects(now: Dictionary) -> void:
 	objects = now
 	_object_cells = {}
+	_waits = false
 	for at: Vector3i in objects:
+		if is_inside_tree() and not ObjectRegistry.is_ready(objects[at]):
+			_waits = true                             # for an engine that is being built: until then there is nothing there
+			if ObjectRegistry.is_coded(objects[at]["id"]):
+				continue
 		for cell in ObjectRegistry.cells_of(at, objects[at]):
 			_object_cells[cell] = at
 	objects_changed.emit()
@@ -335,7 +348,7 @@ func set_engine(at: Vector3i, mount: String, engine: String) -> void:
 	var engines: Dictionary = objects[at].get("engines", {}).duplicate()
 	engines[mount] = engine
 	objects[at]["engines"] = engines
-	objects_changed.emit()
+	_take_objects(objects)
 
 ## What is on sweep boards: a cell -> as SweepBoards has it. No step of the history either.
 func set_pictures(now: Dictionary) -> void:
