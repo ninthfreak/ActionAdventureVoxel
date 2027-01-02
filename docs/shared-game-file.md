@@ -225,7 +225,7 @@ Proposed: the editor warns before it deletes what a map uses, and may still dele
 | Trap | Where | What to do |
 |---|---|---|
 | The editor's save wrote only the parts it knew, so **`world/` would have been lost** | `GameFile.save_to` | **Done**, in the editor |
-| The game can read no game file newer than its copy of the character system (69 now) | `GameFile.VERSION` | Copy it in again when the editor's goes up. Until then the game can save maps, but not read the rest |
+| The game can read no game file newer than its copy of the character system (75 now) | `GameFile.VERSION` | Copy it in again when the editor's goes up. Until then the game can save maps, but not read the rest: the people are the built-in ones, and Claude cannot change policies |
 | Ids are spelled two ways: `slab_half` in the editor, `slab-half` in its exports and so in maps | `BlockGlb.file_name` | As the editor has them: see "How ids are spelled" |
 | The map `world` is **made anew and saved over** at the start of the game when the generator has changed | `VoxelWorld._ready` | The game opens the last map, and never writes over one by itself |
 | Opening a door or changing an engine in play changes the map, and is saved with it | `VoxelWorld.objects` | Once there is player progress, it belongs there |

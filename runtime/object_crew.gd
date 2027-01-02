@@ -59,6 +59,8 @@ func take(who: GameCharacter, spot_name: String = "") -> bool:
 			return false
 		if spot["kind"] == ObjectShape.SEAT:
 			who.sit_on(node, spot)
+		elif spot["kind"] == ObjectShape.LIE:
+			who.lie_on(node)
 		else:
 			who.stand_at(node)
 		_crew[who] = {"spot": spot, "heard": [[who.built, _lay.bind(who)], [who.hands_on, _follow], [who.tree_exiting, leave.bind(who)]]}

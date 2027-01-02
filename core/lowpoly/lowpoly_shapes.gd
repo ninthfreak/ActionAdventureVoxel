@@ -15,10 +15,11 @@ extends RefCounted
 ##            is, where the cloth is cut open, how much it flares. With a waistband it also covers the waist as an
 ##            ordinary garment would (coverage()).
 ##   cape     hanging cloth, fixed along the shoulder line at the back.
+##   armor    a stiff panel on the chest, on shoulder straps: LowpolyArmor.
 ##
 ## Full precision throughout (Vec64), as for the face and the cloth.
 
-const BUILT: Array[String] = ["skirt", "cape", "straps", "hood", "ponytail", "bun", "horns", "pauldrons"]
+const BUILT: Array[String] = ["skirt", "cape", "straps", "hood", "ponytail", "bun", "horns", "pauldrons", "armor"]
 const HANGS: Array[String] = ["skirt", "cape"]       ## placed after everything else worn; by layer, then draw order, among themselves
 
 const SKIRT_LENGTH := {"to_seat": "upper_thigh", "to_knee": "knee", "to_shin": "shin", "to_ankle": "ankle"}   ## the band whose floor the hem reaches
@@ -408,6 +409,8 @@ class Shrug extends RefCounted:
 static func follow_clavicles(f: LowpolyFigure, first: int, body: LowpolyLibrary.Body) -> void:
 	var shrug := Shrug.new(body)
 	for j in range(first, f.polygons.size()):
+		if f.polygons[j].has("stiff"):                       # armor's panels: fixed to the chest, and never bent
+			continue
 		for k in f.polygons[j]["corners"]:
 			var w: Dictionary = f.weights[k]
 			var key := "chest"

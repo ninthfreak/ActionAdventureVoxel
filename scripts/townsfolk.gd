@@ -56,8 +56,11 @@ func look_again() -> void:
 	_stamp = stamp
 	var built_in := GameCharacter.load_game("")
 	_game_file = GameFile.load_from(path) if path else built_in
-	if not _game_file or not _game_file.archetypes.has(kind):
-		push_warning("townsfolk: no kind '%s' in %s, so they are the built-in ones" % [kind, path.get_file()])
+	var why := "" if not _game_file or _game_file.archetypes.has(kind) else "has no kind '%s'" % kind
+	if not _game_file:
+		why = "cannot be read: %s" % GameFile.last_error()
+	if why:
+		push_warning("townsfolk: %s %s. So they are the built-in ones" % [path.get_file(), why])
 		_game_file = built_in
 	if _game_file != built_in:
 		_game_file.clips = built_in.clips            # all characters move by one file's clips, and the player's are these

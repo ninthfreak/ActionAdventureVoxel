@@ -735,6 +735,8 @@ static func _add_shapes(f: LowpolyFigure, body: LowpolyLibrary.Body, head: Lowpo
 	if head != null:
 		var first := body.points.size()
 		fit.use_head(head, body.head_raise, first, bare_count - first)
+	if shapes.any(func(s: Array) -> bool: return String(s[4]) == "armor"):
+		LowpolyArmor.press(fit)                           # armor presses the chest under it
 	var raised_hood := func(s: Array) -> bool:
 		return String(s[4]) == "hood" and LowpolyShapes._flag(LowpolyShapes.settings("hood", s[5])["raised"])
 	var order := shapes.duplicate()
@@ -763,6 +765,8 @@ static func _add_shapes(f: LowpolyFigure, body: LowpolyLibrary.Body, head: Lowpo
 				"piece": "shape:" + kind, "hidden": false, "by": item_id, "at": ""})
 			if q.has("see_through"):
 				f.polygons[-1]["see_through"] = q["see_through"]
+			if q.has("stiff"):
+				f.polygons[-1]["stiff"] = true
 	var hangs_long := false
 	var locks := HairSettings.NONE                        # the locks beside the face: none under a raised hood
 	var hair_color := Color.MAGENTA
@@ -801,6 +805,7 @@ static func _add_shapes(f: LowpolyFigure, body: LowpolyLibrary.Body, head: Lowpo
 		var made: Array = []
 		match kind:
 			"straps": made = LowpolyShapes.straps(fit, params, colors, item_id)
+			"armor": made = LowpolyArmor.armor(fit, params, colors, item_id)
 			"skirt": made = LowpolyShapes.skirt(fit, params, colors, item_id)
 			"cape": made = LowpolyShapes.cape(fit, params, colors, item_id)
 			"hood": made = LowpolyHood.hood(fit, params, colors, item_id)
